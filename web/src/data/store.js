@@ -370,13 +370,14 @@ export function createStore(db) {
       const count = {};
       const insertAll = async (table, rows) => { count[table] = rows.length; if (rows.length) await run(db.from(table).insert(rows)); };
       /** Liga ids do backup aos ids atuais pelo nome; cria o que não existir. */
-      const mapByName = async (table, rows, toRow) => {
+      const mapByName = async (table, rows, toRow, update = false) => {
         const existing = new Map((await run(db.from(table).select('*').order('name'))).map((r) => [lower(r.name), r.id]));
         const map = new Map();
         count[table] = 0;
         for (const r of rows ?? []) {
           let id = existing.get(lower(r.name));
           if (!id) { id = (await run(db.from(table).insert(toRow(r)).select().single())).id; existing.set(lower(r.name), id); count[table] += 1; }
+          else if (update) { await run(db.from(table).update(toRow(r)).eq('id', id).select().single()); count[table] += 1; }
           map.set(r.id, id);
         }
         return map;
@@ -384,7 +385,9 @@ export function createStore(db) {
 
       const exId = await mapByName('exercises', t.exercises, (e) => ({ name: e.name, muscle_group: e.muscle_group, equipment: e.equipment }));
       const remap = (list) => (list ?? []).filter((x) => exId.has(x.exercise_id)).map((x) => ({ ...x, exercise_id: exId.get(x.exercise_id) }));
-      const routineId = await mapByName('routines', t.routines, (r) => ({ name: r.name, notes: r.notes ?? '', exercises: remap(r.exercises) }));
+      // Um plano de treino (kind: 'plano') atualiza as rotinas de mesmo nome; um backup só acrescenta o que falta.
+      const plan = body.kind === 'plano';
+      const routineId = await mapByName('routines', t.routines, (r) => ({ name: r.name, notes: r.notes ?? '', exercises: remap(r.exercises) }), plan);
 
       const haveWorkouts = new Set((await run(db.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: true }))).map((w) => new Date(w.started_at).getTime()));
       await insertAll('workouts', (t.workouts ?? []).filter((w) => w.finished_at && !haveWorkouts.has(new Date(w.started_at).getTime())).map((w) => ({
@@ -408,12 +411,29 @@ export function createStore(db) {
       await upsert('habit_logs', (t.habit_logs ?? []).filter((l) => habitId.has(l.habit_id)).map((l) => ({ habit_id: habitId.get(l.habit_id), date: l.date })), 'user_id,habit_id,date');
 
       await upsert('sleep_logs', (t.sleep_logs ?? []).map(strip), 'user_id,date');
-      // Preferências só são trazidas se a conta ainda não tiver nenhuma (ids de exercício podem ter mudado).
+      // Preferências guardam ids de exercício e de rotina, que mudam de conta para conta: são religadas aqui.
       const prefs = t.user_settings?.[0]?.data;
-      if (prefs && !(await run(db.from('user_settings').select('*'))).length) {
-        const notes = Object.fromEntries(Object.entries(prefs.exercise_notes ?? {}).filter(([id]) => exId.has(Number(id))).map(([id, v]) => [exId.get(Number(id)), v]));
-        const folders = Object.fromEntries(Object.entries(prefs.routine_folders ?? {}).filter(([id]) => routineId.has(Number(id))).map(([id, v]) => [routineId.get(Number(id)), v]));
-        await saveSettings({ ...prefs, exercise_notes: notes, routine_folders: folders });
+      if (prefs) {
+        const rekey = (obj, map) => Object.fromEntries(Object.entries(obj ?? {}).filter(([id]) => map.has(Number(id))).map(([id, v]) => [map.get(Number(id)), v]));
+        const notes = rekey(prefs.exercise_notes, exId);
+        const folders = rekey(prefs.routine_folders, routineId);
+        const subs = rekey(prefs.substitutes, exId);
+        const stored = (await run(db.from('user_settings').select('*'))).length > 0;
+        if (plan) {
+          // Plano: completa as preferências da conta. O que a pessoa já escreveu ou escolheu tem prioridade.
+          const cur = await settings();
+          const merged = { ...subs };
+          for (const [id, list] of Object.entries(cur.substitutes ?? {})) merged[id] = [...new Set([...list, ...(subs[id] ?? [])])].slice(0, 5);
+          await saveSettings({
+            exercise_notes: { ...notes, ...cur.exercise_notes },
+            routine_folders: { ...cur.routine_folders, ...folders },
+            substitutes: merged,
+            volume_targets: { ...(prefs.volume_targets ?? {}), ...cur.volume_targets },
+          });
+          count.user_settings = 1;
+        } else if (!stored) {
+          await saveSettings({ ...prefs, exercise_notes: notes, routine_folders: folders, substitutes: subs });
+        }
       }
       cache.exercises = null;
       cache.finished = null;

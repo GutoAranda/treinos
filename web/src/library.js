@@ -90,14 +90,15 @@ export function suggestSubstitutes(lib, entry, { done = new Map(), exclude = new
   const words = movement(entry);
   const out = [];
   for (const x of lib.items) {
-    if (x.id === entry.id || x.category !== entry.category || x.primary[0] !== main || exclude.has(x.key)) continue;
+    const chosen = preferred.includes(x.id); // escolhido pela pessoa (ou pelo plano): entra mesmo fora do filtro
+    if (x.id === entry.id || exclude.has(x.key) || (!chosen && (x.category !== entry.category || x.primary[0] !== main))) continue;
     const times = done.get(x.key) ?? 0;
     const shared = x.secondary.filter((m) => entry.secondary.includes(m)).length;
     // Semelhança do movimento pelo nome: "bench press" com halteres é mais próximo do supino com barra que uma flexão.
     const other = movement(x);
     const common = [...words].filter((w) => other.has(w)).length;
     const alike = common / (new Set([...words, ...other]).size || 1);
-    const score = (preferred.includes(x.id) ? 100 : 0)
+    const score = (chosen ? 100 : 0)
       + Math.round(alike * 45)
       // Exercício com carga pede substituto com carga: peso corporal fica como segunda opção.
       + (LOADED.includes(entry.equipment) && LOADED.includes(x.equipment) ? 12 : 0)
@@ -108,7 +109,7 @@ export function suggestSubstitutes(lib, entry, { done = new Map(), exclude = new
       + Math.min(20, times * 4)
       - (x.equipment === 'Outro' ? 15 : 0) // elásticos, kettlebell, bola: menos provável de estar à mão
       - (x.level === 'expert' ? 10 : 0);
-    const why = [preferred.includes(x.id) && 'você já usou como substituto', times > 0 && `você já fez ${times}×`, x.equipment !== entry.equipment && 'outro equipamento'].filter(Boolean);
+    const why = [chosen && 'substituto preferido', times > 0 && `você já fez ${times}×`, x.equipment !== entry.equipment && 'outro equipamento'].filter(Boolean);
     out.push({ entry: x, score, why });
   }
   return out.sort((a, b) => b.score - a.score || a.entry.name.localeCompare(b.entry.name, 'pt'));

@@ -350,3 +350,35 @@ test('sono importado: Apple Saúde, CSV e gravação por noite', async () => {
   const saved = await api('/sleep');
   assert.deepEqual(saved.map((n) => [n.date, n.hours, n.source]), [['2026-11-29', 8, 'Apple Saúde'], ['2026-11-30', 7, 'CSV']], 'reimportar a mesma noite substitui');
 });
+
+test('plano de treino: atualiza rotinas de mesmo nome e completa preferências sem apagar as da pessoa', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const old = await api('/routines', POST({ name: 'Treino A', notes: 'antigo', exercises: [{ exercise_id: 1 }] }));
+  await api('/settings', PUT({ exercise_notes: { 1: { note: 'minha anotação', url: '' } }, substitutes: { 1: ['Meu_Sub'] }, volume_targets: { Peito: 20 } }));
+  const name = (await api('/exercises')).find((e) => e.id === 1).name;
+  const plan = { app: 'treinos', kind: 'plano', tables: {
+    exercises: [{ id: 901, name, muscle_group: 'Peito', equipment: 'Barra' }, { id: 902, name: 'Exercício novo do plano', muscle_group: 'Costas', equipment: 'Cabo' }],
+    routines: [{ id: 7, name: 'Treino A', notes: 'novo', exercises: [{ exercise_id: 902, target_sets: 4, target_reps: '6-10', rest_seconds: 150 }, { exercise_id: 901, target_sets: 3 }] }],
+    schedule: [{ weekday: 1, routine_id: 7 }],
+    user_settings: [{ data: {
+      exercise_notes: { 901: { note: 'do plano', url: '' }, 902: { note: 'cotovelos junto ao corpo', url: '' } },
+      routine_folders: { 7: 'Hipertrofia' }, substitutes: { 901: ['Sub_Do_Plano', 'Meu_Sub'], 902: ['Outro'] }, volume_targets: { Peito: 16, Costas: 14 },
+    } }],
+  } };
+  const count = await api('/backup/restore', POST(plan));
+  assert.deepEqual([count.exercises, count.routines], [1, 1]);
+  const routines = await api('/routines');
+  assert.equal(routines.length, 1, 'a rotina existente é atualizada, não duplicada');
+  assert.equal(routines[0].id, old.id);
+  assert.equal(routines[0].notes, 'novo');
+  assert.deepEqual(routines[0].exercises.map((x) => x.name), ['Exercício novo do plano', name]);
+  const created = routines[0].exercises[0].exercise_id;
+  const prefs = await api('/settings');
+  assert.equal(prefs.exercise_notes[1].note, 'minha anotação', 'anotação já escrita é mantida');
+  assert.equal(prefs.exercise_notes[created].note, 'cotovelos junto ao corpo');
+  assert.deepEqual(prefs.substitutes[1], ['Meu_Sub', 'Sub_Do_Plano']);
+  assert.deepEqual(prefs.substitutes[created], ['Outro']);
+  assert.deepEqual(prefs.volume_targets, { Peito: 20, Costas: 14 });
+  assert.equal(prefs.routine_folders[old.id], 'Hipertrofia');
+  assert.deepEqual((await api('/schedule')).map((s) => [s.weekday, s.routine_name]), [[1, 'Treino A']]);
+});

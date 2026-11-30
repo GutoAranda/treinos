@@ -1,0 +1,567 @@
+{
+ "app": "treinos",
+ "version": 1,
+ "exported_at": "2026-11-30T23:10:07.375Z",
+ "tables": {
+  "exercises": [
+   {
+    "id": 1,
+    "name": "Supino inclinado com halteres",
+    "muscle_group": "Peito",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 2,
+    "name": "Barra fixa",
+    "muscle_group": "Costas",
+    "equipment": "Peso corporal"
+   },
+   {
+    "id": 3,
+    "name": "Supino reto na máquina",
+    "muscle_group": "Peito",
+    "equipment": "Máquina"
+   },
+   {
+    "id": 4,
+    "name": "Remada com apoio no peito",
+    "muscle_group": "Costas",
+    "equipment": "Máquina"
+   },
+   {
+    "id": 5,
+    "name": "Crossover baixo para alto",
+    "muscle_group": "Peito",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 6,
+    "name": "Elevação lateral no cabo",
+    "muscle_group": "Ombros",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 7,
+    "name": "Abdominal no cabo",
+    "muscle_group": "Abdômen",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 8,
+    "name": "Hip thrust com barra",
+    "muscle_group": "Glúteos",
+    "equipment": "Barra"
+   },
+   {
+    "id": 9,
+    "name": "Agachamento búlgaro",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 10,
+    "name": "Stiff",
+    "muscle_group": "Pernas",
+    "equipment": "Barra"
+   },
+   {
+    "id": 11,
+    "name": "Agachamento sumô",
+    "muscle_group": "Pernas",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 12,
+    "name": "Cadeira adutora",
+    "muscle_group": "Pernas",
+    "equipment": "Máquina"
+   },
+   {
+    "id": 13,
+    "name": "Cadeira abdutora",
+    "muscle_group": "Pernas",
+    "equipment": "Máquina"
+   },
+   {
+    "id": 14,
+    "name": "Desenvolvimento com halteres",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 15,
+    "name": "Elevação lateral",
+    "muscle_group": "Ombros",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 16,
+    "name": "Rosca inclinada",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 17,
+    "name": "Tríceps francês no cabo",
+    "muscle_group": "Tríceps",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 18,
+    "name": "Elevação de pernas na barra",
+    "muscle_group": "Abdômen",
+    "equipment": "Peso corporal"
+   },
+   {
+    "id": 19,
+    "name": "Puxada alta pegada neutra",
+    "muscle_group": "Costas",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 20,
+    "name": "Supino reto",
+    "muscle_group": "Peito",
+    "equipment": "Barra"
+   },
+   {
+    "id": 21,
+    "name": "Remada cavalinho",
+    "muscle_group": "Costas",
+    "equipment": "Barra"
+   },
+   {
+    "id": 22,
+    "name": "Paralelas",
+    "muscle_group": "Peito",
+    "equipment": "Peso corporal"
+   },
+   {
+    "id": 23,
+    "name": "Elevação lateral na máquina",
+    "muscle_group": "Ombros",
+    "equipment": "Máquina"
+   },
+   {
+    "id": 24,
+    "name": "Face pull",
+    "muscle_group": "Ombros",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 25,
+    "name": "Rosca martelo",
+    "muscle_group": "Bíceps",
+    "equipment": "Halteres"
+   },
+   {
+    "id": 26,
+    "name": "Tríceps pulley",
+    "muscle_group": "Tríceps",
+    "equipment": "Cabo"
+   },
+   {
+    "id": 27,
+    "name": "Roda abdominal",
+    "muscle_group": "Abdômen",
+    "equipment": "Outro"
+   }
+  ],
+  "routines": [
+   {
+    "id": 1,
+    "name": "A · Torso, foco em peito",
+    "notes": "~80 min. Compostos com 1–2 repetições de reserva; isolados podem ir à falha na última série.",
+    "exercises": [
+     {
+      "exercise_id": 1,
+      "target_sets": 4,
+      "target_reps": "6-10",
+      "rest_seconds": 150,
+      "superset": false
+     },
+     {
+      "exercise_id": 2,
+      "target_sets": 4,
+      "target_reps": "6-10",
+      "rest_seconds": 150,
+      "superset": false
+     },
+     {
+      "exercise_id": 3,
+      "target_sets": 3,
+      "target_reps": "8-12",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 4,
+      "target_sets": 3,
+      "target_reps": "8-12",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 5,
+      "target_sets": 3,
+      "target_reps": "12-15",
+      "rest_seconds": 90,
+      "superset": false
+     },
+     {
+      "exercise_id": 6,
+      "target_sets": 4,
+      "target_reps": "12-20",
+      "rest_seconds": 60,
+      "superset": false
+     },
+     {
+      "exercise_id": 7,
+      "target_sets": 3,
+      "target_reps": "10-15",
+      "rest_seconds": 60,
+      "superset": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "name": "B · Glúteo, adutores, ombros e braços",
+    "notes": "~95 min. Compostos com 1–2 repetições de reserva; isolados podem ir à falha na última série. Para encurtar: elevação de pernas em bi-set com a elevação lateral.",
+    "exercises": [
+     {
+      "exercise_id": 8,
+      "target_sets": 4,
+      "target_reps": "6-10",
+      "rest_seconds": 150,
+      "superset": false
+     },
+     {
+      "exercise_id": 9,
+      "target_sets": 3,
+      "target_reps": "8-12 cada",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 10,
+      "target_sets": 3,
+      "target_reps": "8-10",
+      "rest_seconds": 150,
+      "superset": false
+     },
+     {
+      "exercise_id": 11,
+      "target_sets": 3,
+      "target_reps": "10-12",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 12,
+      "target_sets": 4,
+      "target_reps": "10-15",
+      "rest_seconds": 90,
+      "superset": false
+     },
+     {
+      "exercise_id": 13,
+      "target_sets": 3,
+      "target_reps": "15-20",
+      "rest_seconds": 60,
+      "superset": false
+     },
+     {
+      "exercise_id": 14,
+      "target_sets": 3,
+      "target_reps": "8-12",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 15,
+      "target_sets": 4,
+      "target_reps": "12-20",
+      "rest_seconds": 60,
+      "superset": false
+     },
+     {
+      "exercise_id": 16,
+      "target_sets": 3,
+      "target_reps": "10-15",
+      "rest_seconds": 90,
+      "superset": true
+     },
+     {
+      "exercise_id": 17,
+      "target_sets": 3,
+      "target_reps": "10-15",
+      "rest_seconds": 90,
+      "superset": false
+     },
+     {
+      "exercise_id": 18,
+      "target_sets": 3,
+      "target_reps": "10-15",
+      "rest_seconds": 60,
+      "superset": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "name": "C · Torso, foco em costas e braços",
+    "notes": "~85 min. Compostos com 1–2 repetições de reserva; isolados podem ir à falha na última série.",
+    "exercises": [
+     {
+      "exercise_id": 19,
+      "target_sets": 4,
+      "target_reps": "8-12",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 20,
+      "target_sets": 3,
+      "target_reps": "5-8",
+      "rest_seconds": 180,
+      "superset": false
+     },
+     {
+      "exercise_id": 21,
+      "target_sets": 3,
+      "target_reps": "8-10",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 22,
+      "target_sets": 3,
+      "target_reps": "8-12",
+      "rest_seconds": 120,
+      "superset": false
+     },
+     {
+      "exercise_id": 23,
+      "target_sets": 4,
+      "target_reps": "12-20",
+      "rest_seconds": 60,
+      "superset": false
+     },
+     {
+      "exercise_id": 24,
+      "target_sets": 3,
+      "target_reps": "12-20",
+      "rest_seconds": 60,
+      "superset": false
+     },
+     {
+      "exercise_id": 25,
+      "target_sets": 3,
+      "target_reps": "10-15",
+      "rest_seconds": 90,
+      "superset": true
+     },
+     {
+      "exercise_id": 26,
+      "target_sets": 3,
+      "target_reps": "10-15",
+      "rest_seconds": 90,
+      "superset": false
+     },
+     {
+      "exercise_id": 27,
+      "target_sets": 3,
+      "target_reps": "8-12",
+      "rest_seconds": 60,
+      "superset": false
+     }
+    ]
+   }
+  ],
+  "schedule": [
+   {
+    "weekday": 1,
+    "routine_id": 1
+   },
+   {
+    "weekday": 3,
+    "routine_id": 2
+   },
+   {
+    "weekday": 5,
+    "routine_id": 3
+   }
+  ],
+  "user_settings": [
+   {
+    "data": {
+     "exercise_notes": {
+      "8": {
+       "note": "Pausa de 1 s no topo. Queixo para baixo e costelas fechadas.",
+       "url": ""
+      },
+      "9": {
+       "note": "Tronco inclinado à frente e passo mais longo.",
+       "url": ""
+      },
+      "11": {
+       "note": "Pés bem abertos, pontas para fora, descer fundo.",
+       "url": ""
+      },
+      "12": {
+       "note": "Amplitude completa e descida lenta (3 s).",
+       "url": ""
+      },
+      "13": {
+       "note": "Tronco inclinado à frente.",
+       "url": ""
+      }
+     },
+     "routine_folders": {
+      "1": "Hipertrofia 3x",
+      "2": "Hipertrofia 3x",
+      "3": "Hipertrofia 3x"
+     },
+     "substitutes": {
+      "1": [
+       "Leverage_Incline_Chest_Press",
+       "Smith_Machine_Incline_Bench_Press",
+       "Barbell_Incline_Bench_Press_-_Medium_Grip"
+      ],
+      "2": [
+       "Wide-Grip_Lat_Pulldown",
+       "Chin-Up",
+       "V-Bar_Pulldown"
+      ],
+      "3": [
+       "Dumbbell_Bench_Press",
+       "Smith_Machine_Bench_Press",
+       "Barbell_Bench_Press_-_Medium_Grip"
+      ],
+      "4": [
+       "Dumbbell_Incline_Row",
+       "Seated_Cable_Rows",
+       "Leverage_Iso_Row"
+      ],
+      "5": [
+       "Incline_Cable_Flye",
+       "Incline_Dumbbell_Flyes",
+       "Butterfly"
+      ],
+      "6": [
+       "Side_Lateral_Raise",
+       "Seated_Side_Lateral_Raise"
+      ],
+      "7": [
+       "Ab_Crunch_Machine",
+       "Cable_Seated_Crunch",
+       "Decline_Crunch"
+      ],
+      "8": [
+       "Barbell_Glute_Bridge",
+       "Single_Leg_Glute_Bridge"
+      ],
+      "9": [
+       "Smith_Single-Leg_Split_Squat",
+       "Dumbbell_Rear_Lunge",
+       "Dumbbell_Lunges"
+      ],
+      "10": [
+       "Stiff-Legged_Dumbbell_Deadlift",
+       "Smith_Machine_Stiff-Legged_Deadlift"
+      ],
+      "11": [
+       "Wide_Stance_Barbell_Squat",
+       "Goblet_Squat",
+       "Leg_Press"
+      ],
+      "12": [
+       "Cable_Hip_Adduction",
+       "Band_Hip_Adductions"
+      ],
+      "14": [
+       "Machine_Shoulder_Military_Press",
+       "Smith_Machine_Overhead_Shoulder_Press",
+       "Barbell_Shoulder_Press"
+      ],
+      "15": [
+       "Cable_Seated_Lateral_Raise",
+       "Seated_Side_Lateral_Raise"
+      ],
+      "16": [
+       "Preacher_Curl",
+       "Dumbbell_Bicep_Curl",
+       "Standing_Biceps_Cable_Curl"
+      ],
+      "17": [
+       "Standing_Dumbbell_Triceps_Extension",
+       "EZ-Bar_Skullcrusher",
+       "Triceps_Overhead_Extension_with_Rope"
+      ],
+      "18": [
+       "Knee_Hip_Raise_On_Parallel_Bars",
+       "Flat_Bench_Lying_Leg_Raise",
+       "Reverse_Crunch"
+      ],
+      "19": [
+       "V-Bar_Pulldown",
+       "Wide-Grip_Lat_Pulldown",
+       "Chin-Up"
+      ],
+      "20": [
+       "Dumbbell_Bench_Press",
+       "Machine_Bench_Press",
+       "Smith_Machine_Bench_Press"
+      ],
+      "21": [
+       "Bent_Over_Barbell_Row",
+       "Seated_Cable_Rows",
+       "One-Arm_Dumbbell_Row"
+      ],
+      "22": [
+       "Dip_Machine",
+       "Decline_Dumbbell_Bench_Press",
+       "Dumbbell_Bench_Press"
+      ],
+      "23": [
+       "Cable_Seated_Lateral_Raise",
+       "Seated_Side_Lateral_Raise"
+      ],
+      "24": [
+       "Reverse_Machine_Flyes",
+       "Cable_Rear_Delt_Fly",
+       "Reverse_Flyes"
+      ],
+      "25": [
+       "Cable_Hammer_Curls_-_Rope_Attachment",
+       "Cross_Body_Hammer_Curl",
+       "Reverse_Barbell_Curl"
+      ],
+      "26": [
+       "Triceps_Pushdown_-_Rope_Attachment",
+       "Machine_Triceps_Extension",
+       "Dips_-_Triceps_Version"
+      ],
+      "27": [
+       "Barbell_Ab_Rollout_-_On_Knees",
+       "Cable_Crunch",
+       "Plank"
+      ]
+     },
+     "volume_targets": {
+      "Peito": 16,
+      "Costas": 14,
+      "Ombros": 18,
+      "Abdômen": 9,
+      "Glúteos": 4,
+      "Pernas": 16,
+      "Bíceps": 6,
+      "Tríceps": 6
+     }
+    }
+   }
+  ]
+ },
+ "kind": "plano"
+}

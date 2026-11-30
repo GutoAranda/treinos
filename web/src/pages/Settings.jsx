@@ -80,13 +80,19 @@ export default function Settings({ onLogout }) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    if (!await ask('Restaurar este backup? Nada é apagado: o que falta é acrescentado e o que já existe é mantido.')) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch { say('backup', 'Arquivo inválido: não é um backup do app.', false); return; }
+    const plan = data?.kind === 'plano';
+    if (!await ask(plan
+      ? 'Aplicar este plano de treino? As rotinas com o mesmo nome são atualizadas e a agenda da semana passa a seguir o plano. Seu histórico não muda.'
+      : 'Restaurar este backup? Nada é apagado: o que falta é acrescentado e o que já existe é mantido.')) return;
     setBusy('import');
     try {
-      const count = await api('/backup/restore', { method: 'POST', body: JSON.parse(await f.text()) });
+      const count = await api('/backup/restore', { method: 'POST', body: data });
       const total = Object.values(count).reduce((a, n) => a + n, 0);
-      say('backup', total ? `Backup restaurado: ${count.workouts} treinos, ${count.mood_entries} registros de humor, ${count.medication_logs} doses e ${total - count.workouts - count.mood_entries - count.medication_logs} outros itens.` : 'Nada a restaurar: tudo já estava na conta.');
-    } catch (err) { say('backup', err instanceof SyntaxError ? 'Arquivo inválido: não é um backup do app.' : err.message, false); }
+      if (plan) say('backup', `Plano aplicado: ${count.routines} rotinas, ${count.exercises} exercícios novos, dias da semana, metas de volume, anotações e substitutos preferidos.`);
+      else say('backup', total ? `Backup restaurado: ${count.workouts} treinos, ${count.mood_entries} registros de humor, ${count.medication_logs} doses e ${total - count.workouts - count.mood_entries - count.medication_logs} outros itens.` : 'Nada a restaurar: tudo já estava na conta.');
+    } catch (err) { say('backup', err.message, false); }
     setBusy('');
   };
 

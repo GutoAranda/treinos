@@ -60,3 +60,18 @@ test('carga por músculo: principais contam 1, secundários 0,5, aquecimento nã
   assert.equal(load.triceps, 1);
   assert.equal(norm('  Élevação  LATERAL!'), 'elevacao lateral');
 });
+
+test('o plano de treino pode ser aplicado: todo exercício tem ficha e os substitutos preferidos existem', async () => {
+  const { readFileSync } = await import('node:fs');
+  const lib = buildLibrary(JSON.parse(readFileSync(new URL('../public/lib/index.json', import.meta.url))));
+  const plan = JSON.parse(readFileSync(new URL('../../planos/hipertrofia-3x.json', import.meta.url)));
+  const prefs = plan.tables.user_settings[0].data;
+  for (const e of plan.tables.exercises) {
+    const entry = lib.find(e.name);
+    assert.ok(entry, `sem ficha: ${e.name}`);
+    const wanted = prefs.substitutes[e.id] ?? [];
+    for (const id of wanted) assert.ok(lib.byId.has(id), `substituto inexistente: ${id}`);
+    const top = suggestSubstitutes(lib, entry, { preferred: wanted }).slice(0, wanted.length).map((s) => s.entry.id);
+    assert.deepEqual([...top].sort(), [...wanted].sort(), `preferidos primeiro em ${e.name}`);
+  }
+});
