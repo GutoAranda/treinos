@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+import Home from './pages/Home.jsx';
+import { Routines, RoutineEditor } from './pages/Routines.jsx';
+import Workout from './pages/Workout.jsx';
+import { History, WorkoutDetail } from './pages/History.jsx';
+import { Exercises, ExerciseDetail } from './pages/Exercises.jsx';
+import Progress from './pages/Progress.jsx';
+
+const ICONS = {
+  home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  routines: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  exercises: <path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12" />,
+  progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+};
+const TABS = [
+  ['', 'Início', 'home'],
+  ['rotinas', 'Rotinas', 'routines'],
+  ['historico', 'Histórico', 'history'],
+  ['exercicios', 'Exercícios', 'exercises'],
+  ['progresso', 'Progresso', 'progress'],
+];
+
+const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+
+export default function App() {
+  const [route, setRoute] = useState(parse);
+  const [active, setActive] = useState(null);
+
+  useEffect(() => {
+    const on = () => { setRoute(parse()); window.scrollTo(0, 0); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+
+  const [page, arg] = route;
+  useEffect(() => {
+    if (page === 'treino') return;
+    api('/workouts/active').then(setActive).catch(() => {});
+  }, [page, arg]);
+
+  let view;
+  if (page === 'treino') view = <Workout />;
+  else if (page === 'rotinas') view = arg ? <RoutineEditor key={arg} id={arg === 'nova' ? null : arg} /> : <Routines />;
+  else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
+  else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
+  else if (page === 'progresso') view = <Progress />;
+  else view = <Home />;
+
+  return (
+    <>
+      <main className="app stack" id="app-main">
+        {active && page !== 'treino' && (
+          <a href="#/treino" className="card accent row between">
+            <span><b>Treino em andamento</b><br /><span className="small muted">{active.name}</span></span>
+            <span className="btn primary sm">Continuar</span>
+          </a>
+        )}
+        {view}
+      </main>
+      <nav className="nav" aria-label="Navegação principal">
+        <div className="nav-inner">
+          {TABS.map(([path, label, icon]) => (
+            <a key={path} href={`#/${path}`} className={(page ?? '') === path ? 'on' : ''} aria-current={(page ?? '') === path ? 'page' : undefined}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg>
+              {label}
+            </a>
+          ))}
+        </div>
+      </nav>
+    </>
+  );
+}
