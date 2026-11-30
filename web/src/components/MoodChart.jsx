@@ -76,7 +76,7 @@ export default function MoodChart({ days, entries = [], meds = [], logs = [], wo
             <title>{`${fmtShort(noon(d))}${m ? ` — ${moodSummary(m)}` : ''}${adh?.expected ? ` · Medicação: ${adh.done}/${adh.expected}` : ''}${trained.has(d) ? ' · Treino' : ''}`}</title>
             {m && m.elevation > 0 && <rect x={x(i)} y={mid - m.elevation * unit} width={bw} height={m.elevation * unit} rx="1.5" fill="var(--up)" />}
             {m && m.depression > 0 && <rect x={x(i)} y={mid} width={bw} height={m.depression * unit} rx="1.5" fill="var(--down)" />}
-            {m && m.elevation === 0 && m.depression === 0 && <circle cx={x(i) + bw / 2} cy={mid} r={Math.min(2, bw / 2)} fill="var(--accent)" />}
+            {m && !m.sleepOnly && m.elevation === 0 && m.depression === 0 && <circle cx={x(i) + bw / 2} cy={mid} r={Math.min(2, bw / 2)} fill="var(--accent)" />}
             {hours != null && <rect x={x(i)} y={sleep.top + sleep.h * (1 - hours / sleep.max)} width={bw} height={Math.max(1, sleep.h * (hours / sleep.max))} rx="1.5" fill="var(--muted)" />}
             {bar}
             {adh?.expected > 0 && (

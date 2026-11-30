@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
+import { ask } from '../components/Dialog.jsx';
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -65,7 +66,7 @@ export default function Notifications() {
   };
 
   const createKeys = async () => {
-    if (settings?.vapid_public_key && !window.confirm('Gerar novas chaves invalida as atuais: será preciso atualizar os segredos no Supabase e reativar as notificações em cada aparelho. Continuar?')) return;
+    if (settings?.vapid_public_key && !await ask('Gerar novas chaves invalida as atuais: será preciso atualizar os segredos no Supabase e reativar as notificações em cada aparelho. Continuar?')) return;
     setBusy(true);
     const s = await generateSecrets();
     if (await save({ vapid_public_key: s.VAPID_PUBLIC_KEY })) { setSecrets(s); setSubscribed(false); }
@@ -123,8 +124,8 @@ export default function Notifications() {
 
       {settings !== undefined && !settings?.vapid_public_key && !secrets && (
         <>
-          <p className="muted small">Avisos no celular mesmo com o app fechado. A configuração é feita uma vez: gere as chaves aqui e cole-as no Supabase.</p>
-          <button className="btn primary" onClick={createKeys} disabled={busy}>Gerar chaves de notificação</button>
+          <p className="muted small">Avisos no celular mesmo com o app fechado (doses, fechamento do dia, resumo da semana). Ainda não estão ligados nesta instalação: quem administra o app precisa fazer uma configuração única no servidor. O passo a passo está no README.</p>
+          <button className="btn" onClick={createKeys} disabled={busy}>Sou o administrador: gerar chaves</button>
         </>
       )}
 

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import Checkin from '../components/Checkin.jsx';
-import { ENERGY, HabitsToday, LEVELS, MedsToday, moodSummary } from '../components/Health.jsx';
+import { ENERGY, HabitsToday, LEVELS, MedsToday, mergeSleep, moodSummary } from '../components/Health.jsx';
+import { readAppleSleep } from '../data/apple-health.js';
+import { nightsFromSegments, parseAppleSleep, parseSleepCsv } from '../data/logic.js';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
 import { adherence } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
 import { addDays, dateKey } from '../util.js';
+import { ask } from '../components/Dialog.jsx';
 
 const noon = (date) => `${date}T12:00`;
 const fmtDay = (date, opts = { weekday: 'short', day: '2-digit', month: '2-digit' }) => new Date(noon(date)).toLocaleDateString('pt-BR', opts);
@@ -54,13 +57,14 @@ function Overview({ version }) {
   const { data: logs } = useLoad(`/medication-logs?since=${days[0]}`, [version]);
   const { data: events } = useLoad('/medication-events', [version]);
   const { data: workouts } = useLoad('/workouts');
+  const { data: sleep } = useLoad('/sleep', [version]);
   return (
     <section className="card stack">
       <div className="card-title">
         <h2>Últimos {DAYS} dias</h2>
         <a className="btn sm" href="#/saude/relatorio">Relatório</a>
       </div>
-      <MoodChart days={days} entries={entries ?? []} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} />
+      <MoodChart days={days} entries={mergeSleep(entries, sleep)} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} />
       <ChartLegend />
     </section>
   );
@@ -87,7 +91,7 @@ function Records({ version, onPick, onChange }) {
               </span>
               {m.note && <span className="small" style={{ display: 'block' }}>{m.note}</span>}
             </button>
-            <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (window.confirm('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
+            <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (await ask('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
           </div>
         ))}
       </div>
@@ -171,7 +175,7 @@ function MedicationHistory({ version, onChange }) {
               <span className="tabnum small muted">{fmtDay(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span> <b>{e.medication_name}</b>
               <span className="small" style={{ display: 'block' }}>{e.description}</span>
             </span>
-            <button className="icon-btn" aria-label="Excluir anotação" onClick={async () => { if (window.confirm('Excluir esta entrada do histórico?')) { await api(`/medication-events/${e.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
+            <button className="icon-btn" aria-label="Excluir anotação" onClick={async () => { if (await ask('Excluir esta entrada do histórico?')) { await api(`/medication-events/${e.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
           </div>
         ))}
       </div>
@@ -191,7 +195,7 @@ function Medications({ version, bump }) {
 
   const toggle = async (m) => { await api(`/medications/${m.id}`, { method: 'PUT', body: { ...m, active: !m.active } }); bump(); };
   const remove = async (m) => {
-    if (!window.confirm(`Excluir "${m.name}" e todo o histórico de doses? Para só interromper o uso, prefira Pausar.`)) return;
+    if (!await ask(`Excluir "${m.name}" e todo o histórico de doses? Para só interromper o uso, prefira Pausar.`)) return;
     await api(`/medications/${m.id}`, { method: 'DELETE' });
     bump();
   };
@@ -214,7 +218,10 @@ function Medications({ version, bump }) {
       {editing === 'new' && <MedicationForm onSaved={saved} onCancel={() => setEditing(null)} />}
       {meds?.length === 0 && editing !== 'new' && <p className="empty">Cadastre as medicações que você usa para marcar as doses de cada dia.</p>}
       {(meds ?? []).map((m) => (editing === m.id ? (
-        <MedicationForm key={m.id} initial={m} onSaved={saved} onCancel={() => setEditing(null)} />
+        <div key={m.id} className="stack tight">
+          <MedicationForm initial={m} onSaved={saved} onCancel={() => setEditing(null)} />
+          <button className="btn ghost danger sm" onClick={() => remove(m)}>Excluir esta medicação</button>
+        </div>
       ) : (
         <div key={m.id} className="card stack" style={{ opacity: m.active ? 1 : 0.6 }}>
           <div>
@@ -224,7 +231,6 @@ function Medications({ version, bump }) {
           <div className="row">
             <button className="btn sm" onClick={() => setEditing(m.id)}>Editar</button>
             <button className="btn sm" onClick={() => toggle(m)}>{m.active ? 'Pausar' : 'Retomar'}</button>
-            <button className="btn sm ghost danger" onClick={() => remove(m)}>Excluir</button>
           </div>
         </div>
       )))}
@@ -265,14 +271,70 @@ function Habits({ version, bump }) {
             <span className="muted small">{(logs ?? []).filter((l) => l.habit_id === h.id).length} de 7 dias{h.active ? '' : ' · pausado'}</span>
           </span>
           <button className="btn sm" onClick={async () => { await api(`/habits/${h.id}`, { method: 'PUT', body: { ...h, active: !h.active } }); bump(); }}>{h.active ? 'Pausar' : 'Retomar'}</button>
-          <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (window.confirm(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}>✕</button>
+          <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (await ask(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}>✕</button>
         </div>
       ))}
     </>
   );
 }
 
-const TABS = [['', 'Humor e sono'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Medidas']];
+/** Importa o sono registrado por relógio ou celular, a partir de um arquivo exportado. */
+function SleepImport({ onChange }) {
+  const { data: sleep, reload } = useLoad('/sleep');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [range, setRange] = useState(90);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMsg(null);
+    setBusy('Lendo o arquivo…');
+    try {
+      const since = range ? dateKey(addDays(new Date(), -range)) : '';
+      let nights;
+      let source = 'Apple Saúde';
+      if (/\.(zip|xml)$/i.test(file.name)) {
+        nights = await readAppleSleep(file, { since, onProgress: (n) => setBusy(`Lendo o arquivo… ${Math.round(n / 1e6)} MB`) });
+      } else {
+        const text = await file.text();
+        source = 'Arquivo';
+        nights = /<Record/.test(text) ? nightsFromSegments(parseAppleSleep(text)) : parseSleepCsv(text);
+        if (since) nights = nights.filter((n) => n.date >= since);
+      }
+      if (!nights.length) throw new Error('Não encontrei registros de sono neste arquivo para o período escolhido.');
+      const r = await api('/sleep/import', { method: 'POST', body: { nights, source } });
+      const br = (d) => new Date(noon(d)).toLocaleDateString('pt-BR');
+      setMsg({ ok: true, text: `${r.nights} noite(s) importada(s), de ${br(r.from)} a ${br(r.to)}.` });
+      reload();
+      onChange();
+    } catch (x) { setMsg({ ok: false, text: x.message }); }
+    setBusy('');
+  };
+  return (
+    <section className="card stack">
+      <div className="card-title"><h2>Sono do relógio ou celular</h2>{sleep?.length > 0 && <span className="tag">{sleep.length} noites</span>}</div>
+      <p className="muted small">Traga o sono já medido, em vez de digitar. As noites importadas entram no gráfico e já vêm preenchidas no check-in. O arquivo é lido neste aparelho e não é enviado a lugar nenhum.</p>
+      <div className="row wrap">
+        <select className="select-inline" value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Período a importar">
+          <option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option><option value={365}>Último ano</option><option value={0}>Tudo</option>
+        </select>
+        <label className={`btn sm primary${busy ? ' busy' : ''}`} style={{ cursor: 'pointer' }}>
+          {busy || 'Escolher arquivo'}
+          <input type="file" accept=".zip,.xml,.csv,.txt" hidden onChange={pick} disabled={!!busy} aria-label="Arquivo de sono" />
+        </label>
+      </div>
+      {msg && <p className={`small${msg.ok ? '' : ' error'}`} role="status" style={msg.ok ? { color: 'var(--accent-strong)', fontWeight: 600 } : undefined}>{msg.text}</p>}
+      <details className="small muted">
+        <summary style={{ cursor: 'pointer' }}>Como gerar o arquivo</summary>
+        <p style={{ marginTop: 6 }}><b>iPhone / Apple Watch:</b> app Saúde → sua foto no canto → "Exportar Todos os Dados de Saúde". Escolha aqui o arquivo .zip gerado (pode ser grande; a leitura leva de segundos a alguns minutos).</p>
+        <p style={{ marginTop: 6 }}><b>Outros aparelhos:</b> um arquivo .csv com as colunas <code>data;deitou;acordou;horas</code>, uma noite por linha (ex.: <code>30/11/2026;23:30;07:00;7,5</code>).</p>
+      </details>
+    </section>
+  );
+}
+
+const TABS = [['', 'Humor'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Medidas']];
 
 export default function Health({ tab = '' }) {
   // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).
@@ -293,18 +355,19 @@ export default function Health({ tab = '' }) {
         <div className="cols side">
           <div className="stack">
             <Overview version={version} />
+            <SleepImport onChange={bump} />
             <Records version={version} onChange={bump} onPick={(d) => { setDate(d); document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
           </div>
-          <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} /></div>
+          <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
         </div>
       )}
       {current === 'medicacoes' && <div className="cols even"><Medications version={version} bump={bump} /></div>}
       {current === 'habitos' && <div className="stack" style={{ maxWidth: 640 }}><Habits version={version} bump={bump} /></div>}
       {current === 'medidas' && <div className="cols even"><Measurements /></div>}
 
-      <p className="muted small center" style={{ marginTop: 8 }}>
+      {current === '' && <p className="muted small center" style={{ marginTop: 8 }}>
         Este registro apoia o acompanhamento com seu médico e não substitui avaliação profissional. Em crise, ligue 188 (CVV, 24h) ou 192 (SAMU).
-      </p>
+      </p>}
     </>
   );
 }

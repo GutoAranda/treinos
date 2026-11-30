@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { WorkoutCard } from './Home.jsx';
-import { SET_TYPES, WEEKDAYS, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, fmtSet, fmtTime, startOfWeek } from '../util.js';
+import { addDays, dateKey, fmtDate, fmtDuration, fmtSet, fmtTime, fmtVolume, SET_TYPES, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
+import { Loading, ask } from '../components/Dialog.jsx';
 
-function MonthCalendar({ workouts }) {
+function MonthCalendar({ workouts, selected, onSelect }) {
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; });
   const done = new Set(workouts.map((w) => dateKey(w.started_at)));
   const first = startOfWeek(month);
@@ -24,11 +25,12 @@ function MonthCalendar({ workouts }) {
           const key = dateKey(d);
           const inMonth = d.getMonth() === month.getMonth();
           return (
-            <div key={key} className="center tabnum small" style={{ padding: '5px 0', borderRadius: 8, opacity: inMonth ? 1 : 0.3,
+            <button key={key} type="button" disabled={!done.has(key)} aria-pressed={selected === key} aria-label={`Dia ${d.getDate()}: ${done.has(key) ? 'ver treino' : 'sem treino'}`}
+              onClick={() => onSelect(selected === key ? null : key)} className="center tabnum small" style={{ border: 0, minHeight: 40, boxShadow: selected === key ? '0 0 0 3px var(--text)' : 'none', padding: '5px 0', borderRadius: 8, opacity: inMonth ? 1 : 0.3,
               background: done.has(key) ? 'var(--accent)' : 'transparent', color: done.has(key) ? 'var(--accent-ink)' : 'inherit',
               fontWeight: done.has(key) ? 700 : 400, outline: key === today ? '1.5px solid var(--accent)' : 'none', outlineOffset: -1 }}>
               {d.getDate()}
-            </div>
+            </button>
           );
         })}
       </div>
@@ -38,11 +40,16 @@ function MonthCalendar({ workouts }) {
 
 export function History() {
   const { data: workouts, error } = useLoad('/workouts');
+  const [q, setQ] = useState('');
+  const [day, setDay] = useState(null);
   if (error) return <p className="error">{error.message}</p>;
-  if (!workouts) return <p className="muted">Carregando…</p>;
+  if (!workouts) return <Loading />;
 
+  const needle = q.trim().toLowerCase();
+  const shownList = workouts.filter((w) => (!day || dateKey(w.started_at) === day)
+    && (!needle || w.name.toLowerCase().includes(needle) || w.exercise_names.some((n) => n.toLowerCase().includes(needle))));
   const groups = [];
-  for (const w of workouts) {
+  for (const w of shownList) {
     const label = new Date(w.started_at).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     if (groups.at(-1)?.label !== label) groups.push({ label, items: [] });
     groups.at(-1).items.push(w);
@@ -52,7 +59,12 @@ export function History() {
       <h1>Histórico</h1>
       <div className="cols side">
         <div className="stack" style={{ order: 2 }}>
+          <div className="row">
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por treino ou exercício" aria-label="Buscar no histórico" />
+            {day && <button className="btn sm" onClick={() => setDay(null)}>Todos os dias</button>}
+          </div>
           {workouts.length === 0 && <p className="empty">Seus treinos concluídos aparecem aqui.</p>}
+          {workouts.length > 0 && shownList.length === 0 && <p className="empty">Nenhum treino encontrado com esse filtro.</p>}
           {groups.map((g) => (
             <div key={g.label} className="stack">
               <p className="section-title" data-cap="">{g.label} · {g.items.length} treino{g.items.length === 1 ? '' : 's'}</p>
@@ -60,7 +72,7 @@ export function History() {
             </div>
           ))}
         </div>
-        <div className="cal-col"><MonthCalendar workouts={workouts} /></div>
+        <div className="cal-col"><MonthCalendar workouts={workouts} selected={day} onSelect={setDay} /></div>
       </div>
     </>
   );
@@ -70,13 +82,13 @@ export function WorkoutDetail({ id }) {
   const [w, setW] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api(`/workouts/${id}`).then(setW).catch((e) => setError(e.message)); }, [id]);
-  if (!w) return <p className={error ? 'error' : 'muted'}>{error || 'Carregando…'}</p>;
+  if (!w) return error ? <p className="error">{error}</p> : <Loading />;
 
   const sets = w.exercises.flatMap((x) => x.sets);
   const volume = sets.filter((s) => s.type !== 'warmup').reduce((a, s) => a + (s.weight ?? 0) * (s.reps ?? 0), 0);
   const duration = w.finished_at ? (new Date(w.finished_at) - new Date(w.started_at)) / 1000 : 0;
   const remove = async () => {
-    if (!window.confirm('Excluir este treino do histórico? Esta ação não pode ser desfeita.')) return;
+    if (!await ask('Excluir este treino do histórico? Esta ação não pode ser desfeita.')) return;
     await api(`/workouts/${id}`, { method: 'DELETE' });
     window.location.hash = '#/historico';
   };
@@ -95,7 +107,7 @@ export function WorkoutDetail({ id }) {
       </div>
       <div className="stats">
         <div className="stat"><b>{fmtDuration(duration)}</b><span>duração</span></div>
-        <div className="stat"><b>{fmtKg(volume)}</b><span>volume</span></div>
+        <div className="stat"><b>{fmtVolume(volume)}</b><span>volume</span></div>
         <div className="stat"><b>{sets.length}</b><span>séries</span></div>
       </div>
       {w.notes && <p className="card">{w.notes}</p>}

@@ -30,6 +30,9 @@ export const toKg = (value) => {
   return getUnit() === 'lb' ? Math.round((n / LB_PER_KG) * 100) / 100 : n;
 };
 export const fmtKg = (n) => `${fmtNum(toDisplay(n ?? 0))} ${getUnit()}`;
+const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+/** Volume total: sem casas decimais (ninguém precisa de "7.492,5 kg"). */
+export const fmtVolume = (n) => `${nf0.format(toDisplay(n ?? 0))} ${getUnit()}`;
 
 export function fmtDuration(sec) {
   const m = Math.max(0, Math.round((sec ?? 0) / 60));

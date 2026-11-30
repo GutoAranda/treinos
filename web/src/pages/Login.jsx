@@ -23,6 +23,15 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState('');
+  const forgot = async () => {
+    setError('');
+    setInfo('');
+    if (!email.trim()) { setError('Digite seu e-mail acima e toque de novo em "Esqueci a senha".'); return; }
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.href.split('#')[0] });
+    if (err) setError(err.status ? 'Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.' : 'Sem conexão com o servidor. Verifique a internet.');
+    else setInfo('Se esse e-mail tiver conta, enviamos um link para criar uma nova senha.');
+  };
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -37,9 +46,10 @@ export default function Login() {
   return (
     <main className="app" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', paddingBottom: 20 }}>
       <form className="card stack" onSubmit={submit} style={{ width: '100%', maxWidth: 360 }}>
-        <div>
+        <div className="stack tight" style={{ alignItems: 'flex-start' }}>
+          <svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect width="64" height="64" rx="18" fill="var(--accent)" /><g fill="var(--accent-ink)"><rect x="10" y="24" width="6" height="16" rx="2" /><rect x="18" y="18" width="6" height="28" rx="2" /><rect x="24" y="29" width="16" height="6" /><rect x="40" y="18" width="6" height="28" rx="2" /><rect x="48" y="24" width="6" height="16" rx="2" /></g></svg>
           <h1>Treinos</h1>
-          <p className="muted small">Entre para acessar seus treinos.</p>
+          <p className="muted">Seu diário de treino e saúde. Entre para continuar.</p>
         </div>
         <label className="field">E-mail
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus required />
@@ -48,7 +58,9 @@ export default function Login() {
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </label>
         {error && <p className="error small" role="alert">{error}</p>}
+        {info && <p className="small" role="status" style={{ color: 'var(--accent-strong)' }}>{info}</p>}
         <button className="btn primary block" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+        <button type="button" className="btn ghost sm" onClick={forgot}>Esqueci a senha</button>
       </form>
     </main>
   );

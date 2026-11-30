@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 
-export function useExerciseFilter(exercises) {
+export function useExerciseFilter(exercises, initialGroup = '') {
   const [q, setQ] = useState('');
-  const [group, setGroup] = useState('');
+  const [group, setGroup] = useState(initialGroup);
   const groups = useMemo(() => [...new Set((exercises ?? []).map((e) => e.muscle_group))].sort((a, b) => a.localeCompare(b, 'pt')), [exercises]);
   const filtered = useMemo(() => {
     const norm = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -60,18 +60,19 @@ export function ExerciseForm({ initial, onSaved, onCancel }) {
 }
 
 /** Modal de seleção múltipla de exercícios. onAdd recebe a lista escolhida. */
-export default function ExercisePicker({ onAdd, onClose }) {
+export default function ExercisePicker({ onAdd, onClose, single = false, group = '', title = 'Adicionar exercícios' }) {
   const { data: exercises, reload } = useLoad('/exercises');
-  const f = useExerciseFilter(exercises);
+  const f = useExerciseFilter(exercises, group);
   const [picked, setPicked] = useState([]);
   const [creating, setCreating] = useState(false);
-  const toggle = (e) => setPicked((p) => (p.some((x) => x.id === e.id) ? p.filter((x) => x.id !== e.id) : [...p, e]));
+  // No modo de escolha única (trocar exercício), tocar já conclui.
+  const toggle = (e) => (single ? onAdd([e]) : setPicked((p) => (p.some((x) => x.id === e.id) ? p.filter((x) => x.id !== e.id) : [...p, e])));
 
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Adicionar exercícios">
+      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="row between">
-          <h2>Adicionar exercícios</h2>
+          <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button>
         </div>
         {creating ? (
@@ -99,9 +100,9 @@ export default function ExercisePicker({ onAdd, onClose }) {
               {exercises && f.filtered.length === 0 && <p className="muted center" style={{ padding: 20 }}>Nenhum exercício encontrado.</p>}
               <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCreating(true)}>+ Criar exercício personalizado</button>
             </div>
-            <button className="btn primary block" disabled={!picked.length} onClick={() => onAdd(picked)}>
+            {!single && <button className="btn primary block" disabled={!picked.length} onClick={() => onAdd(picked)}>
               {picked.length ? `Adicionar ${picked.length} exercício${picked.length > 1 ? 's' : ''}` : 'Selecione exercícios'}
-            </button>
+            </button>}
           </>
         )}
       </div>

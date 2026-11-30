@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { BarChart, LineChart } from '../components/Charts.jsx';
-import { addDays, dateKey, fmtDuration, fmtKg, fmtNum, fmtShort, startOfWeek } from '../util.js';
+import { addDays, dateKey, fmtDuration, fmtHours, fmtNum, fmtShort, fmtVolume, startOfWeek } from '../util.js';
+import { mergeSleep } from '../components/Health.jsx';
+import { adherence } from '../data/logic.js';
 
 const WEEKS = 12;
 const WEEK_METRICS = {
@@ -68,6 +70,80 @@ export function Measurements() {
   );
 }
 
+/** Séries da semana por grupo muscular contra a meta de cada um; as metas são editáveis aqui. */
+function WeeklyVolume() {
+  const { data: training, reload } = useLoad('/training');
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({});
+  const { data: meta } = useLoad('/meta');
+  if (!training) return null;
+  const start = () => { setDraft({ ...training.targets }); setEditing(true); };
+  const save = async () => {
+    const targets = Object.fromEntries(Object.entries(draft).map(([g, v]) => [g, Math.max(0, Math.min(60, Math.round(Number(v) || 0)))]).filter(([, v]) => v > 0));
+    await api('/settings', { method: 'PUT', body: { volume_targets: targets } });
+    setEditing(false);
+    reload();
+  };
+  const hasTargets = Object.keys(training.targets).length > 0;
+  return (
+    <section className="card stack tight">
+      <div className="card-title">
+        <h2>Volume desta semana</h2>
+        {editing ? <button className="btn sm primary" onClick={save}>Salvar metas</button> : <button className="btn sm" onClick={start}>{hasTargets ? 'Editar metas' : 'Definir metas'}</button>}
+      </div>
+      {editing ? (
+        <>
+          <p className="muted small">Séries por semana para cada grupo muscular (deixe em branco para não acompanhar).</p>
+          {(meta?.muscle_groups ?? []).filter((g) => g !== 'Outro' && g !== 'Cardio').map((g) => (
+            <label key={g} className="vol"><span>{g}</span><span className="muted small">séries por semana</span>
+              <input type="number" min="0" max="60" inputMode="numeric" value={draft[g] ?? ''} onChange={(e) => setDraft({ ...draft, [g]: e.target.value })} aria-label={`Meta de séries de ${g}`} />
+            </label>
+          ))}
+        </>
+      ) : (
+        <>
+          {training.volume.length === 0 && <p className="muted small">Nenhuma série registrada nesta semana ainda.</p>}
+          {training.volume.map((v) => {
+            const pct = v.target ? Math.min(100, (v.sets / v.target) * 100) : 100;
+            return (
+              <div key={v.muscle_group} className="vol" title={v.target ? `${v.sets} de ${v.target} séries` : `${v.sets} séries (sem meta)`}>
+                <span className="truncate">{v.muscle_group}</span>
+                <span className="track"><i className={v.target && v.sets > v.target * 1.25 ? 'over' : ''} style={{ width: `${pct}%`, opacity: v.target ? 1 : 0.35 }} /></span>
+                <span className="tabnum" style={{ textAlign: 'right' }}>{v.sets}{v.target ? <span className="muted">/{v.target}</span> : null}</span>
+              </div>
+            );
+          })}
+          {!hasTargets && training.volume.length > 0 && <p className="muted small">Defina metas para ver quanto falta em cada grupo.</p>}
+          <p className="muted small">Séries concluídas de segunda a domingo, sem contar aquecimento.{training.deload.active ? ' Semana de deload: é esperado ficar abaixo da meta.' : ''}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Resumo de saúde dos últimos 30 dias, só com contagens. */
+function HealthSummary() {
+  const since = useMemo(() => dateKey(addDays(new Date(), -29)), []);
+  const { data: mood } = useLoad('/mood');
+  const { data: sleep } = useLoad('/sleep');
+  const { data: meds } = useLoad('/medications');
+  const { data: logs } = useLoad(`/medication-logs?since=${since}`);
+  if (!mood || !sleep || !meds || !logs) return null;
+  const days = mergeSleep(mood, sleep).filter((m) => m.date >= since);
+  const slept = days.filter((m) => m.sleep_hours != null);
+  const adh = adherence(meds, logs, since, dateKey(new Date()));
+  return (
+    <section className="card stack tight">
+      <div className="card-title"><h2>Saúde · 30 dias</h2><a className="btn sm" href="#/saude/relatorio">Relatório</a></div>
+      <div className="stats">
+        <div className="stat"><b>{days.filter((m) => !m.sleepOnly).length}</b><span>check-ins</span></div>
+        <div className="stat"><b>{slept.length ? `${fmtHours(Math.round((slept.reduce((a, m) => a + Number(m.sleep_hours), 0) / slept.length) * 10) / 10)} h` : '—'}</b><span>sono médio</span></div>
+        <div className="stat"><b>{adh.percent == null ? '—' : `${adh.percent}%`}</b><span>doses tomadas</span></div>
+      </div>
+    </section>
+  );
+}
+
 export default function Progress() {
   const { data: workouts } = useLoad('/workouts');
   const since = useMemo(() => addDays(new Date(), -30).toISOString(), []);
@@ -104,7 +180,12 @@ export default function Progress() {
         <div className="stat"><b>{streak}</b><span>semana{streak === 1 ? '' : 's'} seguida{streak === 1 ? '' : 's'}</span></div>
         <div className="stat"><b>{fmtDuration(all.reduce((a, w) => a + w.duration_seconds, 0))}</b><span>tempo total</span></div>
       </div>
-      <div className="stat"><b>{fmtKg(all.reduce((a, w) => a + w.volume, 0))}</b><span>volume total levantado</span></div>
+      <div className="stat"><b>{fmtVolume(all.reduce((a, w) => a + w.volume, 0))}</b><span>volume total levantado</span></div>
+
+      <div className="cols even">
+        <WeeklyVolume />
+        <HealthSummary />
+      </div>
 
       <div className="cols even">
         <section className="card stack">

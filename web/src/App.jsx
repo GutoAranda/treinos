@@ -12,6 +12,7 @@ import Health from './pages/Health.jsx';
 import EditWorkout from './pages/EditWorkout.jsx';
 import Report from './pages/Report.jsx';
 import Settings from './pages/Settings.jsx';
+import { ConfirmHost, ask } from './components/Dialog.jsx';
 
 const ICONS = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -44,7 +45,9 @@ export default function App() {
     if (!supabase) return undefined;
     let current;
     // Dispara já com a sessão guardada no aparelho e a cada entrada/saída.
-    const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
+      // Chegou pelo link de "esqueci a senha": leva direto ao formulário de nova senha.
+      if (event === 'PASSWORD_RECOVERY') window.location.hash = '#/ajustes';
       const id = session?.user.id ?? null;
       if (id === current) return;
       current = id;
@@ -123,7 +126,7 @@ export default function App() {
   if (!userId) return <Login />;
   const logout = async () => {
     const { pending } = await syncNow();
-    if (pending && !window.confirm(`Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
+    if (pending && !await ask(`Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
     setActive(null);
     await wipeLocal();
     supabase.auth.signOut({ scope: 'local' });
@@ -142,10 +145,11 @@ export default function App() {
 
   const tab = page === 'exercicios' ? 'rotinas' : page === 'ajustes' ? null : (page ?? '');
   // Telas de registro e edição ficam em coluna estreita; as demais usam a largura toda.
-  const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg) || (page === 'exercicios' && arg);
+  const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg);
   const syncLabel = sync.blocked ? 'Banco desatualizado' : sync.errors.length ? 'Falha no envio' : !online ? 'Sem internet' : sync.pending ? `Enviando ${sync.pending}…` : 'Sincronizado';
   return (
-    <div className="shell">
+    <div className={`shell${page === 'treino' ? ' focus' : ''}`}>
+      <ConfirmHost />
       <main className={`app stack${narrow ? '' : ' wide'}`} id="app-main">
         {sync.blocked === 'schema' && (
           <div className="banner danger no-print" role="alert">

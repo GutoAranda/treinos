@@ -15,12 +15,17 @@ e o login. Por isso o app funciona igual com ou sem internet e os dados aparecem
 - Timer de descanso, aviso de recorde pessoal, sugestão de aumento de carga ao bater a meta,
   reordenação de exercícios e calculadora de anilhas.
 - Cardio com tempo e distância; cargas em kg ou lb.
+- Treino que se ajusta: sugestão de carga por dupla progressão e por repetições em reserva (RIR), séries de
+  aquecimento calculadas, semana de deload sugerida a cada N semanas (metade das séries, ~10% menos carga)
+  e volume semanal por grupo muscular contra metas.
+- Troca de exercício no meio do treino, anotação fixa e link de execução por exercício.
 - Histórico com calendário, treinos editáveis, recordes e gráficos de evolução por exercício.
 
 **Saúde**
 - Diário de humor e sono: escalas de 0 a 3, energia, horário de dormir e acordar, anotação.
 - Medicações: horários fixos ou "se necessário", doses do dia, adesão, histórico de mudanças
   notificações no celular e lembretes exportáveis para o calendário (.ics).
+- Sono importado da exportação do Apple Saúde (ou de um CSV), lido no próprio aparelho.
 - Hábitos diários e medidas corporais.
 - Visão combinada de 30 dias (humor, sono, doses, treinos) e relatório por período para imprimir ou salvar em PDF.
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import { SET_TYPES, getUnit, isCardio, mapWeights, toDisplay, toKg } from '../util.js';
+import { Loading } from '../components/Dialog.jsx';
 
 const TYPE_CYCLE = ['normal', 'warmup', 'drop', 'failure'];
 
@@ -28,7 +29,7 @@ export default function EditWorkout({ id }) {
     }).catch((e) => setError(e.message));
   }, [id]);
 
-  if (!w) return <p className={error ? 'error' : 'muted'}>{error || 'Carregando…'}</p>;
+  if (!w) return error ? <p className="error">{error}</p> : <Loading />;
 
   const update = (fn) => { const next = structuredClone(w); fn(next); setW(next); };
   const save = async (e) => {
@@ -83,7 +84,7 @@ export default function EditWorkout({ id }) {
               <button type="button" className="icon-btn" aria-label={`Remover ${x.name}`} onClick={() => update((n) => { n.exercises.splice(xi, 1); })}>✕</button>
             </div>
             <table className="sets">
-              <thead><tr><th style={{ width: 40 }}>Série</th><th>{isCardio(x) ? 'min' : getUnit()}</th><th>{isCardio(x) ? 'km' : 'Reps'}</th><th style={{ width: 30 }} /></tr></thead>
+              <thead><tr><th style={{ width: 40 }}>Série</th><th>{isCardio(x) ? 'min' : getUnit()}</th><th>{isCardio(x) ? 'km' : 'Reps'}</th><th style={{ width: 46 }} /></tr></thead>
               <tbody>
                 {x.sets.map((s, si) => (
                   <tr key={si}>
@@ -97,7 +98,7 @@ export default function EditWorkout({ id }) {
                       <td key={key}><input type="number" inputMode="decimal" step="any" min="0" value={s[key] ?? ''} aria-label={`${label} da série ${si + 1} de ${x.name}`}
                         onChange={(e) => update((n) => { n.exercises[xi].sets[si][key] = e.target.value; })} /></td>
                     ))}
-                    <td><button type="button" className="icon-btn" style={{ width: 28 }} aria-label={`Excluir série ${si + 1} de ${x.name}`} onClick={() => update((n) => { n.exercises[xi].sets.splice(si, 1); })}>−</button></td>
+                    <td><button type="button" className="icon-btn" aria-label={`Excluir série ${si + 1} de ${x.name}`} onClick={() => update((n) => { n.exercises[xi].sets.splice(si, 1); })}>−</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -108,7 +109,7 @@ export default function EditWorkout({ id }) {
         <button type="button" className="btn block" onClick={() => setPicker(true)}>+ Adicionar exercícios</button>
 
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn primary block" disabled={busy}>{busy ? 'Salvando…' : 'Salvar alterações'}</button>
+        <div className="sticky-foot"><button className="btn primary block" disabled={busy}>{busy ? 'Salvando…' : 'Salvar alterações'}</button></div>
       </form>
       {picker && (
         <ExercisePicker

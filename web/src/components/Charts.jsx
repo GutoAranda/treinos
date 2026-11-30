@@ -2,15 +2,23 @@ import { fmtNum } from '../util.js';
 
 const W = 340, H = 170, L = 38, R = 10, T = 12, B = 24;
 
+/** Passo "redondo" (1, 2, 2,5, 5 x potência de 10) para cerca de `count` divisões. */
+function niceStep(range, count) {
+  const raw = range / count;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw);
+}
+
 function scale(values, zeroBased) {
-  let min = zeroBased ? 0 : Math.min(...values);
-  let max = Math.max(...values);
-  if (max === min) { max += 1; if (!zeroBased) min = Math.max(0, min - 1); }
-  const pad = zeroBased ? 0 : (max - min) * 0.12;
-  min = Math.max(0, min - pad);
-  max = zeroBased && max <= 10 ? Math.ceil(max / 2) * 2 : max + (max - min) * 0.08;
+  let lo = zeroBased ? 0 : Math.min(...values);
+  let hi = Math.max(...values);
+  if (hi === lo) { hi += 1; if (!zeroBased) lo = Math.max(0, lo - 1); }
+  const step = niceStep(hi - lo, 3);
+  const min = zeroBased ? 0 : Math.max(0, Math.floor(lo / step) * step);
+  const max = Math.ceil(hi / step) * step;
   const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
-  const ticks = [0, 0.5, 1].map((f) => min + (max - min) * f);
+  const ticks = [];
+  for (let t = min; t <= max + step / 1000; t += step) ticks.push(Math.round(t * 1000) / 1000);
   return { y, ticks };
 }
 

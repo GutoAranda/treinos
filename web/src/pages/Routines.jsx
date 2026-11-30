@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, fmtDate, fmtRest } from '../util.js';
+import { Loading, ask } from '../components/Dialog.jsx';
 
 function WeekPlan({ routines }) {
   const { data: schedule, reload } = useLoad('/schedule');
@@ -11,11 +12,11 @@ function WeekPlan({ routines }) {
     reload();
   };
   return (
-    <div className="card">
+    <div className="weekplan">
       {WEEK_ORDER.map((dow) => (
-        <div key={dow} className="row between" style={{ padding: '4px 0' }}>
-          <span>{WEEKDAYS_LONG[dow]}</span>
-          <select className="select-inline" style={{ maxWidth: '60%' }} value={days[dow] ?? ''} onChange={(e) => change(dow, e.target.value)} aria-label={`Rotina de ${WEEKDAYS_LONG[dow]}`}>
+        <div key={dow} className={days[dow] ? '' : 'rest-day'}>
+          <span className="dow">{WEEKDAYS_LONG[dow]}</span>
+          <select value={days[dow] ?? ''} onChange={(e) => change(dow, e.target.value)} aria-label={`Rotina de ${WEEKDAYS_LONG[dow]}`}>
             <option value="">Descanso</option>
             {routines.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
@@ -24,6 +25,13 @@ function WeekPlan({ routines }) {
     </div>
   );
 }
+
+/** Duração aproximada: cada série leva cerca de 40 s de execução mais o descanso. */
+const estimate = (r) => {
+  const sets = r.exercises.reduce((a, x) => a + x.target_sets, 0);
+  const minutes = Math.round(r.exercises.reduce((a, x) => a + x.target_sets * (40 + x.rest_seconds), 0) / 60 / 5) * 5;
+  return { sets, minutes };
+};
 
 export function Routines() {
   const { data: routines, error } = useLoad('/routines');
@@ -46,7 +54,7 @@ export function Routines() {
             <div className="grow">
               <h2 className="truncate">{r.name}</h2>
               <p className="muted small">
-                {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'}
+                {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · {estimate(r).sets} séries · ~{estimate(r).minutes} min
                 {r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
               </p>
             </div>
@@ -60,7 +68,7 @@ export function Routines() {
       {routines?.length > 0 && (
         <>
           <p className="section-title">Plano semanal</p>
-          <div style={{ maxWidth: 520 }}><WeekPlan routines={routines} /></div>
+          <WeekPlan routines={routines} />
         </>
       )}
     </>
@@ -73,7 +81,7 @@ export function RoutineEditor({ id }) {
   const [error, setError] = useState('');
 
   useEffect(() => { if (id) api(`/routines/${id}`).then(setR).catch((e) => setError(e.message)); }, [id]);
-  if (!r) return <p className={error ? 'error' : 'muted'}>{error || 'Carregando…'}</p>;
+  if (!r) return error ? <p className="error">{error}</p> : <Loading />;
 
   const setEx = (i, patch) => setR({ ...r, exercises: r.exercises.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const move = (i, d) => {
@@ -89,7 +97,7 @@ export function RoutineEditor({ id }) {
     } catch (err) { setError(err.message); }
   };
   const remove = async () => {
-    if (!window.confirm(`Excluir a rotina "${r.name}"? Os treinos já registrados são mantidos.`)) return;
+    if (!await ask(`Excluir a rotina "${r.name}"? Os treinos já registrados são mantidos.`)) return;
     await api(`/routines/${id}`, { method: 'DELETE' });
     window.location.hash = '#/rotinas';
   };
@@ -139,7 +147,7 @@ export function RoutineEditor({ id }) {
       <button type="button" className="btn block" onClick={() => setPicker(true)}>+ Adicionar exercícios</button>
 
       {error && <p className="error">{error}</p>}
-      <button className="btn primary block">Salvar rotina</button>
+      <div className="sticky-foot"><button className="btn primary block">Salvar rotina</button></div>
       {id && <button type="button" className="btn ghost danger block" onClick={remove}>Excluir rotina</button>}
     </form>
 

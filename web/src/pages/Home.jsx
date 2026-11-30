@@ -1,19 +1,19 @@
 import { useState } from 'react';
-import { startWorkout, useLoad } from '../api.js';
+import { api, startWorkout, useLoad } from '../api.js';
 import Checkin from '../components/Checkin.jsx';
 import { HabitsToday, MedsToday } from '../components/Health.jsx';
-import { WEEKDAYS, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, startOfWeek } from '../util.js';
+import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 
 export function WorkoutCard({ w }) {
   return (
     <a className="card" href={`#/historico/${w.id}`}>
       <div className="row between">
-        <b className="truncate">{w.name}</b>
-        <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(w.started_at)}</span>
+        <b>{w.name}</b>
+        <span className="muted small" style={{ whiteSpace: 'nowrap', alignSelf: 'flex-start' }}>{fmtDate(w.started_at)}</span>
       </div>
       <p className="muted small truncate">{w.exercise_names.join(' · ')}</p>
       <p className="small tabnum" style={{ marginTop: 8, fontWeight: 600 }}>
-        {fmtDuration(w.duration_seconds)} · {fmtKg(w.volume)} · {w.sets_count} séries
+        {fmtDuration(w.duration_seconds)} · {fmtVolume(w.volume)} · {w.sets_count} séries
       </p>
     </a>
   );
@@ -22,6 +22,8 @@ export function WorkoutCard({ w }) {
 export default function Home() {
   const { data: workouts } = useLoad('/workouts');
   const { data: schedule } = useLoad('/schedule');
+  const { data: training, reload: reloadTraining } = useLoad('/training');
+  const deload = async (action) => { await api('/training/deload', { method: 'POST', body: { action } }); reloadTraining(); };
   const [error, setError] = useState('');
   const start = (id) => startWorkout(id).catch((e) => setError(e.message));
 
@@ -54,9 +56,25 @@ export default function Home() {
             </div>
             <div className="row wrap">
               {todayPlan && !doneToday && <button className="btn primary" onClick={() => start(todayPlan.routine_id)}>Iniciar treino</button>}
-              <button className={`btn${todayPlan && !doneToday ? '' : ' primary'}`} onClick={() => start(null)}>Treino livre</button>
+              <button className={`btn${todayPlan && !doneToday ? ' ghost' : ' primary'}`} onClick={() => start(null)}>Treino livre</button>
             </div>
           </section>
+          {training?.deload.due && (
+            <section className="card stack tight">
+              <h2>Hora de uma semana de deload</h2>
+              <p className="muted small">Foram {training.deload.weeks} semanas de treino desde a última descarga. Na semana de deload o app monta os treinos com metade das séries e sugere cargas cerca de 10% menores.</p>
+              <div className="row wrap">
+                <button className="btn primary sm" onClick={() => deload('start')}>Fazer deload esta semana</button>
+                <button className="btn sm" onClick={() => deload('snooze')}>Adiar uma semana</button>
+              </div>
+            </section>
+          )}
+          {training?.deload.active && (
+            <div className="banner row between">
+              <span><b>Semana de deload.</b> Metade das séries, carga cerca de 10% menor.</span>
+              <button className="btn sm" onClick={() => deload('stop')}>Cancelar</button>
+            </div>
+          )}
           <div className="week" aria-label="Semana atual">
             {WEEK_ORDER.map((dow, i) => {
               const d = addDays(monday, i);
@@ -67,7 +85,7 @@ export default function Home() {
                   <div className="dow">{WEEKDAYS[dow]}</div>
                   <div className="num">{d.getDate()}</div>
                   <div className="mark">{done ? <span className="dot done">✓</span> : plan ? <span className="dot" /> : null}</div>
-                  <div className="plan truncate">{plan?.routine_name ?? ' '}</div>
+                  <div className="plan truncate" title={plan?.routine_name}>{plan ? plan.routine_name.split(/\s*[·—–-]\s*/)[0] : ' '}</div>
                 </div>
               );
             })}
@@ -83,7 +101,7 @@ export default function Home() {
         <div className="stack">
           <div className="stats">
             <div className="stat"><b>{week.length}{schedule?.length ? `/${schedule.length}` : ''}</b><span>treinos na semana</span></div>
-            <div className="stat"><b>{fmtKg(week.reduce((a, w) => a + w.volume, 0))}</b><span>volume na semana</span></div>
+            <div className="stat"><b>{fmtVolume(week.reduce((a, w) => a + w.volume, 0))}</b><span>volume na semana</span></div>
             <div className="stat"><b>{fmtDuration(week.reduce((a, w) => a + w.duration_seconds, 0))}</b><span>tempo na semana</span></div>
           </div>
           <div className="row between">

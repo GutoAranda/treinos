@@ -3,6 +3,7 @@ import { api, useLoad } from '../api.js';
 import { ExerciseFilters, ExerciseForm, useExerciseFilter } from '../components/ExercisePicker.jsx';
 import { LineChart } from '../components/Charts.jsx';
 import { fmtDate, fmtKg, fmtNum, fmtSet, fmtShort, getUnit, isCardio, toDisplay } from '../util.js';
+import { Loading, ask } from '../components/Dialog.jsx';
 
 export function Exercises() {
   const { data: exercises, error, reload } = useLoad('/exercises');
@@ -18,9 +19,9 @@ export function Exercises() {
       {creating && <ExerciseForm onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
       {error && <p className="error">{error.message}</p>}
       <ExerciseFilters f={f} />
-      <div className="list">
+      <div className="grid">
         {f.filtered.map((e) => (
-          <a key={e.id} className="list-item" href={`#/exercicios/${e.id}`}>
+          <a key={e.id} className="card row" style={{ display: 'flex', padding: '14px 16px' }} href={`#/exercicios/${e.id}`}>
             <span className="grow">
               <span className="truncate" style={{ display: 'block' }}>{e.name} {e.is_custom ? <span className="tag">personalizado</span> : null}</span>
               <span className="muted small">{e.muscle_group} · {e.equipment}</span>
@@ -29,8 +30,8 @@ export function Exercises() {
             <span className="muted">›</span>
           </a>
         ))}
-        {exercises && f.filtered.length === 0 && <p className="empty">Nenhum exercício encontrado.</p>}
       </div>
+      {exercises && f.filtered.length === 0 && <p className="empty">Nenhum exercício encontrado.</p>}
     </>
   );
 }
@@ -48,19 +49,21 @@ const CARDIO = {
 
 export function ExerciseDetail({ id }) {
   const { data, error, reload } = useLoad(`/exercises/${id}/stats`);
+  const { data: prefs } = useLoad('/settings');
   const [picked, setMetric] = useState(null);
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState('');
   if (error) return <p className="error">{error.message}</p>;
-  if (!data) return <p className="muted">Carregando…</p>;
+  if (!data) return <Loading />;
 
   const { exercise: e, history, records } = data;
+  const note = prefs?.exercise_notes?.[e.id];
   const cardio = isCardio(e);
   const METRICS = cardio ? CARDIO : STRENGTH;
   const metric = picked in METRICS ? picked : Object.keys(METRICS)[0];
   const rec = (r, fmt) => (r ? <><b>{fmt(r.value)}</b><span>{fmtDate(r.date, { day: 'numeric', month: 'short', year: '2-digit' })}</span></> : <><b>—</b><span>sem registro</span></>);
   const remove = async () => {
-    if (!window.confirm(`Excluir o exercício "${e.name}"?`)) return;
+    if (!await ask(`Excluir o exercício "${e.name}"?`)) return;
     try { await api(`/exercises/${id}`, { method: 'DELETE' }); window.location.hash = '#/exercicios'; } catch (x) { setErr(x.message); }
   };
 
@@ -82,6 +85,11 @@ export function ExerciseDetail({ id }) {
       )}
       {err && <p className="error">{err}</p>}
 
+      {note && (note.note || note.url) && (
+        <p className="hint">📌 {note.note} {note.url && <a href={note.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}</p>
+      )}
+      <div className="cols">
+        <div className="stack">
       <p className="section-title">Recordes pessoais</p>
       {cardio ? (
         <div className="stats two">
@@ -107,6 +115,8 @@ export function ExerciseDetail({ id }) {
         <LineChart points={history.filter((h) => h[metric] > 0).map((h) => ({ label: fmtShort(h.date), value: METRICS[metric][2](h[metric]) }))} unit={METRICS[metric][1]()} />
       </div>
 
+        </div>
+        <div className="stack">
       <p className="section-title">Histórico</p>
       {history.length === 0 && <p className="empty">Você ainda não registrou este exercício.</p>}
       {[...history].reverse().map((h) => (
@@ -115,6 +125,8 @@ export function ExerciseDetail({ id }) {
           <p className="small tabnum muted">{h.sets.map(fmtSet).join('  ·  ')}</p>
         </a>
       ))}
+        </div>
+      </div>
     </>
   );
 }

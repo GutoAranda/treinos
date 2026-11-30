@@ -33,7 +33,8 @@ export function Scale({ label, hint, value, onChange, levels = SEVERITY, optiona
   );
 }
 
-export const moodSummary = (m) => [
+export const moodSummary = (m) => (m.sleepOnly ? `Sono: ${fmtHours(m.sleep_hours)} h (importado)` : moodLine(m));
+const moodLine = (m) => [
   `Depressão: ${LEVELS[m.depression].toLowerCase()}`,
   `Elevação: ${LEVELS[m.elevation].toLowerCase()}`,
   m.sleep_hours != null && `Sono: ${fmtHours(m.sleep_hours)} h`,
@@ -128,4 +129,19 @@ export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Junta o sono importado ao diário: preenche o sono dos dias com check-in que não o informaram
+ * e acrescenta dias em que só há sono (marcados com sleepOnly, sem escalas de humor).
+ */
+export function mergeSleep(entries, sleep) {
+  const logs = new Map((sleep ?? []).map((n) => [n.date, n]));
+  const out = (entries ?? []).map((m) => {
+    const n = logs.get(m.date);
+    logs.delete(m.date);
+    return m.sleep_hours == null && n ? { ...m, sleep_hours: n.hours, bed_time: m.bed_time ?? n.bed_time, wake_time: m.wake_time ?? n.wake_time } : m;
+  });
+  for (const n of logs.values()) out.push({ id: `sono-${n.date}`, date: n.date, sleepOnly: true, sleep_hours: n.hours, bed_time: n.bed_time, wake_time: n.wake_time });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }

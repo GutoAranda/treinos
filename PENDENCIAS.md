@@ -27,6 +27,19 @@ no Supabase. Antes de abrir o app para outras pessoas:
 - **Custos e limites do plano gratuito do Supabase** com mais gente (linhas, execuções da função por minuto).
 - **Nome, domínio e ícone definitivos**, e repositório/hospedagem que não dependam de uma conta pessoal.
 
+## Interface
+
+- Reordenar exercícios arrastando (hoje é por setas, na rotina, e por menu, no treino).
+- Nome e ícone: o app se chama "Treinos" e o ícone é um halter, mas metade dele hoje é saúde.
+- "Esqueci a senha" depende de a URL do site estar autorizada no Supabase (Authentication > URL Configuration).
+- Revisão em aparelho real: teclado cobrindo campos, gestos, leitor de tela. O tema escuro e o tablet foram vistos só em parte.
+
+## Limites conhecidos dos recursos novos
+
+- Importação de sono: lê a exportação do Apple Saúde e CSV. Não há leitura direta de relógio nem de Android (Health Connect), porque um app de navegador não tem acesso a essas fontes.
+- Aviso de fim de descanso em segundo plano depende de o navegador manter o cronômetro rodando: costuma funcionar no Android e raramente no iPhone.
+- "Ver execução" abre uma busca de vídeo (ou o link que você salvar); não há biblioteca própria de vídeos.
+
 ## Menores
 
 - Conflito entre aparelhos é resolvido por "último envio vence", registro a registro.

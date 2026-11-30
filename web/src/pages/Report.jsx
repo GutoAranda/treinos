@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useLoad } from '../api.js';
-import { ENERGY, LEVELS } from '../components/Health.jsx';
+import { ENERGY, LEVELS, mergeSleep } from '../components/Health.jsx';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
 import { adherence } from '../data/logic.js';
 import { addDays, dateKey, fmtDuration, fmtHours, fmtNum } from '../util.js';
+import { Loading } from '../components/Dialog.jsx';
 
 const noon = (date) => `${date}T12:00`;
 const br = (date) => new Date(noon(date)).toLocaleDateString('pt-BR');
@@ -26,8 +27,9 @@ export default function Report() {
   const { data: events } = useLoad('/medication-events');
   const { data: workouts } = useLoad('/workouts');
   const { data: measurements } = useLoad('/measurements');
-  const ready = mood && meds && logs && events && workouts && measurements;
-  if (!ready) return <p className="muted">Carregando…</p>;
+  const { data: sleep } = useLoad('/sleep');
+  const ready = mood && meds && logs && events && workouts && measurements && sleep;
+  if (!ready) return <Loading />;
   if (days.length === 0) return <p className="error">Período inválido: a data inicial é posterior à final.</p>;
 
   const inRange = (date) => date >= from && date <= to;
@@ -37,7 +39,8 @@ export default function Report() {
   const periodWorkouts = workouts.filter((w) => inRange(dateKey(w.started_at)));
   const periodMeasures = measurements.filter((m) => inRange(m.date));
   const adh = adherence(meds, periodLogs, from, to);
-  const slept = entries.filter((m) => m.sleep_hours != null);
+  const withSleep = mergeSleep(mood, sleep).filter((m) => inRange(m.date));
+  const slept = withSleep.filter((m) => m.sleep_hours != null);
   const avgSleep = slept.length ? slept.reduce((a, m) => a + Number(m.sleep_hours), 0) / slept.length : null;
   const count = (fn) => entries.filter(fn).length;
   const asNeeded = meds.filter((m) => m.as_needed).map((m) => ({ m, n: periodLogs.filter((l) => l.medication_id === m.id).length })).filter((x) => x.n > 0);
@@ -58,7 +61,7 @@ export default function Report() {
         <p className="muted">{br(from)} a {br(to)} · {days.length} dias · gerado em {br(today)}</p>
       </div>
 
-      <div className="stats">
+      <div className="stats wrap2">
         <div className="stat"><b>{entries.length}/{days.length}</b><span>dias com registro de humor</span></div>
         <div className="stat"><b>{avgSleep == null ? '—' : `${fmtHours(Math.round(avgSleep * 10) / 10)} h`}</b><span>média de sono ({slept.length} {slept.length === 1 ? 'noite' : 'noites'})</span></div>
         <div className="stat"><b>{adh.percent == null ? '—' : `${adh.percent}%`}</b><span>doses com horário fixo tomadas{adh.expected ? ` (${adh.done}/${adh.expected})` : ''}</span></div>
@@ -68,30 +71,30 @@ export default function Report() {
       </div>
 
       <div className="card stack">
-        <MoodChart days={days} entries={entries} meds={meds} logs={periodLogs} workouts={periodWorkouts} events={periodEvents} />
+        <MoodChart days={days} entries={withSleep} meds={meds} logs={periodLogs} workouts={periodWorkouts} events={periodEvents} />
         <ChartLegend />
       </div>
 
       <h2>Medicações</h2>
-      <table className="table">
+      <div className="scroll-x"><table className="table">
         <thead><tr><th>Medicação</th><th>Dose</th><th>Uso</th><th>Situação</th></tr></thead>
         <tbody>
           {meds.map((m) => <tr key={m.id}><td>{m.name}</td><td>{m.dose || '—'}</td><td>{m.as_needed ? 'Se necessário' : m.times.join(', ')}</td><td>{m.active ? 'Em uso' : 'Pausada'}</td></tr>)}
           {meds.length === 0 && <tr><td colSpan="4" className="muted">Nenhuma medicação cadastrada.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
       {asNeeded.length > 0 && <p className="small">Doses "se necessário" no período: {asNeeded.map(({ m, n }) => `${m.name} (${n})`).join(', ')}.</p>}
       {periodEvents.length > 0 && (
         <>
           <h3>Mudanças no período</h3>
-          <table className="table">
+          <div className="scroll-x"><table className="table">
             <tbody>{periodEvents.map((e) => <tr key={e.id}><td className="tabnum">{br(e.date)}</td><td>{e.medication_name}</td><td>{e.description}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         </>
       )}
 
       <h2>Registros diários</h2>
-      <table className="table">
+      <div className="scroll-x"><table className="table">
         <thead><tr><th>Dia</th><th>Dep.</th><th>Elev.</th><th>Irrit.</th><th>Ans.</th><th>Energia</th><th>Sono</th><th>Anotações</th></tr></thead>
         <tbody>
           {entries.map((m) => (
@@ -105,15 +108,15 @@ export default function Report() {
           ))}
           {entries.length === 0 && <tr><td colSpan="8" className="muted">Nenhum registro no período.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
 
       {periodMeasures.length > 0 && (
         <>
           <h2>Medidas corporais</h2>
-          <table className="table">
+          <div className="scroll-x"><table className="table">
             <thead><tr><th>Data</th><th>Peso</th><th>Gordura</th><th>Cintura</th></tr></thead>
             <tbody>{periodMeasures.map((m) => <tr key={m.id}><td className="tabnum">{br(m.date)}</td><td>{m.weight_kg == null ? '—' : `${fmtNum(m.weight_kg)} kg`}</td><td>{m.body_fat == null ? '—' : `${fmtNum(m.body_fat)} %`}</td><td>{m.waist_cm == null ? '—' : `${fmtNum(m.waist_cm)} cm`}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         </>
       )}
       <p className="muted small">Registros feitos pelo próprio usuário. Escalas: nenhum, leve, moderado, grave.</p>

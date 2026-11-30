@@ -11,7 +11,7 @@
   --surface-3: #e2e5dd;
   --border: #dfe3da;
   --text: #171d1a;
-  --muted: #65706a;
+  --muted: #5b6660;
   --accent: #0c7a5c;
   --accent-strong: #095c45;
   --accent-ink: #ffffff;
@@ -398,3 +398,74 @@ tr.done .set-check { background: var(--accent); border-color: var(--accent); col
   .flow-bg { background: rgba(10, 16, 13, 0.5); align-items: center; }
   .flow { background: var(--bg); height: min(88vh, 760px); border-radius: 28px; padding: 18px 28px 24px; box-shadow: var(--shadow-lg); }
 }
+
+/* ---------- Ajustes da revisão ---------- */
+/* Áreas de toque de pelo menos 44px, mesmo em controles visualmente compactos. */
+.btn.sm { min-height: 40px; padding: 8px 16px; }
+.chip { min-height: 40px; padding: 8px 16px; }
+.seg a, .seg button { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; }
+.back { min-height: 44px; margin-bottom: 0; }
+.icon-btn { width: 44px; height: 44px; }
+.select-inline { min-height: 40px; }
+.chart .bar.dim { opacity: 0.62; }
+.chips { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+
+/* Confirmação */
+.confirm-bg { position: fixed; inset: 0; z-index: 90; background: rgba(10, 16, 13, 0.55); display: grid; place-items: center; padding: 20px; }
+.confirm { background: var(--surface); border-radius: 24px; padding: 22px; width: 100%; max-width: 400px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 8px; }
+.btn.solid-danger { background: var(--danger); color: #fff; }
+
+/* Esqueleto de carregamento */
+.skeleton { border-radius: var(--radius); background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Barra de ação fixa no rodapé de telas longas (salvar rotina, salvar edição) */
+.sticky-foot { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 6; padding: 10px; margin: 0 -10px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-radius: var(--radius); }
+@media (min-width: 900px) { .sticky-foot { bottom: 16px; } }
+
+/* Modo foco (treino em andamento): sem navegação no celular */
+@media (max-width: 899px) {
+  .shell.focus .nav { display: none; }
+  .shell.focus .app { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .shell.focus .rest { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .stats.wrap2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Linha de série: número, carga, repetições, reserva e concluir */
+.setgrid { display: flex; flex-direction: column; gap: 6px; }
+.setrow { display: grid; grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) var(--rir, 0px) 48px; gap: 6px; align-items: center; border-radius: 14px; padding: 3px; }
+.setrow.rir { --rir: 52px; }
+.setrow.head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: center; padding-block: 0; }
+.setrow.done { background: var(--accent-soft); }
+.setrow input { text-align: center; padding: 6px 4px; min-height: 46px; font: 600 1.1rem var(--body); font-variant-numeric: tabular-nums; }
+.setrow.done input { background: transparent; }
+.setrow .set-no, .setrow .set-check { width: 44px; height: 44px; justify-self: center; }
+.setrow .rir-btn { height: 44px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+.setrow .rir-btn.set { color: var(--text); }
+.setrow.done .rir-btn { background: transparent; }
+.last-time { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pop { animation: pop 0.25s ease-out; }
+@keyframes pop { 50% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+
+/* Plano semanal desenhado */
+.weekplan { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.weekplan > div { background: var(--surface); border-radius: 16px; padding: 10px 8px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.weekplan .dow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; color: var(--muted); }
+.weekplan select { min-height: 40px; padding: 4px 6px; font-size: 0.85rem; }
+.weekplan .rest-day { opacity: 0.6; }
+@media (max-width: 899px) { .weekplan { grid-template-columns: 1fr; } .weekplan > div { flex-direction: row; align-items: center; justify-content: space-between; } .weekplan select { width: 62%; } }
+
+/* Meta de volume */
+.vol { display: grid; grid-template-columns: 96px 1fr 64px; align-items: center; gap: 10px; font-size: 0.875rem; padding: 5px 0; }
+.vol .track { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+.vol .track i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.vol .track i.over { background: var(--up); }
+.vol input { min-height: 36px; padding: 4px 6px; text-align: center; }
+
+/* Abas de seção ocupam a largura toda e dividem o espaço igualmente no celular */
+@media (max-width: 599px) { .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow: visible; } .seg a, .seg button { justify-content: center; padding: 8px 4px; font-size: 0.82rem; min-width: 0; } }
+
+.stat b { font-size: clamp(1.05rem, 4.4vw, 1.45rem); }
+.set-no { width: 40px; height: 40px; }

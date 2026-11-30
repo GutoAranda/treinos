@@ -1,11 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, clearSyncErrors, syncNow, syncStatus } from '../api.js';
+import { api, clearSyncErrors, syncNow, syncStatus, useLoad } from '../api.js';
 import { supabase } from '../supabase.js';
 import { dateKey, getUnit, setUnit } from '../util.js';
 import Notifications from './Notifications.jsx';
+import { ask } from '../components/Dialog.jsx';
 
 function Section({ title, children }) {
   return <section className="card stack"><h2>{title}</h2>{children}</section>;
+}
+
+/** Preferências de treino: deload, repetições em reserva e aviso de fim de descanso. */
+function Training() {
+  const { data: prefs, reload } = useLoad('/settings');
+  const [msg, setMsg] = useState('');
+  if (!prefs) return null;
+  const save = async (patch) => { await api('/settings', { method: 'PUT', body: patch }); reload(); };
+  const restAlert = async (e) => {
+    setMsg('');
+    if (e.target.checked) {
+      if (!('Notification' in window)) { setMsg('Este navegador não permite notificações.'); return; }
+      if ((await Notification.requestPermission()) !== 'granted') { setMsg('Permissão negada. Libere as notificações do site nas configurações do navegador.'); return; }
+    }
+    save({ rest_alert: e.target.checked });
+  };
+  return (
+    <Section title="Como o app conduz o treino">
+      <label className="field">Semana de deload
+        <select value={prefs.deload.every} onChange={(e) => api('/training/deload', { method: 'POST', body: { every: Number(e.target.value) } }).then(reload)}>
+          <option value={0}>Não sugerir</option>
+          {[4, 5, 6, 7, 8, 10, 12].map((n) => <option key={n} value={n}>Sugerir a cada {n} semanas de treino</option>)}
+        </select>
+      </label>
+      <label className="row"><input type="checkbox" checked={prefs.track_rir} onChange={(e) => save({ track_rir: e.target.checked })} /> <span>Registrar repetições em reserva (RIR) por série<span className="muted small" style={{ display: 'block' }}>Usado para sugerir aumento de carga quando sobra folga.</span></span></label>
+      <label className="row"><input type="checkbox" checked={prefs.rest_alert} onChange={restAlert} /> <span>Avisar o fim do descanso com o app em segundo plano<span className="muted small" style={{ display: 'block' }}>Notificação quando a tela está bloqueada ou em outro app. Funciona melhor no Android; no iPhone, só com o app instalado na tela de início.</span></span></label>
+      {msg && <p className="error small" role="alert">{msg}</p>}
+    </Section>
+  );
 }
 
 export default function Settings({ onLogout }) {
@@ -49,7 +79,7 @@ export default function Settings({ onLogout }) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    if (!window.confirm('Restaurar este backup? Nada é apagado: o que falta é acrescentado e o que já existe é mantido.')) return;
+    if (!await ask('Restaurar este backup? Nada é apagado: o que falta é acrescentado e o que já existe é mantido.')) return;
     setBusy('import');
     try {
       const count = await api('/backup/restore', { method: 'POST', body: JSON.parse(await f.text()) });
@@ -76,6 +106,20 @@ export default function Settings({ onLogout }) {
         <h1>Ajustes</h1>
       </div>
 
+      <p className="section-title">Treino</p>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
+      <Training />
+      <Section title="Unidade de carga">
+        <div className="scale" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }} role="radiogroup" aria-label="Unidade de carga">
+          {['kg', 'lb'].map((u) => (
+            <button key={u} role="radio" aria-checked={getUnit() === u} className={getUnit() === u ? 'on' : ''} onClick={() => { setUnit(u); window.location.reload(); }}>{u === 'kg' ? 'Quilos (kg)' : 'Libras (lb)'}</button>
+          ))}
+        </div>
+        <p className="muted small">Vale para cargas de treino. O peso corporal continua em kg.</p>
+      </Section>
+      </div>
+
+      <p className="section-title">Aparelho e conta</p>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
       <Section title="Sincronização">
         <p className="muted small">
@@ -94,15 +138,6 @@ export default function Settings({ onLogout }) {
         )}
         <button className="btn" onClick={sync} disabled={busy === 'sync'}>{busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}</button>
         {note('sync')}
-      </Section>
-
-      <Section title="Unidade de carga">
-        <div className="scale" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }} role="radiogroup" aria-label="Unidade de carga">
-          {['kg', 'lb'].map((u) => (
-            <button key={u} role="radio" aria-checked={getUnit() === u} className={getUnit() === u ? 'on' : ''} onClick={() => { setUnit(u); window.location.reload(); }}>{u === 'kg' ? 'Quilos (kg)' : 'Libras (lb)'}</button>
-          ))}
-        </div>
-        <p className="muted small">Vale para cargas de treino. O peso corporal continua em kg.</p>
       </Section>
 
       <Notifications />

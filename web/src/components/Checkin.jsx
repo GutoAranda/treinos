@@ -3,6 +3,7 @@ import { api, useLoad } from '../api.js';
 import { sleepBetween } from '../data/logic.js';
 import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
+import { ask } from './Dialog.jsx';
 
 const MOODS = [
   { v: 3, name: 'Elevação grave' },
@@ -47,6 +48,8 @@ function Options({ label, options, value, onPick }) {
 function Flow({ date, initial, lastSleep, onClose, onSaved }) {
   const [a, setA] = useState(initial ? { ...EMPTY, ...initial, bed_time: initial.bed_time ?? '', wake_time: initial.wake_time ?? '' } : EMPTY);
   const [mixed, setMixed] = useState(!!initial && initial.depression > 0 && initial.elevation > 0);
+  // Calculado uma vez, na abertura: o aviso tem de corresponder ao que foi de fato preenchido.
+  const [prefilledSleep] = useState(!!initial && initial.depression == null && initial.sleep_hours != null);
   const [i, setI] = useState(0);
   const [times, setTimes] = useState(!!(initial?.bed_time || initial?.wake_time));
   const [error, setError] = useState('');
@@ -77,7 +80,7 @@ function Flow({ date, initial, lastSleep, onClose, onSaved }) {
   const next = () => setI((n) => Math.min(n + 1, steps.length - 1));
   // Responder leva à próxima pergunta depois de um instante, para dar tempo de ver a escolha.
   const pick = (patch) => { setA((cur) => ({ ...cur, ...patch })); setTimeout(next, 220); };
-  const close = () => { if (!started || window.confirm('Sair sem salvar este check-in?')) onClose(); };
+  const close = async () => { if (!started || await ask('Sair sem salvar este check-in?')) onClose(); };
   const finish = async () => {
     setBusy(true);
     try {
@@ -139,6 +142,7 @@ function Flow({ date, initial, lastSleep, onClose, onSaved }) {
                 <output aria-live="polite">{sleep == null ? '— h' : `${fmtHours(sleep)} h`}</output>
                 <button type="button" onClick={() => stepSleep(0.5)} aria-label="Mais meia hora de sono">+</button>
               </div>
+              {prefilledSleep && <p className="muted small">Preenchido com o sono importado do seu relógio ou celular. Ajuste se precisar.</p>}
               {times ? (
                 <div className="row" style={{ width: '100%' }}>
                   <label className="field grow">Deitou<input type="time" value={a.bed_time} onChange={(e) => setA({ ...a, bed_time: e.target.value, sleep_hours: null })} /></label>
@@ -168,12 +172,15 @@ function Flow({ date, initial, lastSleep, onClose, onSaved }) {
  * Cartão do check-in: mostra o resumo do dia e abre o fluxo guiado.
  * Com onDate, permite navegar entre dias (usado na aba Saúde).
  */
-export default function Checkin({ date: controlled, onDate, onChange }) {
+export default function Checkin({ date: controlled, onDate, onChange, version = 0 }) {
+  // `version` muda quando outra parte da tela altera os dados (ex.: importação de sono).
+  const { data: sleepLogs } = useLoad('/sleep', [version]);
   const today = dateKey(new Date());
   const date = controlled ?? today;
   const { data: entries, error, reload } = useLoad('/mood');
   const [open, setOpen] = useState(false);
   const entry = entries?.find((m) => m.date === date);
+  const imported = sleepLogs?.find((n) => n.date === date);
   const lastSleep = [...(entries ?? [])].reverse().find((m) => m.sleep_hours != null && m.date !== date)?.sleep_hours ?? 7;
   const isToday = date === today;
   const v = entry ? moodOf(entry) : null;
@@ -213,12 +220,12 @@ export default function Checkin({ date: controlled, onDate, onChange }) {
         </>
       ) : (
         <>
-          <p className="muted">{entries ? (isToday ? 'Humor, sono e como foi o dia. Leva menos de um minuto.' : 'Nenhum registro neste dia.') : 'Carregando…'}</p>
+          <p className="muted">{entries ? (isToday ? 'Humor, sono e como foi o dia. Leva menos de um minuto.' : 'Nenhum registro neste dia.') : 'Carregando…'}{imported ? ` Sono importado: ${fmtHours(imported.hours)} h.` : ''}</p>
           <button className="btn primary block" onClick={() => setOpen(true)} disabled={!entries}>{isToday ? 'Fazer check-in' : 'Registrar este dia'}</button>
         </>
       )}
 
-      {open && <Flow date={date} initial={entry} lastSleep={lastSleep} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); reload(); onChange?.(); }} />}
+      {open && <Flow date={date} initial={entry ?? (imported ? { ...EMPTY, sleep_hours: imported.hours, bed_time: imported.bed_time, wake_time: imported.wake_time } : null)} lastSleep={lastSleep} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); reload(); onChange?.(); }} />}
     </section>
   );
 }
