@@ -82,10 +82,12 @@ function useRestTimer(alertRef) {
 function SwipeRow({ className, disabled, onSwipe, children }) {
   const el = useRef(null);
   const g = useRef(null);
-  const reset = () => { g.current = null; if (el.current) { el.current.style.transform = ''; el.current.classList.remove('swiping', 'armed'); } };
+  const fill = (v) => el.current?.style.setProperty('--fill', v);
+  const reset = () => { g.current = null; if (el.current) { fill(0); el.current.classList.remove('swiping', 'armed'); } };
   const down = (e) => {
     if (disabled || (e.pointerType === 'mouse' && (e.button !== 0 || e.target.closest('input, select')))) return;
-    g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, dx: 0 };
+    const box = el.current.getBoundingClientRect();
+    g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, armed: false, left: box.left, width: box.width };
   };
   const move = (e) => {
     const s = g.current;
@@ -100,19 +102,24 @@ function SwipeRow({ className, disabled, onSwipe, children }) {
       el.current.classList.add('swiping');
       document.activeElement?.blur?.();
     }
-    s.dx = dx;
-    const limit = el.current.offsetWidth * 0.45;
-    el.current.style.transform = `translateX(${Math.max(0, Math.min(dx, limit)) * 0.5}px)`;
-    el.current.classList.toggle('armed', dx >= limit);
+    // O preenchimento termina onde está o dedo; vale ao percorrer quase metade da fileira.
+    fill(Math.max(0, Math.min(1, (e.clientX - s.left) / s.width)).toFixed(3));
+    const armed = dx >= s.width * 0.45;
+    if (armed !== s.armed) { s.armed = armed; el.current.classList.toggle('armed', armed); if (armed) navigator.vibrate?.(8); }
   };
   const up = (e) => {
     const s = g.current;
     if (!s || s.id !== e.pointerId) return;
-    const fire = s.on && s.dx >= el.current.offsetWidth * 0.45;
     const swiped = s.on;
-    reset();
+    const fire = s.on && s.armed;
     if (swiped) { const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 80); }
-    if (fire) onSwipe();
+    if (!fire) { reset(); return; }
+    // Completa o preenchimento até o ✓ antes de devolver a fileira ao estado normal (já concluída).
+    g.current = null;
+    el.current.classList.remove('swiping');
+    fill(1);
+    onSwipe();
+    setTimeout(() => { if (!g.current && el.current) { el.current.classList.remove('armed'); el.current.classList.add('settle'); fill(0); setTimeout(() => el.current?.classList.remove('settle'), 50); } }, 320);
   };
   return <div ref={el} className={className} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>{children}</div>;
 }

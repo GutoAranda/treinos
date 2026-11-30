@@ -270,7 +270,7 @@ a.list-item:hover, button.list-item:hover { background: var(--surface-2); border
 .set-no.drop { color: var(--down); }
 .set-no.failure { color: var(--danger); }
 .set-check { width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--surface-3); background: transparent; font-weight: 700; color: var(--muted); }
-tr.done .set-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .hint { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 10px 12px; gap: 8px; }
 
 .workout-bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(10px + env(safe-area-inset-top)) 0 10px; margin-top: calc(-20px - env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
@@ -460,10 +460,17 @@ tr.done .set-check { background: var(--accent); border-color: var(--accent); col
 .setrow { display: grid; grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) var(--rir, 0px) 48px; gap: 6px; align-items: center; border-radius: 14px; padding: 3px; }
 .setrow.rir { --rir: 52px; }
 .setrow:not(.head) { touch-action: pan-y; }
-.setrow.swiping { background: var(--surface-2); transition: none; user-select: none; }
-.setrow.swiping.armed { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
-.setrow:not(.swiping) { transition: transform 0.18s ease-out; }
-@media (prefers-reduced-motion: reduce) { .setrow:not(.swiping) { transition: none; } }
+.setrow:not(.head) { position: relative; }
+/* Arrastar para repetir: um preenchimento acompanha o dedo, do número da série até o ✓. */
+.setrow:not(.head)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--accent-soft); pointer-events: none;
+  clip-path: inset(0 calc((1 - var(--fill, 0)) * 100%) 0 0 round 14px); transition: clip-path 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.setrow.swiping::before, .setrow.settle::before { transition: none; }
+.setrow:not(.head) > * { position: relative; }
+.setrow.swiping { user-select: none; }
+.setrow.swiping input, .setrow.swiping .rir-btn { background: transparent; }
+.setrow .set-check { transition: transform 0.18s ease-out, background-color 0.18s, border-color 0.18s, color 0.18s; }
+.setrow.armed .set-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); transform: scale(1.12); }
+@media (prefers-reduced-motion: reduce) { .setrow:not(.head)::before, .setrow .set-check { transition: none; } }
 .setrow.head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: center; padding-block: 0; }
 .setrow.done { background: var(--accent-soft); }
 .setrow input { text-align: center; padding: 6px 4px; min-height: 46px; font: 600 1.1rem var(--body); font-variant-numeric: tabular-nums; }
