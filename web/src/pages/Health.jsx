@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { ENERGY, HabitsToday, LEVELS, MedsToday, SCALES, Scale, moodSummary } from '../components/Health.jsx';
+import Checkin from '../components/Checkin.jsx';
+import { ENERGY, HabitsToday, LEVELS, MedsToday, moodSummary } from '../components/Health.jsx';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
-import { adherence, sleepBetween } from '../data/logic.js';
+import { adherence } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
-import { addDays, dateKey, fmtHours } from '../util.js';
+import { addDays, dateKey } from '../util.js';
 
 const noon = (date) => `${date}T12:00`;
 const fmtDay = (date, opts = { weekday: 'short', day: '2-digit', month: '2-digit' }) => new Date(noon(date)).toLocaleDateString('pt-BR', opts);
-const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, energy: null, bed_time: '', wake_time: '', sleep_hours: '', alcohol: false, note: '' };
 const DAYS = 30;
 export const lastDays = (n, end = new Date()) => Array.from({ length: n }, (_, i) => dateKey(addDays(end, i - n + 1)));
 
@@ -55,96 +55,43 @@ function Overview({ version }) {
   const { data: events } = useLoad('/medication-events', [version]);
   const { data: workouts } = useLoad('/workouts');
   return (
-    <div className="card stack">
-      <div className="row between">
-        <b>Últimos {DAYS} dias</b>
-        <a className="btn sm" href="#/saude/relatorio">Relatório para consulta</a>
+    <section className="card stack">
+      <div className="card-title">
+        <h2>Últimos {DAYS} dias</h2>
+        <a className="btn sm" href="#/saude/relatorio">Relatório</a>
       </div>
       <MoodChart days={days} entries={entries ?? []} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} />
       <ChartLegend />
-    </div>
+    </section>
   );
 }
 
-function Mood({ onChange }) {
-  const today = dateKey(new Date());
-  const { data: entries, error, reload } = useLoad('/mood');
-  const [date, setDate] = useState(today);
-  const [form, setForm] = useState(EMPTY);
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
-
-  // Ao trocar a data (ou recarregar), mostra o que já está registrado naquele dia.
-  useEffect(() => {
-    const e = entries?.find((m) => m.date === date);
-    setForm(e ? { ...EMPTY, ...e, sleep_hours: e.sleep_hours ?? '', bed_time: e.bed_time ?? '', wake_time: e.wake_time ?? '' } : EMPTY);
-  }, [entries, date]);
-
-  const complete = SCALES.every((s) => form[s.key] !== null);
-  const computed = sleepBetween(form.bed_time, form.wake_time);
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  // Ao mudar os horários, as horas passam a ser calculadas por eles.
-  const setTime = (key) => (e) => setForm({ ...form, [key]: e.target.value, sleep_hours: '' });
-  const save = async (e) => {
-    e.preventDefault();
-    try {
-      await api('/mood', { method: 'POST', body: { ...form, date } });
-      setErr('');
-      setMsg('Registro salvo.');
-      setTimeout(() => setMsg(''), 2500);
-      reload();
-      onChange?.();
-    } catch (x) { setErr(x.message); }
-  };
+/** Registros recentes de humor; tocar em um dia abre esse dia no check-in. */
+function Records({ version, onPick, onChange }) {
+  const { data: entries } = useLoad('/mood', [version]);
   const recent = [...(entries ?? [])].reverse().slice(0, 10);
-
+  if (!entries?.length) return null;
   return (
-    <>
-      <form className="card stack" onSubmit={save}>
-        <label className="field">Dia<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required /></label>
-        {SCALES.map((s) => <Scale key={s.key} label={s.label} hint={s.hint} value={form[s.key]} onChange={(v) => setForm({ ...form, [s.key]: v })} />)}
-        <p className="muted small">Leve: perceptível, sem atrapalhar a rotina. Moderado: atrapalha a rotina. Grave: impede a rotina.</p>
-        <Scale label="Energia" hint="opcional" levels={ENERGY} optional value={form.energy} onChange={(v) => setForm({ ...form, energy: v })} />
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field grow">Deitou<input type="time" value={form.bed_time} onChange={setTime('bed_time')} /></label>
-          <label className="field grow">Acordou<input type="time" value={form.wake_time} onChange={setTime('wake_time')} /></label>
-          <label className="field grow">Horas de sono
-            <input type="number" step="0.25" min="0" max="24" inputMode="decimal" value={form.sleep_hours} onChange={set('sleep_hours')} placeholder={computed != null ? fmtHours(computed) : 'ex.: 7,5'} />
-          </label>
-        </div>
-        {computed != null && form.sleep_hours === '' && <p className="muted small">Pelos horários: {fmtHours(computed)} h de sono. Preencha o campo para corrigir.</p>}
-        <label className="row"><input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={form.alcohol} onChange={(e) => setForm({ ...form, alcohol: e.target.checked })} /> Álcool ou outras substâncias</label>
-        <label className="field">Anotação (opcional)
-          <textarea value={form.note} onChange={set('note')} maxLength={1000} placeholder="Eventos do dia, estresse, mudanças de rotina…" />
-        </label>
-        {(error || err) && <p className="error small" role="alert">{error?.message || err}</p>}
-        {msg && <p className="small" role="status" style={{ color: 'var(--accent)' }}>{msg}</p>}
-        <button className="btn primary" disabled={!complete}>{complete ? 'Salvar registro' : 'Preencha as quatro escalas'}</button>
-      </form>
-
-      {entries?.length > 0 && (
-        <div className="card stack">
-          <div className="row between">
-            <b>Registros recentes</b>
-            <button className="btn sm" onClick={() => exportCsv(entries)}>Exportar CSV</button>
+    <section className="card stack tight">
+      <div className="card-title">
+        <h2>Registros</h2>
+        <button className="btn sm" onClick={() => exportCsv(entries)}>Exportar CSV</button>
+      </div>
+      <div className="list">
+        {recent.map((m) => (
+          <div key={m.id} className="list-item">
+            <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => onPick(m.date)} title="Editar este dia">
+              <b className="tabnum" data-cap="">{fmtDay(m.date)}</b>
+              <span className="muted small" style={{ display: 'block' }}>
+                {moodSummary(m)}{m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}{m.irritability ? ` · Irritabilidade: ${LEVELS[m.irritability].toLowerCase()}` : ''}{m.anxiety ? ` · Ansiedade: ${LEVELS[m.anxiety].toLowerCase()}` : ''}{m.energy != null ? ` · Energia: ${ENERGY[m.energy + 2].label.toLowerCase()}` : ''}{m.alcohol ? ' · Álcool/substâncias' : ''}
+              </span>
+              {m.note && <span className="small" style={{ display: 'block' }}>{m.note}</span>}
+            </button>
+            <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (window.confirm('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
           </div>
-          <div className="list">
-            {recent.map((m) => (
-              <div key={m.id} className="list-item" style={{ padding: '8px 0' }}>
-                <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => { setDate(m.date); document.getElementById('humor')?.scrollIntoView({ behavior: 'smooth' }); }} title="Editar este dia">
-                  <span className="tabnum">{fmtDay(m.date)}</span>
-                  <span className="muted small" style={{ display: 'block' }}>
-                    {moodSummary(m)}{m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}{m.irritability ? ` · Irritabilidade: ${LEVELS[m.irritability].toLowerCase()}` : ''}{m.anxiety ? ` · Ansiedade: ${LEVELS[m.anxiety].toLowerCase()}` : ''}{m.energy != null ? ` · Energia: ${ENERGY[m.energy + 2].label.toLowerCase()}` : ''}{m.alcohol ? ' · Álcool/substâncias' : ''}
-                  </span>
-                  {m.note && <span className="small" style={{ display: 'block' }}>{m.note}</span>}
-                </button>
-                <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (window.confirm('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); reload(); onChange?.(); } }}>✕</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -199,8 +146,8 @@ function MedicationHistory({ version, onChange }) {
   const list = [...(events ?? [])].reverse();
   return (
     <div className="card stack">
-      <div className="row between">
-        <b>Histórico de mudanças</b>
+      <div className="card-title">
+        <h2>Histórico de mudanças</h2>
         <button className="btn sm" onClick={() => setAdding(!adding)}>+ Anotar</button>
       </div>
       <p className="muted small">Início, mudanças de dose e pausas entram aqui sozinhos e aparecem como linhas tracejadas no gráfico.</p>
@@ -251,13 +198,17 @@ function Medications({ version, bump }) {
 
   return (
     <>
+      <div className="stack">
       <MedsToday version={version} onChange={bump} />
       {week?.percent != null && (
         <div className="stat"><b>{week.percent}%</b><span>das doses com horário fixo tomadas nos últimos 7 dias ({week.done} de {week.expected})</span></div>
       )}
-      <div className="row between">
-        <b>Minhas medicações</b>
-        <button className="btn sm" onClick={() => setEditing('new')}>+ Nova</button>
+      <MedicationHistory version={version} onChange={bump} />
+      </div>
+      <div className="stack">
+      <div className="card-title">
+        <h2>Minhas medicações</h2>
+        <button className="btn sm primary" onClick={() => setEditing('new')}>+ Nova</button>
       </div>
       {error && <p className="error small">{error.message}</p>}
       {editing === 'new' && <MedicationForm onSaved={saved} onCancel={() => setEditing(null)} />}
@@ -278,13 +229,13 @@ function Medications({ version, bump }) {
         </div>
       )))}
       {scheduled && (
-        <div className="card stack">
-          <b>Lembretes no celular</b>
+        <div className="card flat stack">
+          <h2>Alarmes pelo calendário</h2>
           <p className="muted small">Baixe um arquivo de calendário com um alarme diário para cada horário e abra-o no celular: o próprio calendário do aparelho passa a avisar, mesmo com o app fechado. Se os horários mudarem, apague os eventos antigos e baixe de novo.</p>
           <button className="btn" onClick={() => exportIcs(meds)}>Baixar lembretes (.ics)</button>
         </div>
       )}
-      <MedicationHistory version={version} onChange={bump} />
+      </div>
     </>
   );
 }
@@ -321,25 +272,38 @@ function Habits({ version, bump }) {
   );
 }
 
-export default function Health() {
+const TABS = [['', 'Humor e sono'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Medidas']];
+
+export default function Health({ tab = '' }) {
   // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).
   const [version, setVersion] = useState(0);
+  const [date, setDate] = useState(dateKey(new Date()));
   const bump = () => setVersion((v) => v + 1);
+  const current = TABS.some(([t]) => t === tab) ? tab : '';
   return (
     <>
-      <h1>Saúde</h1>
-      <Overview version={version} />
-      <p className="section-title" id="humor">Humor e sono</p>
-      <Mood onChange={bump} />
-      <p className="section-title">Medicações</p>
-      <Medications version={version} bump={bump} />
-      <p className="section-title">Hábitos</p>
-      <Habits version={version} bump={bump} />
-      <p className="section-title">Medidas corporais</p>
-      <Measurements />
+      <header className="stack tight">
+        <h1>Saúde</h1>
+        <nav className="seg" aria-label="Seções de saúde">
+          {TABS.map(([t, label]) => <a key={t} href={`#/saude${t ? `/${t}` : ''}`} className={current === t ? 'on' : ''} aria-current={current === t ? 'page' : undefined}>{label}</a>)}
+        </nav>
+      </header>
+
+      {current === '' && (
+        <div className="cols side">
+          <div className="stack">
+            <Overview version={version} />
+            <Records version={version} onChange={bump} onPick={(d) => { setDate(d); document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+          </div>
+          <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} /></div>
+        </div>
+      )}
+      {current === 'medicacoes' && <div className="cols even"><Medications version={version} bump={bump} /></div>}
+      {current === 'habitos' && <div className="stack" style={{ maxWidth: 640 }}><Habits version={version} bump={bump} /></div>}
+      {current === 'medidas' && <div className="cols even"><Measurements /></div>}
+
       <p className="muted small center" style={{ marginTop: 8 }}>
-        Este registro apoia o acompanhamento com seu médico e não substitui avaliação profissional.<br />
-        Em crise, ligue 188 (CVV, 24h) ou 192 (SAMU).
+        Este registro apoia o acompanhamento com seu médico e não substitui avaliação profissional. Em crise, ligue 188 (CVV, 24h) ou 192 (SAMU).
       </p>
     </>
   );

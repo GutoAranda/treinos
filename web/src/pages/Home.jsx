@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { startWorkout, useLoad } from '../api.js';
-import { HabitsToday, MedsToday, MoodToday } from '../components/Health.jsx';
+import Checkin from '../components/Checkin.jsx';
+import { HabitsToday, MedsToday } from '../components/Health.jsx';
 import { WEEKDAYS, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, startOfWeek } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -8,10 +9,10 @@ export function WorkoutCard({ w }) {
     <a className="card" href={`#/historico/${w.id}`}>
       <div className="row between">
         <b className="truncate">{w.name}</b>
-        <span className="muted small">{fmtDate(w.started_at)}</span>
+        <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(w.started_at)}</span>
       </div>
       <p className="muted small truncate">{w.exercise_names.join(' · ')}</p>
-      <p className="small tabnum" style={{ marginTop: 6 }}>
+      <p className="small tabnum" style={{ marginTop: 8, fontWeight: 600 }}>
         {fmtDuration(w.duration_seconds)} · {fmtKg(w.volume)} · {w.sets_count} séries
       </p>
     </a>
@@ -34,59 +35,65 @@ export default function Home() {
 
   return (
     <>
-      <div>
-        <p className="muted small" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <div className="page-head">
-          <h1>Meu dia</h1>
-          <a className="btn ghost sm" href="#/ajustes">Ajustes</a>
-        </div>
-      </div>
-      {error && <p className="error">{error}</p>}
-
-      <div className="card stack">
+      <header className="page-head">
         <div>
-          <p className="section-title" style={{ marginTop: 0 }}>Treino de hoje</p>
-          <h2>{doneToday ? 'Treino concluído' : todayPlan ? todayPlan.routine_name : 'Sem treino planejado'}</h2>
-          {!todayPlan && !doneToday && <p className="muted small">Dia livre. Defina o plano semanal em Rotinas ou inicie um treino livre.</p>}
+          <p className="eyebrow" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h1>Hoje</h1>
         </div>
-        <div className="row">
-          {todayPlan && !doneToday && <button className="btn primary grow" onClick={() => start(todayPlan.routine_id)}>Iniciar treino</button>}
-          <button className={`btn grow${todayPlan && !doneToday ? '' : ' primary'}`} onClick={() => start(null)}>Treino livre</button>
-        </div>
-      </div>
+        <a className="btn ghost sm only-mobile" href="#/ajustes">Ajustes</a>
+      </header>
+      {error && <p className="error" role="alert">{error}</p>}
 
-      <div className="week" aria-label="Semana atual">
-        {WEEK_ORDER.map((dow, i) => {
-          const d = addDays(monday, i);
-          const done = doneKeys.has(dateKey(d));
-          const plan = planned[dow];
-          return (
-            <div key={dow} className={`day${dateKey(d) === dateKey(today) ? ' today' : ''}`}>
-              <div className="dow">{WEEKDAYS[dow]}</div>
-              <div className="num">{d.getDate()}</div>
-              <div className="mark">{done ? <span className="dot done">✓</span> : plan ? <span className="dot" /> : null}</div>
-              <div className="plan truncate">{plan?.routine_name ?? ' '}</div>
+      <div className="home">
+        <div className="stack">
+          <section className="card hero stack">
+            <div>
+              <p className="section-title" style={{ marginTop: 0 }}>Treino de hoje</p>
+              <h2>{doneToday ? 'Treino concluído' : todayPlan ? todayPlan.routine_name : 'Dia livre'}</h2>
+              {!todayPlan && !doneToday && <p className="muted small">Nada planejado. Dá para treinar mesmo assim.</p>}
             </div>
-          );
-        })}
-      </div>
+            <div className="row wrap">
+              {todayPlan && !doneToday && <button className="btn primary" onClick={() => start(todayPlan.routine_id)}>Iniciar treino</button>}
+              <button className={`btn${todayPlan && !doneToday ? '' : ' primary'}`} onClick={() => start(null)}>Treino livre</button>
+            </div>
+          </section>
+          <div className="week" aria-label="Semana atual">
+            {WEEK_ORDER.map((dow, i) => {
+              const d = addDays(monday, i);
+              const done = doneKeys.has(dateKey(d));
+              const plan = planned[dow];
+              return (
+                <div key={dow} className={`day${dateKey(d) === dateKey(today) ? ' today' : ''}`}>
+                  <div className="dow">{WEEKDAYS[dow]}</div>
+                  <div className="num">{d.getDate()}</div>
+                  <div className="mark">{done ? <span className="dot done">✓</span> : plan ? <span className="dot" /> : null}</div>
+                  <div className="plan truncate">{plan?.routine_name ?? ' '}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
-      <MoodToday />
-      <MedsToday hideWhenEmpty />
-      <HabitsToday hideWhenEmpty />
+        <div className="stack h-side">
+          <Checkin />
+          <MedsToday hideWhenEmpty />
+          <HabitsToday hideWhenEmpty />
+        </div>
 
-      <div className="stats">
-        <div className="stat"><b>{week.length}{schedule?.length ? `/${schedule.length}` : ''}</b><span>treinos na semana</span></div>
-        <div className="stat"><b>{fmtKg(week.reduce((a, w) => a + w.volume, 0))}</b><span>volume na semana</span></div>
-        <div className="stat"><b>{fmtDuration(week.reduce((a, w) => a + w.duration_seconds, 0))}</b><span>tempo na semana</span></div>
+        <div className="stack">
+          <div className="stats">
+            <div className="stat"><b>{week.length}{schedule?.length ? `/${schedule.length}` : ''}</b><span>treinos na semana</span></div>
+            <div className="stat"><b>{fmtKg(week.reduce((a, w) => a + w.volume, 0))}</b><span>volume na semana</span></div>
+            <div className="stat"><b>{fmtDuration(week.reduce((a, w) => a + w.duration_seconds, 0))}</b><span>tempo na semana</span></div>
+          </div>
+          <div className="row between">
+            <p className="section-title" style={{ marginTop: 0 }}>Treinos recentes</p>
+            {workouts?.length > 3 && <a className="small muted" href="#/historico">Ver todos</a>}
+          </div>
+          {workouts?.length === 0 && <p className="empty">Nenhum treino registrado ainda. Crie uma rotina ou comece um treino livre.</p>}
+          {(workouts ?? []).slice(0, 3).map((w) => <WorkoutCard key={w.id} w={w} />)}
+        </div>
       </div>
-
-      <div className="row between">
-        <p className="section-title">Treinos recentes</p>
-        {workouts?.length > 3 && <a className="small muted" href="#/historico">Ver todos</a>}
-      </div>
-      {workouts?.length === 0 && <p className="empty">Nenhum treino registrado ainda. Crie uma rotina ou comece um treino livre.</p>}
-      {(workouts ?? []).slice(0, 3).map((w) => <WorkoutCard key={w.id} w={w} />)}
     </>
   );
 }

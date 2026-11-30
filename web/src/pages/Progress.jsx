@@ -30,6 +30,7 @@ export function Measurements() {
 
   return (
     <>
+      <div className="stack">
       <div className="card stack">
         <div className="chips">
           {Object.entries(BODY_METRICS).map(([k, [label]]) => (
@@ -38,17 +39,6 @@ export function Measurements() {
         </div>
         <LineChart points={points} unit={BODY_METRICS[metric][1]} />
       </div>
-      <form className="card stack" onSubmit={submit}>
-        <b>Registrar medidas</b>
-        <label className="field">Data<input type="date" value={form.date} onChange={set('date')} required /></label>
-        <div className="row">
-          <label className="field grow">Peso (kg)<input type="number" step="any" min="0" inputMode="decimal" value={form.weight_kg} onChange={set('weight_kg')} /></label>
-          <label className="field grow">Gordura (%)<input type="number" step="any" min="0" max="100" inputMode="decimal" value={form.body_fat} onChange={set('body_fat')} /></label>
-          <label className="field grow">Cintura (cm)<input type="number" step="any" min="0" inputMode="decimal" value={form.waist_cm} onChange={set('waist_cm')} /></label>
-        </div>
-        {error && <p className="error small">{error}</p>}
-        <button className="btn primary">Salvar medidas</button>
-      </form>
       {(list ?? []).length > 0 && (
         <div className="card list">
           {[...list].reverse().slice(0, 10).map((m) => (
@@ -62,6 +52,18 @@ export function Measurements() {
           ))}
         </div>
       )}
+      </div>
+      <form className="card stack" onSubmit={submit}>
+        <h2>Registrar medidas</h2>
+        <label className="field">Data<input type="date" value={form.date} onChange={set('date')} required /></label>
+        <div className="row">
+          <label className="field grow">Peso (kg)<input type="number" step="any" min="0" inputMode="decimal" value={form.weight_kg} onChange={set('weight_kg')} /></label>
+          <label className="field grow">Gordura (%)<input type="number" step="any" min="0" max="100" inputMode="decimal" value={form.body_fat} onChange={set('body_fat')} /></label>
+          <label className="field grow">Cintura (cm)<input type="number" step="any" min="0" inputMode="decimal" value={form.waist_cm} onChange={set('waist_cm')} /></label>
+        </div>
+        {error && <p className="error small">{error}</p>}
+        <button className="btn primary">Salvar medidas</button>
+      </form>
     </>
   );
 }
@@ -104,18 +106,18 @@ export default function Progress() {
       </div>
       <div className="stat"><b>{fmtKg(all.reduce((a, w) => a + w.volume, 0))}</b><span>volume total levantado</span></div>
 
-      <p className="section-title">Últimas {WEEKS} semanas</p>
-      <div className="card stack">
+      <div className="cols even">
+        <section className="card stack">
+        <h2>Últimas {WEEKS} semanas</h2>
         <div className="chips">
           {Object.entries(WEEK_METRICS).map(([k, [label]]) => (
             <button key={k} className={`chip${metric === k ? ' on' : ''}`} onClick={() => setMetric(k)}>{label}</button>
           ))}
         </div>
         <BarChart bars={bars} unit={WEEK_METRICS[metric][1]} />
-      </div>
-
-      <p className="section-title">Séries por grupo muscular · 30 dias</p>
-      <div className="card">
+      </section>
+        <section className="card stack tight">
+        <h2>Séries por grupo muscular · 30 dias</h2>
         {(muscles ?? []).length === 0 && <p className="muted small center">Sem treinos nos últimos 30 dias.</p>}
         {(muscles ?? []).map((m) => (
           <div key={m.muscle_group} className="hbar">
@@ -124,6 +126,7 @@ export default function Progress() {
             <span className="tabnum muted" style={{ textAlign: 'right' }}>{m.sets}</span>
           </div>
         ))}
+      </section>
       </div>
     </>
   );

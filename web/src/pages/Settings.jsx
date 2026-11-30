@@ -76,6 +76,7 @@ export default function Settings({ onLogout }) {
         <h1>Ajustes</h1>
       </div>
 
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
       <Section title="Sincronização">
         <p className="muted small">
           Tudo é gravado primeiro neste aparelho e enviado ao servidor em segundo plano; o app funciona igual com ou sem internet.
@@ -129,7 +130,8 @@ export default function Settings({ onLogout }) {
         </form>
       </Section>
 
-      <button className="btn ghost danger block" onClick={onLogout}>Sair da conta</button>
+      </div>
+      <div><button className="btn danger" onClick={onLogout}>Sair da conta</button></div>
     </>
   );
 }

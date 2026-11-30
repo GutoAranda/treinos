@@ -39,25 +39,6 @@ export const moodSummary = (m) => [
   m.sleep_hours != null && `Sono: ${fmtHours(m.sleep_hours)} h`,
 ].filter(Boolean).join(' · ');
 
-/** Situação do registro de humor de hoje, com atalho para preencher. */
-export function MoodToday() {
-  const today = dateKey(new Date());
-  const { data: entries, error } = useLoad('/mood');
-  const entry = entries?.find((m) => m.date === today);
-  return (
-    <div className="card stack">
-      <div className="row between">
-        <div className="grow">
-          <b>Registro de humor</b>
-          <p className="muted small">{error ? '' : !entries ? 'Carregando…' : entry ? moodSummary(entry) : 'Ainda não registrado hoje.'}</p>
-        </div>
-        <a className={`btn sm${entries && !entry ? ' primary' : ''}`} href="#/saude">{entry ? 'Editar' : 'Registrar'}</a>
-      </div>
-      {error && <p className="error small">{error.message}</p>}
-    </div>
-  );
-}
-
 /** Medicações de hoje: marca cada horário previsto e registra doses avulsas. */
 export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
   const today = dateKey(new Date());
@@ -75,10 +56,10 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
   const taken = slots.filter((s) => s.log).length;
 
   return (
-    <div className="card stack">
-      <div className="row between">
-        <b>Medicações de hoje</b>
-        {slots.length > 0 && <span className="small muted tabnum">{taken}/{slots.length} tomadas</span>}
+    <div className="card stack tight">
+      <div className="card-title">
+        <h2>Medicações</h2>
+        {slots.length > 0 && <span className={`tag tabnum${taken === slots.length ? ' ok' : ''}`}>{taken}/{slots.length} tomadas</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
       {meds && active.length === 0 && <p className="muted small">Nenhuma medicação ativa. Cadastre na aba Saúde.</p>}
@@ -127,10 +108,10 @@ export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
   };
   const done = active.filter((h) => (logs ?? []).some((l) => l.habit_id === h.id && l.date === today)).length;
   return (
-    <div className="card stack">
-      <div className="row between">
-        <b>Hábitos de hoje</b>
-        {active.length > 0 && <span className="small muted tabnum">{done}/{active.length}</span>}
+    <div className="card stack tight">
+      <div className="card-title">
+        <h2>Hábitos</h2>
+        {active.length > 0 && <span className={`tag tabnum${done === active.length ? ' ok' : ''}`}>{done}/{active.length} feitos</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
       {habits && active.length === 0 && <p className="muted small">Nenhum hábito ativo. Cadastre na aba Saúde.</p>}

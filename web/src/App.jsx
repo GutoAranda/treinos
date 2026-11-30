@@ -19,10 +19,11 @@ const ICONS = {
   history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   exercises: <path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12" />,
   progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" /></>,
   health: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
 };
 const TABS = [
-  ['', 'Início', 'home'],
+  ['', 'Hoje', 'home'],
   ['rotinas', 'Rotinas', 'routines'],
   ['historico', 'Histórico', 'history'],
   ['saude', 'Saúde', 'health'],
@@ -133,23 +134,26 @@ export default function App() {
   else if (page === 'rotinas') view = arg ? <RoutineEditor key={arg} id={arg === 'nova' ? null : arg} /> : <Routines />;
   else if (page === 'historico' && arg && sub === 'editar') view = <EditWorkout key={arg} id={arg} />;
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
-  else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health />;
+  else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health tab={arg ?? ''} />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'progresso') view = <Progress />;
   else if (page === 'ajustes') view = <Settings onLogout={logout} />;
   else view = <Home />;
 
-  const tab = page === 'exercicios' ? 'rotinas' : page === 'treino' || page === 'ajustes' ? '' : (page ?? '');
+  const tab = page === 'exercicios' ? 'rotinas' : page === 'ajustes' ? null : (page ?? '');
+  // Telas de registro e edição ficam em coluna estreita; as demais usam a largura toda.
+  const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg) || (page === 'exercicios' && arg);
+  const syncLabel = sync.blocked ? 'Banco desatualizado' : sync.errors.length ? 'Falha no envio' : !online ? 'Sem internet' : sync.pending ? `Enviando ${sync.pending}…` : 'Sincronizado';
   return (
-    <>
-      <main className="app stack" id="app-main">
+    <div className="shell">
+      <main className={`app stack${narrow ? '' : ' wide'}`} id="app-main">
         {sync.blocked === 'schema' && (
-          <div className="card small no-print" role="alert" style={{ borderColor: 'var(--danger)' }}>
+          <div className="banner danger no-print" role="alert">
             <b>O banco de dados precisa de uma atualização.</b> Seus registros estão seguros no aparelho, mas só serão enviados depois que o arquivo de atualização mais recente da pasta <code>supabase/</code> for executado no SQL Editor.
           </div>
         )}
         {!sync.blocked && (!online || sync.errors.length > 0) && (
-          <a className="card small no-print" role="status" href="#/ajustes" style={{ borderColor: 'var(--warn)', display: 'block' }}>
+          <a className="banner no-print" role="status" href="#/ajustes">
             {sync.errors.length > 0
               ? `${sync.errors.length} alteração(ões) não puderam ser enviadas. Toque para ver.`
               : <><b>Sem internet.</b> Tudo continua funcionando{sync.pending ? `; ${sync.pending} alteração(ões) serão enviadas quando a conexão voltar` : ''}.</>}
@@ -164,15 +168,26 @@ export default function App() {
         {view}
       </main>
       <nav className="nav" aria-label="Navegação principal">
+        <div className="brand" aria-hidden="true">
+          <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="var(--accent)" /><g fill="var(--accent-ink)"><rect x="10" y="24" width="6" height="16" rx="2" /><rect x="18" y="18" width="6" height="28" rx="2" /><rect x="24" y="29" width="16" height="6" /><rect x="40" y="18" width="6" height="28" rx="2" /><rect x="48" y="24" width="6" height="16" rx="2" /></g></svg>
+          Treinos
+        </div>
         <div className="nav-inner">
           {TABS.map(([path, label, icon]) => (
             <a key={path} href={`#/${path}`} className={tab === path ? 'on' : ''} aria-current={tab === path ? 'page' : undefined}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg>
+              <span className="pill"><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg></span>
               {label}
             </a>
           ))}
         </div>
+        <div className="nav-foot">
+          <span className="sync" role="status">{syncLabel}</span>
+          <a href="#/ajustes" className={page === 'ajustes' ? 'on' : ''}>
+            <span className="pill"><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS.settings}</svg></span>
+            Ajustes
+          </a>
+        </div>
       </nav>
-    </>
+    </div>
   );
 }

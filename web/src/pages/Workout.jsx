@@ -83,6 +83,7 @@ export default function Workout() {
   const [picker, setPicker] = useState(false);
   const [plates, setPlates] = useState(null);
   const [toast, setToast] = useState('');
+  const [menu, setMenu] = useState(null); // índice do exercício com o menu de ações aberto
   const [saved, setSaved] = useState('salvo');
   const latest = useRef(null);
   const timer = useRef(null);
@@ -206,13 +207,18 @@ export default function Workout() {
                     {REST_OPTIONS.map((s) => <option key={s} value={s}>⏱ {fmtRest(s)}</option>)}
                   </select>
                 )}
-              </div>
-              <div className="row wrap" style={{ gap: 6 }}>
-                <button className="btn sm ghost" disabled={xi === 0} onClick={() => move(xi, -1)} aria-label={`Mover ${x.name} para cima`}>↑</button>
-                <button className="btn sm ghost" disabled={last} onClick={() => move(xi, 1)} aria-label={`Mover ${x.name} para baixo`}>↓</button>
-                {!last && <button className={`btn sm ghost${x.superset ? ' on' : ''}`} aria-pressed={!!x.superset} onClick={() => update((n) => { n.exercises[xi].superset = !x.superset; })}>Superset</button>}
-                {!cardio && <button className="btn sm ghost" onClick={() => setPlates(shown(x.sets.find((s) => !s.done)?.weight ?? x.sets.at(-1)?.weight))}>Anilhas</button>}
-                <button className="btn sm ghost danger" onClick={() => window.confirm(`Remover ${x.name} do treino?`) && update((n) => { n.exercises.splice(xi, 1); })}>Remover</button>
+                <div className="menu">
+                  <button className="icon-btn" aria-label={`Ações de ${x.name}`} aria-expanded={menu === xi} onClick={() => setMenu(menu === xi ? null : xi)}>⋯</button>
+                  {menu === xi && (
+                    <div className="menu-list" role="menu" onClick={() => setMenu(null)}>
+                      <button role="menuitem" disabled={xi === 0} onClick={() => move(xi, -1)} aria-label={`Mover ${x.name} para cima`}>Mover para cima</button>
+                      <button role="menuitem" disabled={last} onClick={() => move(xi, 1)} aria-label={`Mover ${x.name} para baixo`}>Mover para baixo</button>
+                      {!last && <button role="menuitem" onClick={() => update((n) => { n.exercises[xi].superset = !x.superset; })}>{x.superset ? 'Desfazer superset' : 'Superset com o próximo'}</button>}
+                      {!cardio && <button role="menuitem" onClick={() => setPlates(shown(x.sets.find((s) => !s.done)?.weight ?? x.sets.at(-1)?.weight))}>Calculadora de anilhas</button>}
+                      <button role="menuitem" className="danger" onClick={() => window.confirm(`Remover ${x.name} do treino?`) && update((n) => { n.exercises.splice(xi, 1); })}>Remover exercício</button>
+                    </div>
+                  )}
+                </div>
               </div>
               {x.target_reps && <p className="muted small">Meta: {x.target_reps} repetições</p>}
               {x.suggestion && (
@@ -226,9 +232,9 @@ export default function Workout() {
               <table className="sets">
                 <thead>
                   <tr>
-                    <th style={{ width: 40 }}>Série</th><th>Anterior</th>
-                    <th style={{ width: '22%' }}>{cardio ? 'min' : unit}</th><th style={{ width: '20%' }}>{cardio ? 'km' : 'Reps'}</th>
-                    <th style={{ width: 40 }}>✓</th><th style={{ width: 30 }} />
+                    <th style={{ width: 44 }}>Série</th><th>Anterior</th>
+                    <th style={{ width: '24%' }}>{cardio ? 'min' : unit}</th><th style={{ width: '19%' }}>{cardio ? 'km' : 'Reps'}</th>
+                    <th style={{ width: 50 }}>✓</th><th style={{ width: 34 }} />
                   </tr>
                 </thead>
                 <tbody>
@@ -264,7 +270,7 @@ export default function Workout() {
               </table>
               <button className="btn sm block" onClick={() => update((n) => { n.exercises[xi].sets.push(blankSet()); })}>+ Adicionar {cardio ? 'trecho' : 'série'}</button>
             </section>
-            {x.superset && !last && <p className="center small" style={{ color: 'var(--accent)' }}>⇅ superset: sem descanso até o próximo exercício</p>}
+            {x.superset && !last && <p className="center small" style={{ color: 'var(--accent-strong)', fontWeight: 600 }}>⇅ superset: sem descanso até o próximo exercício</p>}
           </div>
         );
       })}

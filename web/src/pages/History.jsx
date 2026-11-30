@@ -50,14 +50,18 @@ export function History() {
   return (
     <>
       <h1>Histórico</h1>
-      <MonthCalendar workouts={workouts} />
-      {workouts.length === 0 && <p className="empty">Seus treinos concluídos aparecem aqui.</p>}
-      {groups.map((g) => (
-        <div key={g.label} className="stack">
-          <p className="section-title">{g.label} · {g.items.length} treino{g.items.length === 1 ? '' : 's'}</p>
-          {g.items.map((w) => <WorkoutCard key={w.id} w={w} />)}
+      <div className="cols side">
+        <div className="stack" style={{ order: 2 }}>
+          {workouts.length === 0 && <p className="empty">Seus treinos concluídos aparecem aqui.</p>}
+          {groups.map((g) => (
+            <div key={g.label} className="stack">
+              <p className="section-title" data-cap="">{g.label} · {g.items.length} treino{g.items.length === 1 ? '' : 's'}</p>
+              <div className="grid">{g.items.map((w) => <WorkoutCard key={w.id} w={w} />)}</div>
+            </div>
+          ))}
         </div>
-      ))}
+        <div className="cal-col"><MonthCalendar workouts={workouts} /></div>
+      </div>
     </>
   );
 }

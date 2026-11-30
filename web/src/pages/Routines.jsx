@@ -39,6 +39,7 @@ export function Routines() {
       </div>
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {routines?.length === 0 && <p className="empty">Crie sua primeira rotina (ex.: Treino A — Peito e tríceps) para iniciar treinos com um toque.</p>}
+      <div className="grid">
       {(routines ?? []).map((r) => (
         <div key={r.id} className="card stack">
           <div className="row between">
@@ -55,10 +56,11 @@ export function Routines() {
           <button className="btn primary block" onClick={() => startWorkout(r.id).catch((e) => setErr(e.message))}>Iniciar treino</button>
         </div>
       ))}
+      </div>
       {routines?.length > 0 && (
         <>
           <p className="section-title">Plano semanal</p>
-          <WeekPlan routines={routines} />
+          <div style={{ maxWidth: 520 }}><WeekPlan routines={routines} /></div>
         </>
       )}
     </>
