@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tx } from './db.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from './seed.js';
+import { createAuth } from './auth.js';
 
 const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'];
 
@@ -25,9 +26,23 @@ const num = (v, min, max) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
 };
 
-export function createApp(db, { staticDir } = {}) {
+export function createApp(db, { staticDir, password, trustProxy = false } = {}) {
   const app = express();
+  app.disable('x-powered-by');
+  if (trustProxy) app.set('trust proxy', 1); // atrás do proxy da hospedagem: IP e HTTPS reais
+  app.use((_req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
+
+  // ---------- Acesso ----------
+  const auth = createAuth(password);
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/api/session', auth.session);
+  app.post('/api/login', auth.login);
+  app.post('/api/logout', auth.logout);
+  app.use('/api', auth.guard);
 
   const exerciseExists = (id) => !!db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(id);
 

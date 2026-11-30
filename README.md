@@ -46,9 +46,24 @@ npm test
 | `PORT`    | `3001`            | Porta do servidor                           |
 | `HOST`    | `127.0.0.1`       | Use `0.0.0.0` para acessar de outros aparelhos da rede |
 | `DB_PATH` | `data/treinos.db` | Caminho do arquivo SQLite                   |
+| `APP_PASSWORD` | (vazia)      | Senha de acesso (mínimo de 8 caracteres). Obrigatória quando `HOST` não é local |
+| `TRUST_PROXY` | (vazia)       | Use `1` atrás do proxy de uma hospedagem, para cookies seguros e limite de tentativas por IP |
 
-**Atenção:** o app é de usuário único e não tem login. Não o exponha diretamente na internet sem colocar
-uma camada de autenticação na frente (proxy com senha, VPN ou similar).
+## Senha de acesso
+
+O app é de usuário único. Com `APP_PASSWORD` definida, toda a API exige login; a sessão dura 30 dias e
+trocar a senha encerra todas as sessões. Após 10 tentativas erradas, o IP fica bloqueado por 15 minutos.
+Sem `APP_PASSWORD`, o servidor só aceita iniciar em `127.0.0.1`.
+
+## Hospedagem
+
+O `Dockerfile` gera a imagem de produção. O banco fica em `/data`, que precisa ser um volume persistente,
+senão os treinos se perdem a cada nova implantação.
+
+```bash
+docker build -t treinos .
+docker run -p 3001:3001 -v treinos-data:/data -e APP_PASSWORD='sua-senha' treinos
+```
 
 ## Estrutura
 

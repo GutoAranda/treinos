@@ -8,6 +8,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   });
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.auth_required) window.dispatchEvent(new Event('treinos:login'));
   if (!res.ok) {
     const err = new Error(data.error || 'Falha na comunicação com o servidor.');
     err.status = res.status;

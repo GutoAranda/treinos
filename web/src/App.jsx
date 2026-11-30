@@ -6,6 +6,7 @@ import Workout from './pages/Workout.jsx';
 import { History, WorkoutDetail } from './pages/History.jsx';
 import { Exercises, ExerciseDetail } from './pages/Exercises.jsx';
 import Progress from './pages/Progress.jsx';
+import Login from './pages/Login.jsx';
 
 const ICONS = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -27,6 +28,15 @@ const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(
 export default function App() {
   const [route, setRoute] = useState(parse);
   const [active, setActive] = useState(null);
+  const [session, setSession] = useState(null);
+
+  useEffect(() => {
+    api('/session').then(setSession).catch(() => setSession({ auth_required: false, authenticated: true }));
+    const expired = () => setSession({ auth_required: true, authenticated: false });
+    window.addEventListener('treinos:login', expired);
+    return () => window.removeEventListener('treinos:login', expired);
+  }, []);
+  const authed = !!session?.authenticated;
 
   useEffect(() => {
     const on = () => { setRoute(parse()); window.scrollTo(0, 0); };
@@ -36,9 +46,17 @@ export default function App() {
 
   const [page, arg] = route;
   useEffect(() => {
-    if (page === 'treino') return;
+    if (page === 'treino' || !authed) return;
     api('/workouts/active').then(setActive).catch(() => {});
-  }, [page, arg]);
+  }, [page, arg, authed]);
+
+  if (!session) return null;
+  if (!authed) return <Login onDone={() => setSession({ auth_required: true, authenticated: true })} />;
+  const logout = async () => {
+    await api('/logout', { method: 'POST' }).catch(() => {});
+    setActive(null);
+    setSession({ auth_required: true, authenticated: false });
+  };
 
   let view;
   if (page === 'treino') view = <Workout />;
@@ -46,7 +64,7 @@ export default function App() {
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'progresso') view = <Progress />;
-  else view = <Home />;
+  else view = <Home onLogout={session.auth_required ? logout : null} />;
 
   return (
     <>
