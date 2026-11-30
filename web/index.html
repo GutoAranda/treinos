@@ -10,6 +10,10 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Treinos</title>
+    <script>
+      // Aplica o tema escolhido antes de desenhar a tela, para não piscar no tema errado.
+      try { var t = localStorage.getItem('treinos.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

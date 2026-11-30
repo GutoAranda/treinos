@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, clearSyncErrors, syncNow, syncStatus, useLoad } from '../api.js';
 import { supabase } from '../supabase.js';
-import { dateKey, getUnit, setUnit } from '../util.js';
+import { dateKey, getTheme, getUnit, setTheme, setUnit } from '../util.js';
 import Notifications from './Notifications.jsx';
 import { ask } from '../components/Dialog.jsx';
 
@@ -40,6 +40,7 @@ function Training() {
 
 export default function Settings({ onLogout }) {
   const [status, setStatus] = useState(syncStatus);
+  const [theme, setThemeState] = useState(getTheme);
   const [msg, setMsg] = useState({});
   const [busy, setBusy] = useState('');
   const [pw, setPw] = useState({ a: '', b: '' });
@@ -121,6 +122,14 @@ export default function Settings({ onLogout }) {
 
       <p className="section-title">Aparelho e conta</p>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
+      <Section title="Aparência">
+        <div className="scale" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }} role="radiogroup" aria-label="Tema">
+          {[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([value, label]) => (
+            <button key={value} role="radio" aria-checked={theme === value} className={theme === value ? 'on' : ''} onClick={() => { setTheme(value); setThemeState(value); }}>{label}</button>
+          ))}
+        </div>
+        <p className="muted small">"Sistema" acompanha o modo claro ou escuro do aparelho. A escolha vale para este aparelho.</p>
+      </Section>
       <Section title="Sincronização">
         <p className="muted small">
           Tudo é gravado primeiro neste aparelho e enviado ao servidor em segundo plano; o app funciona igual com ou sem internet.

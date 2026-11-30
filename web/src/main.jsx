@@ -4,7 +4,9 @@ import App from './App.jsx';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/figtree';
 import './styles.css';
+import { getTheme, setTheme } from './util.js';
 
+setTheme(getTheme()); // acerta também a cor da barra do navegador
 createRoot(document.getElementById('root')).render(<App />);
 
 // Modo offline: registra o service worker e guarda os arquivos desta versão do site.

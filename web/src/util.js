@@ -92,3 +92,14 @@ export const mapWeights = (workout, fn) => ({
   ...workout,
   exercises: workout.exercises.map((x) => ({ ...x, sets: x.sets.map((s) => ({ ...s, weight: fn(s.weight) })) })),
 });
+
+// ---------- Tema: 'system' (segue o aparelho), 'light' ou 'dark' ----------
+const THEME_KEY = 'treinos.theme';
+export const getTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch { return 'system'; } };
+export function setTheme(theme) {
+  try { if (theme === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, theme); } catch { /* armazenamento indisponível */ }
+  if (theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme);
+  // Cor da barra do navegador/celular acompanha o fundo.
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
+}

@@ -31,8 +31,9 @@
   --side: 248px;
   color-scheme: light;
 }
+/* Tema escuro: pelo sistema (se a pessoa não escolheu "Claro") ou por escolha manual em Ajustes. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0e1412;
     --surface: #17201c;
     --surface-2: #1f2a25;
@@ -54,6 +55,28 @@
     --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1412;
+  --surface: #17201c;
+  --surface-2: #1f2a25;
+  --surface-3: #2a3731;
+  --border: #2a3731;
+  --text: #e9efeb;
+  --muted: #94a39b;
+  --accent: #4fd6a5;
+  --accent-strong: #7ae3bd;
+  --accent-ink: #05271b;
+  --accent-soft: #163a2d;
+  --danger: #ff7b70;
+  --danger-soft: #3a1c19;
+  --warn: #f0b849;
+  --warn-soft: #33290f;
+  --up: #f0b849;
+  --down: #6cb0f0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
