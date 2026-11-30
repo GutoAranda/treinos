@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import PlateCalc from '../components/PlateCalc.jsx';
 import { SheetModal } from '../components/Library.jsx';
+import Substitute from '../components/Substitute.jsx';
 import { useLibrary } from '../library.js';
 import { epley } from '../data/logic.js';
 import { fmtNum } from '../util.js';
@@ -130,7 +131,8 @@ export default function Workout() {
   const [w, setW] = useState(undefined);
   const [prefs, setPrefs] = useState({ track_rir: true, rest_alert: false });
   const [error, setError] = useState('');
-  const [picker, setPicker] = useState(null); // null | 'add' | índice do exercício a trocar
+  const [picker, setPicker] = useState(null); // null | 'add' | índice do exercício a trocar (busca livre)
+  const [swapping, setSwapping] = useState(null); // índice do exercício sendo substituído
   const [plates, setPlates] = useState(null);
   const [pinning, setPinning] = useState(null);
   const [sheet, setSheet] = useState(null); // exercício cuja ficha está aberta
@@ -227,6 +229,28 @@ export default function Workout() {
     };
   };
 
+  /** Troca o exercício na posição xi, mantendo séries, descanso e meta; guarda o nome do original. */
+  const swap = async (xi, e, { alsoRoutine = false } = {}) => {
+    const old = w.exercises[xi];
+    const original = old.replaced ?? old.name;
+    const next = await fresh(e, old.sets.length);
+    const back = e.name === original; // voltou ao exercício original
+    update((n) => { n.exercises[xi] = { ...next, rest_seconds: old.rest_seconds, target_reps: old.target_reps, superset: old.superset, ...(back || alsoRoutine ? {} : { replaced: original }) }; });
+    if (alsoRoutine && w.routine_id) {
+      const routine = await api(`/routines/${w.routine_id}`);
+      const i = routine.exercises.findIndex((r) => r.exercise_id === old.exercise_id);
+      if (i >= 0) {
+        routine.exercises[i] = { ...routine.exercises[i], exercise_id: e.id };
+        await api(`/routines/${w.routine_id}`, { method: 'PUT', body: routine });
+      }
+    }
+    say(back ? `De volta a ${e.name}.` : `${old.name} substituído por ${e.name}${alsoRoutine ? ', também na rotina' : ''}.`);
+  };
+  const undoSwap = async (xi) => {
+    const original = (await api('/exercises')).find((e) => e.name === w.exercises[xi].replaced);
+    if (original) await swap(xi, original); else setError('O exercício original não foi encontrado.');
+  };
+
   const finish = async () => {
     if (!doneSets.length) { setError('Marque ao menos uma série como concluída antes de finalizar.'); return; }
     const pending = totalSets - doneSets.length;
@@ -293,7 +317,7 @@ export default function Workout() {
                   <button className="icon-btn" aria-label={`Ações de ${x.name}`} aria-expanded={menu === `x${xi}`} onClick={() => setMenu(menu === `x${xi}` ? null : `x${xi}`)}>⋯</button>
                   {menu === `x${xi}` && (
                     <div className="menu-list" role="menu" onClick={() => setMenu(null)}>
-                      <button role="menuitem" onClick={() => setPicker(xi)}>Trocar por outro exercício</button>
+                      <button role="menuitem" onClick={() => setSwapping(xi)}>Substituir (equipamento ocupado)</button>
                       <button role="menuitem" onClick={() => setPinning(xi)}>Anotação fixa e vídeo</button>
                       <button role="menuitem" disabled={xi === 0} onClick={() => move(xi, -1)} aria-label={`Mover ${x.name} para cima`}>Mover para cima</button>
                       <button role="menuitem" disabled={last} onClick={() => move(xi, 1)} aria-label={`Mover ${x.name} para baixo`}>Mover para baixo</button>
@@ -305,6 +329,12 @@ export default function Workout() {
                 </div>
               </div>
 
+              {x.replaced && (
+                <p className="row between small">
+                  <span className="muted">No lugar de {x.replaced}, só neste treino.</span>
+                  <button className="btn sm ghost" onClick={() => undoSwap(xi)}>Desfazer</button>
+                </p>
+              )}
               {x.pinned?.note && <p className="hint small">📌 {x.pinned.note}</p>}
               {lastTime.length > 0 && <p className="last-time">Última vez: {lastTime.map(fmtSet).join(' · ')}</p>}
               {x.suggestion && (
@@ -393,18 +423,17 @@ export default function Workout() {
           }}
         />
       )}
+      {swapping !== null && w.exercises[swapping] && (
+        <Substitute exercise={w.exercises[swapping]} lib={lib} hasRoutine={!!w.routine_id}
+          inWorkout={w.exercises.map((x) => x.name)}
+          onClose={() => setSwapping(null)}
+          onSearch={() => { setPicker(swapping); setSwapping(null); }}
+          onPick={async (e, opts) => { const xi = swapping; setSwapping(null); await swap(xi, e, opts); }} />
+      )}
       {typeof picker === 'number' && (
-        <ExercisePicker single title={`Trocar ${w.exercises[picker].name}`} group={w.exercises[picker].muscle_group}
+        <ExercisePicker single title={`Substituir ${w.exercises[picker].name}`} group={w.exercises[picker].muscle_group}
           onClose={() => setPicker(null)}
-          onAdd={async ([e]) => {
-            const xi = picker;
-            setPicker(null);
-            const old = w.exercises[xi];
-            // Mantém a posição, o número de séries, o descanso e a meta; as cargas recomeçam do histórico do novo exercício.
-            const next = await fresh(e, old.sets.length);
-            update((n) => { n.exercises[xi] = { ...next, rest_seconds: old.rest_seconds, target_reps: old.target_reps, superset: old.superset }; });
-            say(`${old.name} trocado por ${e.name}.`);
-          }}
+          onAdd={async ([e]) => { const xi = picker; setPicker(null); await swap(xi, e); }}
         />
       )}
 

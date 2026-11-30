@@ -66,6 +66,8 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
       notes: str(x.notes, 500),
       target_reps: str(x.target_reps, 20),
       superset: !!x.superset,
+      // Nome do exercício original, quando este entrou como substituto (equipamento ocupado).
+      ...(str(x.replaced, 80) ? { replaced: str(x.replaced, 80) } : {}),
       sets: sets.map((s) => {
         const reps = num(s.reps, 0, 1000);
         const set = { type: SET_TYPES.includes(s.type) ? s.type : 'normal', weight: num(s.weight, 0, 2000), reps: reps === null ? null : Math.round(reps), done: !!s.done };
@@ -162,6 +164,7 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  substitutes: {}, // { [id do exercício]: [ids de fichas já usadas como substituto] }
 };
 export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) } });
 

@@ -134,6 +134,7 @@ export function WorkoutDetail({ id }) {
       {w.exercises.map((x, i) => (
         <div key={i} className="card">
           <a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>
+          {x.replaced && <p className="muted small">No lugar de {x.replaced}</p>}
           {x.notes && <p className="muted small">{x.notes}</p>}
           <div style={{ marginTop: 8 }}>
             {x.sets.map((s, j) => (

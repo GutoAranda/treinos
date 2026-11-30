@@ -18,8 +18,8 @@ let instrPromise = null;
 
 /** Monta os índices de busca a partir do arquivo compacto. */
 export function buildLibrary(raw) {
-  const items = raw.items.map(([id, name, en, group, equipment, primary, secondary, level, category, frames]) => (
-    { id, name, en, group, equipment, primary, secondary, level, category, frames, key: norm(name), keyEn: norm(en) }
+  const items = raw.items.map(([id, name, en, group, equipment, primary, secondary, level, category, frames, force = '', mechanic = '']) => (
+    { id, name, en, group, equipment, primary, secondary, level, category, frames, force, mechanic, key: norm(name), keyEn: norm(en) }
   ));
   const byId = new Map(items.map((x) => [x.id, x]));
   const byName = new Map(items.map((x) => [x.key, x]));
@@ -67,4 +67,49 @@ export function muscleLoad(lib, exercises) {
     for (const m of entry.secondary) load[m] = (load[m] ?? 0) + sets * 0.5;
   }
   return load;
+}
+
+/**
+ * Substitutos para um exercício (ex.: quando o equipamento está ocupado), do mais ao menos parecido.
+ * Só entram exercícios da mesma categoria e com o mesmo músculo principal. Pesam a favor: já ter sido
+ * escolhido como substituto antes, nome do movimento parecido, mesmo tipo (composto/isolado, empurrar/puxar), músculos
+ * secundários em comum, usar OUTRO equipamento e você já ter feito o exercício.
+ * @param opts.done      Map nome normalizado -> quantas vezes você já fez
+ * @param opts.exclude   nomes (normalizados) que não devem aparecer (já estão no treino)
+ * @param opts.preferred ids de fichas já escolhidas antes como substituto deste exercício
+ */
+const NOT_MOVEMENT = new Set(['barbell', 'dumbbell', 'dumbbells', 'cable', 'machine', 'smith', 'kettlebell', 'kettlebells', 'band', 'bands', 'ez', 'e', 'z', 'bar',
+  'with', 'the', 'a', 'on', 'of', 'to', 'and', 'using', 'version', 'grip', 'medium', 'attachment', 'rope']);
+/** Palavras que descrevem o movimento no nome original (sem equipamento nem conectivos): "bench press", "incline press"... */
+const movement = (x) => new Set(x.keyEn.split(' ').map((w) => w.replace(/s$/, '')).filter((w) => w && !NOT_MOVEMENT.has(w)));
+const LOADED = ['Barra', 'Halteres', 'Máquina', 'Cabo'];
+
+export function suggestSubstitutes(lib, entry, { done = new Map(), exclude = new Set(), preferred = [] } = {}) {
+  if (!lib || !entry) return [];
+  const main = entry.primary[0];
+  const words = movement(entry);
+  const out = [];
+  for (const x of lib.items) {
+    if (x.id === entry.id || x.category !== entry.category || x.primary[0] !== main || exclude.has(x.key)) continue;
+    const times = done.get(x.key) ?? 0;
+    const shared = x.secondary.filter((m) => entry.secondary.includes(m)).length;
+    // Semelhança do movimento pelo nome: "bench press" com halteres é mais próximo do supino com barra que uma flexão.
+    const other = movement(x);
+    const common = [...words].filter((w) => other.has(w)).length;
+    const alike = common / (new Set([...words, ...other]).size || 1);
+    const score = (preferred.includes(x.id) ? 100 : 0)
+      + Math.round(alike * 45)
+      // Exercício com carga pede substituto com carga: peso corporal fica como segunda opção.
+      + (LOADED.includes(entry.equipment) && LOADED.includes(x.equipment) ? 12 : 0)
+      + (x.mechanic && x.mechanic === entry.mechanic ? 30 : 0)
+      + (x.force && x.force === entry.force ? 20 : 0)
+      + Math.min(15, shared * 8)
+      + (x.equipment !== entry.equipment ? 25 : 0)
+      + Math.min(20, times * 4)
+      - (x.equipment === 'Outro' ? 15 : 0) // elásticos, kettlebell, bola: menos provável de estar à mão
+      - (x.level === 'expert' ? 10 : 0);
+    const why = [preferred.includes(x.id) && 'você já usou como substituto', times > 0 && `você já fez ${times}×`, x.equipment !== entry.equipment && 'outro equipamento'].filter(Boolean);
+    out.push({ entry: x, score, why });
+  }
+  return out.sort((a, b) => b.score - a.score || a.entry.name.localeCompare(b.entry.name, 'pt'));
 }

@@ -11,7 +11,7 @@
     "dev": "vite web",
     "build": "vite build web",
     "build:function": "node scripts/build-function.mjs",
-    "test": "node --test web/src/data/*.test.js supabase/functions/notify/*.test.js"
+    "test": "node --test web/src/data/*.test.js web/src/*.test.js supabase/functions/notify/*.test.js"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
