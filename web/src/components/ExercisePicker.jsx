@@ -1,16 +1,48 @@
 import { useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
+import { imageUrl, norm, useLibrary } from '../library.js';
+
+const MAX_SHOWN = 80;
+
+/**
+ * Catálogo: os exercícios da conta (com a ficha da biblioteca, quando há) seguidos das fichas
+ * da biblioteca que ainda não foram usadas (libOnly). Estas viram exercício da conta ao serem escolhidas.
+ */
+export function useCatalog(exercises) {
+  const lib = useLibrary();
+  return useMemo(() => {
+    const mine = (exercises ?? []).map((e) => ({ ...e, lib: lib?.find(e.name) ?? null }));
+    if (!lib) return mine;
+    const used = new Set(mine.map((e) => e.lib?.id).filter(Boolean));
+    const names = new Set(mine.map((e) => norm(e.name)));
+    const rest = lib.items.filter((x) => !used.has(x.id) && !names.has(x.key))
+      .map((x) => ({ id: `lib:${x.id}`, name: x.name, muscle_group: x.group, equipment: x.equipment, lib: x, libOnly: true }));
+    return [...mine, ...rest];
+  }, [exercises, lib]);
+}
+
+/** Transforma uma ficha da biblioteca em exercício da conta (ou devolve o que já existe com esse nome). */
+export async function materialize(e) {
+  if (!e.libOnly) return e;
+  try {
+    return { ...(await api('/exercises', { method: 'POST', body: { name: e.name, muscle_group: e.muscle_group, equipment: e.equipment } })), lib: e.lib };
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    return { ...(await api('/exercises')).find((x) => norm(x.name) === norm(e.name)), lib: e.lib };
+  }
+}
 
 export function useExerciseFilter(exercises, initialGroup = '') {
   const [q, setQ] = useState('');
   const [group, setGroup] = useState(initialGroup);
   const groups = useMemo(() => [...new Set((exercises ?? []).map((e) => e.muscle_group))].sort((a, b) => a.localeCompare(b, 'pt')), [exercises]);
-  const filtered = useMemo(() => {
-    const norm = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const needle = norm(q.trim());
-    return (exercises ?? []).filter((e) => (!group || e.muscle_group === group) && (!needle || norm(e.name).includes(needle)));
+  const all = useMemo(() => {
+    const words = norm(q).split(' ').filter(Boolean);
+    // Busca pelo nome em português e pelo nome original em inglês; todas as palavras precisam aparecer.
+    return (exercises ?? []).filter((e) => (!group || e.muscle_group === group)
+      && words.every((w) => norm(e.name).includes(w) || (e.lib?.keyEn ?? '').includes(w)));
   }, [exercises, q, group]);
-  return { q, setQ, group, setGroup, groups, filtered };
+  return { q, setQ, group, setGroup, groups, filtered: all.slice(0, MAX_SHOWN), total: all.length };
 }
 
 export function ExerciseFilters({ f }) {
@@ -62,11 +94,15 @@ export function ExerciseForm({ initial, onSaved, onCancel }) {
 /** Modal de seleção múltipla de exercícios. onAdd recebe a lista escolhida. */
 export default function ExercisePicker({ onAdd, onClose, single = false, group = '', title = 'Adicionar exercícios' }) {
   const { data: exercises, reload } = useLoad('/exercises');
-  const f = useExerciseFilter(exercises, group);
+  const f = useExerciseFilter(useCatalog(exercises), group);
   const [picked, setPicked] = useState([]);
   const [creating, setCreating] = useState(false);
-  // No modo de escolha única (trocar exercício), tocar já conclui.
-  const toggle = (e) => (single ? onAdd([e]) : setPicked((p) => (p.some((x) => x.id === e.id) ? p.filter((x) => x.id !== e.id) : [...p, e])));
+  const [error, setError] = useState('');
+  // Fichas da biblioteca só viram exercício da conta ao confirmar. No modo de escolha única, tocar já conclui.
+  const finish = async (list) => {
+    try { onAdd(await Promise.all(list.map(materialize))); } catch (e) { setError(e.message); }
+  };
+  const toggle = (e) => (single ? finish([e]) : setPicked((p) => (p.some((x) => x.id === e.id) ? p.filter((x) => x.id !== e.id) : [...p, e])));
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -90,6 +126,7 @@ export default function ExercisePicker({ onAdd, onClose, single = false, group =
                 return (
                   <button key={e.id} className="list-item" onClick={() => toggle(e)} aria-pressed={on}>
                     <span className={`check${on ? ' on' : ''}`}>{on ? '✓' : ''}</span>
+                    {e.lib?.frames > 0 && <img className="thumb" src={imageUrl(e.lib.id, 0)} alt="" loading="lazy" />}
                     <span className="grow">
                       <span className="truncate" style={{ display: 'block' }}>{e.name}</span>
                       <span className="muted small">{e.muscle_group} · {e.equipment}</span>
@@ -97,10 +134,12 @@ export default function ExercisePicker({ onAdd, onClose, single = false, group =
                   </button>
                 );
               })}
+              {f.total > f.filtered.length && <p className="muted small center" style={{ padding: 10 }}>Mostrando {f.filtered.length} de {f.total}. Use a busca para encontrar o que procura.</p>}
+              {error && <p className="error small" role="alert">{error}</p>}
               {exercises && f.filtered.length === 0 && <p className="muted center" style={{ padding: 20 }}>Nenhum exercício encontrado.</p>}
               <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCreating(true)}>+ Criar exercício personalizado</button>
             </div>
-            {!single && <button className="btn primary block" disabled={!picked.length} onClick={() => onAdd(picked)}>
+            {!single && <button className="btn primary block" disabled={!picked.length} onClick={() => finish(picked)}>
               {picked.length ? `Adicionar ${picked.length} exercício${picked.length > 1 ? 's' : ''}` : 'Selecione exercícios'}
             </button>}
           </>

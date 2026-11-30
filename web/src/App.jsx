@@ -6,7 +6,7 @@ import Home from './pages/Home.jsx';
 import { Routines, RoutineEditor } from './pages/Routines.jsx';
 import Workout from './pages/Workout.jsx';
 import { History, WorkoutDetail } from './pages/History.jsx';
-import { Exercises, ExerciseDetail } from './pages/Exercises.jsx';
+import { Exercises, ExerciseDetail, LibraryEntry } from './pages/Exercises.jsx';
 import Progress from './pages/Progress.jsx';
 import Health from './pages/Health.jsx';
 import EditWorkout from './pages/EditWorkout.jsx';
@@ -139,11 +139,12 @@ export default function App() {
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
   else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health tab={arg ?? ''} />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
+  else if (page === 'biblioteca' && arg) view = <LibraryEntry key={arg} id={decodeURIComponent(arg)} />;
   else if (page === 'progresso') view = <Progress />;
   else if (page === 'ajustes') view = <Settings onLogout={logout} />;
   else view = <Home />;
 
-  const tab = page === 'exercicios' ? 'rotinas' : page === 'ajustes' ? null : (page ?? '');
+  const tab = page === 'exercicios' || page === 'biblioteca' ? 'rotinas' : page === 'ajustes' ? null : (page ?? '');
   // Telas de registro e edição ficam em coluna estreita; as demais usam a largura toda.
   const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg);
   const syncLabel = sync.blocked ? 'Banco desatualizado' : sync.errors.length ? 'Falha no envio' : !online ? 'Sem internet' : sync.pending ? `Enviando ${sync.pending}…` : 'Sincronizado';

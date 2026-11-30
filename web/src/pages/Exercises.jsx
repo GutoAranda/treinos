@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { ExerciseFilters, ExerciseForm, useExerciseFilter } from '../components/ExercisePicker.jsx';
+import { ExerciseFilters, ExerciseForm, materialize, useCatalog, useExerciseFilter } from '../components/ExercisePicker.jsx';
+import { ExerciseSheet } from '../components/Library.jsx';
+import { imageUrl, useLibrary } from '../library.js';
 import { LineChart } from '../components/Charts.jsx';
 import { fmtDate, fmtKg, fmtNum, fmtSet, fmtShort, getUnit, isCardio, toDisplay } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 
 export function Exercises() {
   const { data: exercises, error, reload } = useLoad('/exercises');
-  const f = useExerciseFilter(exercises);
+  const catalog = useCatalog(exercises);
+  const [mineOnly, setMineOnly] = useState(false);
+  const f = useExerciseFilter(mineOnly ? catalog.filter((e) => !e.libOnly) : catalog);
   const [creating, setCreating] = useState(false);
   return (
     <>
-      <a className="back" href="#/rotinas" style={{ marginBottom: -8 }}>← Rotinas</a>
+      <a className="back" href="#/rotinas">← Rotinas</a>
       <div className="page-head">
         <h1>Exercícios</h1>
         <button className="btn primary" onClick={() => setCreating(true)}>+ Novo</button>
@@ -19,11 +23,16 @@ export function Exercises() {
       {creating && <ExerciseForm onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
       {error && <p className="error">{error.message}</p>}
       <ExerciseFilters f={f} />
+      <div className="row between">
+        <span className="muted small">{f.total} exercício{f.total === 1 ? '' : 's'}</span>
+        <label className="row small"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Só os que já usei ou criei</label>
+      </div>
       <div className="grid">
         {f.filtered.map((e) => (
-          <a key={e.id} className="card row" style={{ display: 'flex', padding: '14px 16px' }} href={`#/exercicios/${e.id}`}>
+          <a key={e.id} className="card row" style={{ display: 'flex', padding: '12px 14px' }} href={e.libOnly ? `#/biblioteca/${e.lib.id}` : `#/exercicios/${e.id}`}>
+            {e.lib?.frames > 0 && <img className="thumb" src={imageUrl(e.lib.id, 0)} alt="" loading="lazy" />}
             <span className="grow">
-              <span className="truncate" style={{ display: 'block' }}>{e.name} {e.is_custom ? <span className="tag">personalizado</span> : null}</span>
+              <span style={{ display: 'block' }}>{e.name} {e.is_custom && !e.lib ? <span className="tag">personalizado</span> : null}</span>
               <span className="muted small">{e.muscle_group} · {e.equipment}</span>
             </span>
             {e.times_done > 0 && <span className="muted small tabnum">{e.times_done}×</span>}
@@ -31,7 +40,41 @@ export function Exercises() {
           </a>
         ))}
       </div>
-      {exercises && f.filtered.length === 0 && <p className="empty">Nenhum exercício encontrado.</p>}
+      {f.total > f.filtered.length && <p className="muted small center">Mostrando {f.filtered.length} de {f.total}. Use a busca ou os filtros para ver os demais.</p>}
+      {exercises && f.total === 0 && <p className="empty">Nenhum exercício encontrado.</p>}
+    </>
+  );
+}
+
+/** Ficha de um exercício da biblioteca que ainda não faz parte da conta. */
+export function LibraryEntry({ id }) {
+  const lib = useLibrary();
+  const [error, setError] = useState('');
+  const entry = lib?.byId.get(id);
+  if (!lib) return <Loading />;
+  if (!entry) return <p className="empty">Exercício não encontrado na biblioteca.</p>;
+  const add = async () => {
+    try {
+      const created = await materialize({ libOnly: true, name: entry.name, muscle_group: entry.group, equipment: entry.equipment, lib: entry });
+      window.location.hash = `#/exercicios/${created.id}`;
+    } catch (e) { setError(e.message); }
+  };
+  return (
+    <>
+      <div>
+        <a className="back" href="#/exercicios">← Exercícios</a>
+        <h1>{entry.name}</h1>
+        <p className="muted small">{entry.group} · {entry.equipment}</p>
+      </div>
+      <div className="cols">
+        <section className="card"><ExerciseSheet entry={entry} /></section>
+        <section className="card stack">
+          <h2>Ainda não está nos seus exercícios</h2>
+          <p className="muted small">Adicione para usar em rotinas e treinos e acompanhar recordes e evolução.</p>
+          {error && <p className="error small" role="alert">{error}</p>}
+          <button className="btn primary" onClick={add}>Adicionar aos meus exercícios</button>
+        </section>
+      </div>
     </>
   );
 }
@@ -50,6 +93,7 @@ const CARDIO = {
 export function ExerciseDetail({ id }) {
   const { data, error, reload } = useLoad(`/exercises/${id}/stats`);
   const { data: prefs } = useLoad('/settings');
+  const lib = useLibrary();
   const [picked, setMetric] = useState(null);
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState('');
@@ -58,6 +102,7 @@ export function ExerciseDetail({ id }) {
 
   const { exercise: e, history, records } = data;
   const note = prefs?.exercise_notes?.[e.id];
+  const entry = lib?.find(e.name);
   const cardio = isCardio(e);
   const METRICS = cardio ? CARDIO : STRENGTH;
   const metric = picked in METRICS ? picked : Object.keys(METRICS)[0];
@@ -90,6 +135,7 @@ export function ExerciseDetail({ id }) {
       )}
       <div className="cols">
         <div className="stack">
+      {entry && <section className="card"><ExerciseSheet entry={entry} /></section>}
       <p className="section-title">Recordes pessoais</p>
       {cardio ? (
         <div className="stats two">

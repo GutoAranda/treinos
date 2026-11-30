@@ -36,6 +36,12 @@ no Supabase. Antes de abrir o app para outras pessoas:
 
 ## Limites conhecidos dos recursos novos
 
+- Biblioteca de exercícios: nomes e instruções foram traduzidos automaticamente, sem revisão de um profissional de
+  educação física. As fotos são de banco de imagens, com qualidade irregular, e três fichas não têm foto.
+- A base traz "ombros" como um músculo só: não há separação entre deltoide anterior, lateral e posterior.
+- O mapa do corpo é esquemático (formas simples), não uma ilustração anatômica.
+- As fotos são baixadas na primeira vez que cada ficha é aberta; sem internet, só aparecem as já vistas.
+
 - Importação de sono: lê a exportação do Apple Saúde e CSV. Não há leitura direta de relógio nem de Android (Health Connect), porque um app de navegador não tem acesso a essas fontes.
 - Aviso de fim de descanso em segundo plano depende de o navegador manter o cronômetro rodando: costuma funcionar no Android e raramente no iPhone.
 - "Ver execução" abre uma busca de vídeo (ou o link que você salvar); não há biblioteca própria de vídeos.

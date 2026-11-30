@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { BarChart, LineChart } from '../components/Charts.jsx';
 import { addDays, dateKey, fmtDuration, fmtHours, fmtNum, fmtShort, fmtVolume, startOfWeek } from '../util.js';
 import { mergeSleep } from '../components/Health.jsx';
 import { adherence } from '../data/logic.js';
+import BodyMap from '../components/BodyMap.jsx';
+import { muscleLoad, useLibrary } from '../library.js';
 
 const WEEKS = 12;
 const WEEK_METRICS = {
@@ -121,6 +123,30 @@ function WeeklyVolume() {
   );
 }
 
+/** Mapa do corpo com tudo o que foi treinado nos últimos 7 dias. */
+function WeekMap() {
+  const lib = useLibrary();
+  const { data: workouts } = useLoad('/workouts');
+  const [full, setFull] = useState(null);
+  const ids = useMemo(() => {
+    const since = addDays(new Date(), -7);
+    return (workouts ?? []).filter((w) => new Date(w.started_at) >= since).map((w) => w.id);
+  }, [workouts]);
+  useEffect(() => {
+    let alive = true;
+    Promise.all(ids.map((id) => api(`/workouts/${id}`))).then((list) => alive && setFull(list)).catch(() => {});
+    return () => { alive = false; };
+  }, [ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!lib || !full) return null;
+  return (
+    <section className="card stack tight">
+      <h2>Músculos trabalhados · 7 dias</h2>
+      <BodyMap load={muscleLoad(lib, full.flatMap((w) => w.exercises))} />
+      <p className="muted small">Cada série conta 1 para os músculos principais do exercício e 0,5 para os secundários.</p>
+    </section>
+  );
+}
+
 /** Resumo de saúde dos últimos 30 dias, só com contagens. */
 function HealthSummary() {
   const since = useMemo(() => dateKey(addDays(new Date(), -29)), []);
@@ -184,6 +210,7 @@ export default function Progress() {
 
       <div className="cols even">
         <WeeklyVolume />
+        <WeekMap />
         <HealthSummary />
       </div>
 

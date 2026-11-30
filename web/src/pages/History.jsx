@@ -3,6 +3,8 @@ import { api, useLoad } from '../api.js';
 import { WorkoutCard } from './Home.jsx';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtSet, fmtTime, fmtVolume, SET_TYPES, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
+import BodyMap from '../components/BodyMap.jsx';
+import { muscleLoad, useLibrary } from '../library.js';
 
 function MonthCalendar({ workouts, selected, onSelect }) {
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; });
@@ -79,6 +81,7 @@ export function History() {
 }
 
 export function WorkoutDetail({ id }) {
+  const lib = useLibrary();
   const [w, setW] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api(`/workouts/${id}`).then(setW).catch((e) => setError(e.message)); }, [id]);
@@ -87,6 +90,16 @@ export function WorkoutDetail({ id }) {
   const sets = w.exercises.flatMap((x) => x.sets);
   const volume = sets.filter((s) => s.type !== 'warmup').reduce((a, s) => a + (s.weight ?? 0) * (s.reps ?? 0), 0);
   const duration = w.finished_at ? (new Date(w.finished_at) - new Date(w.started_at)) / 1000 : 0;
+  // Cria uma rotina com os mesmos exercícios, séries e descansos deste treino.
+  const saveAsRoutine = async () => {
+    try {
+      const routine = await api('/routines', { method: 'POST', body: {
+        name: `${w.name} (do treino de ${fmtDate(w.started_at, { day: 'numeric', month: 'short' })})`,
+        exercises: w.exercises.map((x) => ({ exercise_id: x.exercise_id, target_sets: Math.max(1, x.sets.filter((s) => s.type !== 'warmup').length), target_reps: x.target_reps ?? '', rest_seconds: x.rest_seconds ?? 90, superset: !!x.superset })),
+      } });
+      window.location.hash = `#/rotinas/${routine.id}`;
+    } catch (e) { setError(e.message); }
+  };
   const remove = async () => {
     if (!await ask('Excluir este treino do histórico? Esta ação não pode ser desfeita.')) return;
     await api(`/workouts/${id}`, { method: 'DELETE' });
@@ -111,6 +124,13 @@ export function WorkoutDetail({ id }) {
         <div className="stat"><b>{sets.length}</b><span>séries</span></div>
       </div>
       {w.notes && <p className="card">{w.notes}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {lib && Object.keys(muscleLoad(lib, w.exercises)).length > 0 && (
+        <section className="card stack tight">
+          <h2>Músculos trabalhados</h2>
+          <BodyMap load={muscleLoad(lib, w.exercises)} />
+        </section>
+      )}
       {w.exercises.map((x, i) => (
         <div key={i} className="card">
           <a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>
@@ -127,6 +147,7 @@ export function WorkoutDetail({ id }) {
           </div>
         </div>
       ))}
+      {w.finished_at && <button className="btn block" onClick={saveAsRoutine}>Salvar como rotina</button>}
       <button className="btn ghost danger block" onClick={remove}>Excluir treino</button>
     </>
   );

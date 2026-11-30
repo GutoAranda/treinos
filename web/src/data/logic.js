@@ -1,6 +1,6 @@
 // Regras de negócio puras (sem rede), compartilhadas pela camada de dados e pelos testes.
 
-export const MUSCLE_GROUPS = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Pernas', 'Glúteos', 'Panturrilhas', 'Abdômen', 'Cardio', 'Outro'];
+export const MUSCLE_GROUPS = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Antebraços', 'Pernas', 'Glúteos', 'Panturrilhas', 'Abdômen', 'Cardio', 'Outro'];
 export const EQUIPMENT = ['Barra', 'Halteres', 'Máquina', 'Cabo', 'Peso corporal', 'Outro'];
 const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'];
 
@@ -161,6 +161,7 @@ export const SETTINGS_DEFAULTS = {
   track_rir: true,
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
+  routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
 };
 export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) } });
 

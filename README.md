@@ -15,6 +15,10 @@ e o login. Por isso o app funciona igual com ou sem internet e os dados aparecem
 - Timer de descanso, aviso de recorde pessoal, sugestão de aumento de carga ao bater a meta,
   reordenação de exercícios e calculadora de anilhas.
 - Cardio com tempo e distância; cargas em kg ou lb.
+- Biblioteca com 876 exercícios (base aberta free-exercise-db, domínio público): duas fotos alternando para mostrar
+  o movimento, passo a passo em português e músculos principais e secundários. Consultável no meio do treino.
+- Mapa do corpo com os músculos trabalhados em cada treino e nos últimos 7 dias.
+- Pastas de rotinas, duplicar rotina e salvar um treino feito como rotina.
 - Treino que se ajusta: sugestão de carga por dupla progressão e por repetições em reserva (RIR), séries de
   aquecimento calculadas, semana de deload sugerida a cada N semanas (metade das séries, ~10% menos carga)
   e volume semanal por grupo muscular contra metas.

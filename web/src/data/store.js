@@ -412,7 +412,8 @@ export function createStore(db) {
       const prefs = t.user_settings?.[0]?.data;
       if (prefs && !(await run(db.from('user_settings').select('*'))).length) {
         const notes = Object.fromEntries(Object.entries(prefs.exercise_notes ?? {}).filter(([id]) => exId.has(Number(id))).map(([id, v]) => [exId.get(Number(id)), v]));
-        await saveSettings({ ...prefs, exercise_notes: notes });
+        const folders = Object.fromEntries(Object.entries(prefs.routine_folders ?? {}).filter(([id]) => routineId.has(Number(id))).map(([id, v]) => [routineId.get(Number(id)), v]));
+        await saveSettings({ ...prefs, exercise_notes: notes, routine_folders: folders });
       }
       cache.exercises = null;
       cache.finished = null;

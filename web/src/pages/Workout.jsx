@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import PlateCalc from '../components/PlateCalc.jsx';
+import { SheetModal } from '../components/Library.jsx';
+import { useLibrary } from '../library.js';
 import { epley } from '../data/logic.js';
 import { fmtNum } from '../util.js';
 import { fmtClock, fmtKg, fmtRest, fmtSet, fmtVolume, getUnit, isCardio, mapWeights, REST_OPTIONS, SET_TYPES, toDisplay, toKg } from '../util.js';
@@ -131,6 +133,8 @@ export default function Workout() {
   const [picker, setPicker] = useState(null); // null | 'add' | índice do exercício a trocar
   const [plates, setPlates] = useState(null);
   const [pinning, setPinning] = useState(null);
+  const [sheet, setSheet] = useState(null); // exercício cuja ficha está aberta
+  const lib = useLibrary();
   const [toast, setToast] = useState('');
   const [menu, setMenu] = useState(null); // 'x3' = menu do exercício 3; 's3-1' = menu da série 1 do exercício 3
   const [saved, setSaved] = useState('salvo');
@@ -280,7 +284,9 @@ export default function Workout() {
                   <a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>
                   <p className="muted small">
                     {x.target_reps ? `Meta: ${x.target_reps} repetições · ` : ''}
-                    <a href={video} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>
+                    {lib?.find(x.name) && !x.pinned?.url
+                      ? <button type="button" className="linklike" onClick={() => setSheet(x)}>ver execução</button>
+                      : <a href={video} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}
                   </p>
                 </div>
                 <div className="menu">
@@ -372,6 +378,7 @@ export default function Workout() {
       <button className="btn ghost danger block" onClick={discard}>Descartar treino</button>
 
       {plates !== null && <PlateCalc initial={plates} onClose={() => setPlates(null)} />}
+      {sheet && <SheetModal entry={lib.find(sheet.name)} title={sheet.name} onClose={() => setSheet(null)} />}
       {pinning !== null && (
         <PinnedNote exercise={w.exercises[pinning]} onClose={() => setPinning(null)}
           onSaved={(value) => { const id = w.exercises[pinning].exercise_id; setW({ ...w, exercises: w.exercises.map((x) => (x.exercise_id === id ? { ...x, pinned: value } : x)) }); setPinning(null); }} />

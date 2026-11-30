@@ -33,9 +33,38 @@ const estimate = (r) => {
   return { sets, minutes };
 };
 
+function RoutineCard({ r, onError }) {
+  return (
+    <div className="card stack">
+      <div className="row between top">
+        <div className="grow">
+          <h2>{r.name}</h2>
+          <p className="muted small">
+            {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · {estimate(r).sets} séries · ~{estimate(r).minutes} min
+            {r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
+          </p>
+        </div>
+        <a className="btn sm" href={`#/rotinas/${r.id}`}>Editar</a>
+      </div>
+      <p className="muted small">{r.exercises.map((x) => x.name).join(' · ') || 'Sem exercícios'}</p>
+      <button className="btn primary block" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))}>Iniciar treino</button>
+    </div>
+  );
+}
+
 export function Routines() {
   const { data: routines, error } = useLoad('/routines');
+  const { data: prefs } = useLoad('/settings');
   const [err, setErr] = useState('');
+  const [closed, setClosed] = useState({});
+  // Agrupa por pasta; rotinas sem pasta ficam primeiro, sem cabeçalho.
+  const folders = prefs?.routine_folders ?? {};
+  const groups = new Map();
+  for (const r of routines ?? []) {
+    const f = folders[r.id] ?? '';
+    groups.set(f, [...(groups.get(f) ?? []), r]);
+  }
+  const ordered = [...groups].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, 'pt')));
   return (
     <>
       <div className="page-head">
@@ -47,24 +76,16 @@ export function Routines() {
       </div>
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {routines?.length === 0 && <p className="empty">Crie sua primeira rotina (ex.: Treino A — Peito e tríceps) para iniciar treinos com um toque.</p>}
-      <div className="grid">
-      {(routines ?? []).map((r) => (
-        <div key={r.id} className="card stack">
-          <div className="row between">
-            <div className="grow">
-              <h2 className="truncate">{r.name}</h2>
-              <p className="muted small">
-                {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · {estimate(r).sets} séries · ~{estimate(r).minutes} min
-                {r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
-              </p>
-            </div>
-            <a className="btn sm" href={`#/rotinas/${r.id}`}>Editar</a>
-          </div>
-          <p className="muted small">{r.exercises.map((x) => x.name).join(' · ') || 'Sem exercícios'}</p>
-          <button className="btn primary block" onClick={() => startWorkout(r.id).catch((e) => setErr(e.message))}>Iniciar treino</button>
+      {ordered.map(([folder, list]) => (
+        <div key={folder} className="stack tight">
+          {folder && (
+            <button className="folder" aria-expanded={!closed[folder]} onClick={() => setClosed({ ...closed, [folder]: !closed[folder] })}>
+              <span aria-hidden="true">{closed[folder] ? '▸' : '▾'}</span> {folder} · {list.length}
+            </button>
+          )}
+          {!closed[folder] && <div className="grid">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} />)}</div>}
         </div>
       ))}
-      </div>
       {routines?.length > 0 && (
         <>
           <p className="section-title">Plano semanal</p>
@@ -81,6 +102,10 @@ export function RoutineEditor({ id }) {
   const [error, setError] = useState('');
 
   useEffect(() => { if (id) api(`/routines/${id}`).then(setR).catch((e) => setError(e.message)); }, [id]);
+  // A pasta é uma preferência da conta (não mexe na rotina em si).
+  const [folder, setFolder] = useState('');
+  const [folders, setFolders] = useState({});
+  useEffect(() => { api('/settings').then((p) => { setFolders(p.routine_folders); if (id) setFolder(p.routine_folders[id] ?? ''); }).catch(() => {}); }, [id]);
   if (!r) return error ? <p className="error">{error}</p> : <Loading />;
 
   const setEx = (i, patch) => setR({ ...r, exercises: r.exercises.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -89,11 +114,24 @@ export function RoutineEditor({ id }) {
     [list[i], list[i + d]] = [list[i + d], list[i]];
     setR({ ...r, exercises: list });
   };
+  const setRoutineFolder = async (routineId, name) => {
+    const next = { ...(await api('/settings')).routine_folders };
+    if (name.trim()) next[routineId] = name.trim(); else delete next[routineId];
+    await api('/settings', { method: 'PUT', body: { routine_folders: next } });
+  };
   const save = async (e) => {
     e.preventDefault();
     try {
-      await api(id ? `/routines/${id}` : '/routines', { method: id ? 'PUT' : 'POST', body: r });
+      const saved = await api(id ? `/routines/${id}` : '/routines', { method: id ? 'PUT' : 'POST', body: r });
+      await setRoutineFolder(saved.id, folder);
       window.location.hash = '#/rotinas';
+    } catch (err) { setError(err.message); }
+  };
+  const duplicate = async () => {
+    try {
+      const copy = await api('/routines', { method: 'POST', body: { ...r, name: `${r.name} (cópia)`.slice(0, 80) } });
+      await setRoutineFolder(copy.id, folder);
+      window.location.hash = `#/rotinas/${copy.id}`;
     } catch (err) { setError(err.message); }
   };
   const remove = async () => {
@@ -111,6 +149,10 @@ export function RoutineEditor({ id }) {
       </div>
       <label className="field">Nome
         <input value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="Ex.: Treino A — Peito e tríceps" required maxLength={80} />
+      </label>
+      <label className="field">Pasta (opcional)
+        <input value={folder} onChange={(e) => setFolder(e.target.value)} list="pastas" placeholder="Ex.: Hipertrofia 3x" maxLength={40} />
+        <datalist id="pastas">{[...new Set(Object.values(folders))].sort().map((f) => <option key={f} value={f} />)}</datalist>
       </label>
       <label className="field">Observações
         <textarea value={r.notes} onChange={(e) => setR({ ...r, notes: e.target.value })} maxLength={1000} />
@@ -148,6 +190,7 @@ export function RoutineEditor({ id }) {
 
       {error && <p className="error">{error}</p>}
       <div className="sticky-foot"><button className="btn primary block">Salvar rotina</button></div>
+      {id && <button type="button" className="btn block" onClick={duplicate}>Duplicar rotina</button>}
       {id && <button type="button" className="btn ghost danger block" onClick={remove}>Excluir rotina</button>}
     </form>
 
