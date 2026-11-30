@@ -1,146 +1,41 @@
-// Camada de dados: mesmas rotas que as telas já usam, executadas direto no Supabase.
-//
-// Funcionamento sem internet:
-// - toda leitura bem-sucedida fica guardada no aparelho e é reaproveitada quando a rede falha;
-// - o treino em andamento vive primeiro no aparelho (rascunho) e é enviado quando há conexão;
-// - um treino finalizado sem conexão entra na fila de pendentes e sobe na próxima sincronização.
+// Camada de dados: as rotas que as telas usam, executadas sobre um banco com a interface do Supabase.
+// No app, esse banco é a réplica local do aparelho (local-db.js), que sincroniza com o servidor por conta própria;
+// por isso nada aqui depende de rede.
 import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, exerciseStats, hydrateWorkout, medicationChange, muscleSets,
   num, str, suggestProgression, summarize, timesDone,
 } from './logic.js';
 
-const WRITES = ['insert', 'update', 'upsert', 'delete'];
-const isNetworkError = (error) => /fetch|network|load failed|offline/i.test(error?.message ?? '');
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Armazenamento em memória, usado quando não há um persistente (testes). */
-export function memoryStorage() {
-  const map = new Map();
-  return { get: (k) => (map.has(k) ? structuredClone(map.get(k)) : undefined), set: (k, v) => map.set(k, structuredClone(v)), remove: (k) => map.delete(k) };
-}
-
-/**
- * Envolve o cliente do banco: grava o resultado de cada leitura e, se a rede falhar,
- * devolve a última cópia guardada. Escritas passam direto.
- */
-function withReadCache(db, storage) {
-  return {
-    from(table) {
-      const calls = [];
-      let isRead = true;
-      const exec = async () => {
-        let res;
-        try {
-          let q = db.from(table);
-          for (const [method, args] of calls) q = q[method](...args);
-          res = await q;
-        } catch (err) {
-          res = { data: null, error: { message: `network: ${err?.message ?? err}` } };
-        }
-        if (!isRead) return res;
-        const key = `q:${table}:${JSON.stringify(calls)}`;
-        if (!res.error) storage.set(key, res.data);
-        else if (isNetworkError(res.error)) {
-          const saved = storage.get(key);
-          if (saved !== undefined) return { data: saved, error: null };
-        }
-        return res;
-      };
-      const proxy = new Proxy({}, {
-        get(_target, prop) {
-          if (prop === 'then') return (ok, fail) => exec().then(ok, fail);
-          return (...args) => {
-            if (WRITES.includes(prop)) isRead = false;
-            calls.push([prop, args]);
-            return proxy;
-          };
-        },
-      });
-      return proxy;
-    },
-  };
-}
-
-export function createStore(rawDb, storage = memoryStorage()) {
-  const db = withReadCache(rawDb, storage);
-  // Listas pequenas e muito relidas ficam em memória; qualquer escrita relacionada as invalida.
+export function createStore(db) {
+  // Listas muito relidas ficam prontas em memória; qualquer escrita relacionada (ou sincronização) as invalida.
   const cache = { exercises: null, finished: null };
 
   const run = async (query) => {
-    let res;
-    try { res = await query; } catch (err) { res = { data: null, error: { message: `network: ${err?.message ?? err}` } }; }
-    const { data, error } = res;
+    const { data, error } = await query;
     if (error) {
       if (error.code === '23505') throw new AppError(409, 'Registro duplicado.', { code: error.code });
-      if (['PGRST205', 'PGRST204', '42P01', '42703'].includes(error.code)) {
-        throw new AppError(500, 'O banco de dados está desatualizado. Rode o arquivo de atualização mais recente da pasta supabase/ no SQL Editor.');
-      }
-      if (isNetworkError(error)) throw new AppError(503, 'Sem conexão. Esta ação precisa de internet.');
       throw new AppError(500, `Erro no banco de dados: ${error.message}`);
     }
     return data;
   };
-
-  // ---------- Rascunho e fila de pendentes (aparelho) ----------
-  const getDraft = () => storage.get('draft') ?? null;
-  const setDraft = (d) => (d ? storage.set('draft', d) : storage.remove('draft'));
-  const getPending = () => storage.get('pending') ?? [];
-  const setPending = (list) => storage.set('pending', list);
-
-  /** Grava um treino no servidor (cria ou atualiza) e devolve o id. Lança 503 sem conexão. */
-  const pushWorkout = async (w) => {
-    const row = { routine_id: w.routine_id ?? null, name: w.name, notes: w.notes ?? '', started_at: w.started_at, finished_at: w.finished_at ?? null, exercises: w.exercises };
-    if (w.id) {
-      const updated = await run(rawDb.from('workouts').update(row).eq('id', w.id).select().maybeSingle());
-      if (updated) return updated.id;
-    }
-    try {
-      return (await run(rawDb.from('workouts').insert(row).select().single())).id;
-    } catch (err) {
-      // Já existe um treino em andamento no servidor (iniciado em outro aparelho): assume aquele registro.
-      if (err.status !== 409 || row.finished_at) throw err;
-      const active = await run(rawDb.from('workouts').select('*').is('finished_at', null).maybeSingle());
-      if (!active) throw err;
-      return (await run(rawDb.from('workouts').update(row).eq('id', active.id).select().single())).id;
-    }
-  };
-
-  /** Envia o que ficou pendente. Para na primeira falha de rede. */
-  const sync = async () => {
-    let sent = 0;
-    for (const p of getPending()) {
-      try {
-        await pushWorkout(p);
-      } catch (err) {
-        if (err.status === 503) break;
-        throw err;
-      }
-      setPending(getPending().filter((x) => x.local_id !== p.local_id));
-      sent += 1;
-    }
-    const d = getDraft();
-    if (d?.dirty) {
-      try { setDraft({ ...d, id: await pushWorkout(d), dirty: false }); } catch (err) { if (err.status !== 503) throw err; }
-    }
-    if (sent) cache.finished = null;
-    return { sent, pending: getPending().length };
-  };
+  const activeRow = () => run(db.from('workouts').select('*').is('finished_at', null).order('started_at', { ascending: false }))
+    .then((rows) => rows[0] ?? null);
 
   const exercises = async () => {
     cache.exercises ??= (await run(db.from('exercises').select('*').order('name'))).map((e) => ({ ...e, is_custom: e.user_id ? 1 : 0 }));
     return cache.exercises;
   };
   const exMap = async () => new Map((await exercises()).map((e) => [e.id, e]));
-  /** Treinos concluídos, do mais recente ao mais antigo, incluindo os que aguardam envio. */
+  /** Treinos concluídos, do mais recente ao mais antigo. */
   const finished = async () => {
     cache.finished ??= await run(db.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: false }));
-    const pending = getPending().map((p) => ({ ...p, id: p.local_id, pending: true }));
-    if (!pending.length) return cache.finished;
-    return [...pending, ...cache.finished].sort((a, b) => (a.started_at < b.started_at ? 1 : -1));
+    return cache.finished;
   };
   const hydrate = async (w) => {
     const done = await finished();
@@ -160,9 +55,7 @@ export function createStore(rawDb, storage = memoryStorage()) {
     return hydrateRoutine(r, await exMap(), await finished());
   };
   const getWorkout = async (id) => {
-    const w = id < 0
-      ? (await finished()).find((x) => x.id === id)
-      : await run(db.from('workouts').select('*').eq('id', id).maybeSingle());
+    const w = await run(db.from('workouts').select('*').eq('id', id).maybeSingle());
     if (!w) throw new AppError(404, 'Treino não encontrado.');
     return hydrate(w);
   };
@@ -205,8 +98,8 @@ export function createStore(rawDb, storage = memoryStorage()) {
       const current = (await exMap()).get(id);
       if (current && !current.is_custom) throw new AppError(403, 'Exercícios da biblioteca padrão não podem ser excluídos.');
       const uses = (list) => list.some((r) => r.exercises.some((x) => x.exercise_id === id));
-      const draft = getDraft();
-      if (uses(await finished()) || uses(await routineRows()) || (draft && uses([draft]))) {
+      const active = await activeRow();
+      if (uses(await finished()) || uses(await routineRows()) || (active && uses([active]))) {
         throw new AppError(409, 'Exercício em uso em rotinas ou treinos; não pode ser excluído.');
       }
       await run(db.from('exercises').delete().eq('id', id));
@@ -241,43 +134,21 @@ export function createStore(rawDb, storage = memoryStorage()) {
       return null;
     }],
 
-    // ---------- Treino em andamento (rascunho no aparelho, enviado quando há conexão) ----------
+    // ---------- Treino em andamento ----------
     ['GET', 'workouts/active', async () => {
-      let d = getDraft();
-      if (d?.id && !d.dirty) {
-        // Confere se o treino não foi concluído ou descartado em outro aparelho.
-        try {
-          const server = await run(rawDb.from('workouts').select('*').eq('id', d.id).maybeSingle());
-          d = server && !server.finished_at ? { ...server, dirty: false } : null;
-          setDraft(d);
-          if (!d) cache.finished = null;
-        } catch (err) { if (err.status !== 503) throw err; }
-      }
-      if (!d) {
-        // Sem rede e sem rascunho no aparelho: não há treino em andamento para mostrar.
-        try {
-          const server = await run(rawDb.from('workouts').select('*').is('finished_at', null).maybeSingle());
-          if (server) { d = { ...server, dirty: false }; setDraft(d); }
-        } catch (err) { if (err.status !== 503) throw err; }
-      }
-      return d ? hydrate({ ...d, id: d.id ?? 0 }) : null;
+      const w = await activeRow();
+      return w ? hydrate(w) : null;
     }],
     // Inicia um treino (vazio ou a partir de uma rotina). Só pode haver um em andamento.
     ['POST', 'workouts', async ({ body }) => {
-      if (getDraft()) throw new AppError(409, 'Já existe um treino em andamento.');
-      try {
-        const server = await run(rawDb.from('workouts').select('*').is('finished_at', null).maybeSingle());
-        if (server) { setDraft({ ...server, dirty: false }); throw new AppError(409, 'Já existe um treino em andamento.'); }
-      } catch (err) { if (err.status !== 503) throw err; }
+      if (await activeRow()) throw new AppError(409, 'Já existe um treino em andamento.');
       const routine = body.routine_id ? await getRoutine(Number(body.routine_id)) : null;
-      let d = {
-        id: null,
+      const row = await run(db.from('workouts').insert({
         routine_id: routine?.id ?? null,
         name: routine?.name ?? 'Treino livre',
         notes: '',
         started_at: new Date().toISOString(),
         finished_at: null,
-        dirty: true,
         exercises: (routine?.exercises ?? []).map((x) => ({
           exercise_id: x.exercise_id,
           rest_seconds: x.rest_seconds,
@@ -286,56 +157,36 @@ export function createStore(rawDb, storage = memoryStorage()) {
           superset: !!x.superset,
           sets: Array.from({ length: x.target_sets }, () => ({ type: 'normal', weight: null, reps: null, done: false })),
         })),
-      };
-      setDraft(d);
-      try { d = { ...d, id: await pushWorkout(d), dirty: false }; setDraft(d); } catch (err) { if (err.status !== 503) throw err; }
-      return hydrate({ ...d, id: d.id ?? 0 });
+      }).select().single());
+      return hydrate(row);
     }],
     // Salva o treino em andamento. Com finish=true, conclui e descarta séries não marcadas.
     ['PUT', 'workouts/active', async ({ body }) => {
-      const current = getDraft();
-      if (!current) throw new AppError(404, 'Nenhum treino em andamento.');
+      const w = await activeRow();
+      if (!w) throw new AppError(404, 'Nenhum treino em andamento.');
       const finishing = !!body.finish;
       const list = cleanWorkoutExercises(body.exercises, await exMap(), { onlyDone: finishing });
       if (finishing && list.length === 0) throw new AppError(400, 'Marque ao menos uma série como concluída antes de finalizar.');
-      const d = { ...current, name: str(body.name, 80) || current.name, notes: str(body.notes, 1000), exercises: list, dirty: true };
-
-      if (!finishing) {
-        setDraft(d);
-        let synced = false;
-        try { setDraft({ ...d, id: await pushWorkout(d), dirty: false }); synced = true; } catch (err) { if (err.status !== 503) throw err; }
-        return { synced };
-      }
-      d.finished_at = new Date().toISOString();
-      try {
-        const id = await pushWorkout(d);
-        setDraft(null);
-        cache.finished = null;
-        return { id, pending: false };
-      } catch (err) {
-        if (err.status !== 503) throw err;
-        const local_id = -Date.now();
-        setPending([...getPending(), { ...d, local_id, dirty: undefined }]);
-        setDraft(null);
-        return { id: local_id, pending: true };
-      }
+      const patch = { name: str(body.name, 80) || w.name, notes: str(body.notes, 1000), exercises: list };
+      if (finishing) patch.finished_at = new Date().toISOString();
+      await run(db.from('workouts').update(patch).eq('id', w.id).select().single());
+      if (finishing) cache.finished = null;
+      return { id: w.id };
     }],
     ['DELETE', 'workouts/active', async () => {
-      const d = getDraft();
-      if (d?.id) await run(rawDb.from('workouts').delete().eq('id', d.id));
-      setDraft(null);
+      const w = await activeRow();
+      if (w) await run(db.from('workouts').delete().eq('id', w.id));
       return null;
     }],
 
     // ---------- Treinos concluídos ----------
     ['GET', 'workouts', async () => {
       const exById = await exMap();
-      return (await finished()).map((w) => ({ ...summarize(w, exById), pending: !!w.pending }));
+      return (await finished()).map((w) => summarize(w, exById));
     }],
     ['GET', 'workouts/:id', ({ id }) => getWorkout(id)],
     // Corrige um treino já concluído: nome, data, duração, exercícios e séries.
     ['PUT', 'workouts/:id', async ({ id, body }) => {
-      if (id < 0) throw new AppError(409, 'Este treino ainda não foi sincronizado. Conecte-se à internet para editá-lo.');
       const w = await run(db.from('workouts').select('*').eq('id', id).maybeSingle());
       if (!w) throw new AppError(404, 'Treino não encontrado.');
       if (!w.finished_at) throw new AppError(409, 'Este treino ainda está em andamento.');
@@ -348,8 +199,7 @@ export function createStore(rawDb, storage = memoryStorage()) {
       return getWorkout(id);
     }],
     ['DELETE', 'workouts/:id', async ({ id }) => {
-      if (id < 0) setPending(getPending().filter((p) => p.local_id !== id));
-      else await run(db.from('workouts').delete().eq('id', id));
+      await run(db.from('workouts').delete().eq('id', id));
       cache.finished = null;
       return null;
     }],
@@ -427,13 +277,13 @@ export function createStore(rawDb, storage = memoryStorage()) {
 
     // ---------- Backup ----------
     ['GET', 'backup', async () => {
-      const all = (table, order) => run(rawDb.from(table).select('*').order(order));
+      const all = (table, order) => run(db.from(table).select('*').order(order));
       return {
         app: 'treinos', version: 1, exported_at: new Date().toISOString(),
         tables: {
           exercises: await all('exercises', 'name'),
           routines: await all('routines', 'name'),
-          workouts: await run(rawDb.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: true })),
+          workouts: await run(db.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: true })),
           schedule: await all('schedule', 'weekday'),
           measurements: await all('measurements', 'date'),
           mood_entries: await all('mood_entries', 'date'),
@@ -452,15 +302,15 @@ export function createStore(rawDb, storage = memoryStorage()) {
       const strip = ({ id, user_id, ...rest }) => rest;
       const lower = (s) => String(s).toLowerCase();
       const count = {};
-      const insertAll = async (table, rows) => { count[table] = rows.length; if (rows.length) await run(rawDb.from(table).insert(rows)); };
+      const insertAll = async (table, rows) => { count[table] = rows.length; if (rows.length) await run(db.from(table).insert(rows)); };
       /** Liga ids do backup aos ids atuais pelo nome; cria o que não existir. */
       const mapByName = async (table, rows, toRow) => {
-        const existing = new Map((await run(rawDb.from(table).select('*').order('name'))).map((r) => [lower(r.name), r.id]));
+        const existing = new Map((await run(db.from(table).select('*').order('name'))).map((r) => [lower(r.name), r.id]));
         const map = new Map();
         count[table] = 0;
         for (const r of rows ?? []) {
           let id = existing.get(lower(r.name));
-          if (!id) { id = (await run(rawDb.from(table).insert(toRow(r)).select().single())).id; existing.set(lower(r.name), id); count[table] += 1; }
+          if (!id) { id = (await run(db.from(table).insert(toRow(r)).select().single())).id; existing.set(lower(r.name), id); count[table] += 1; }
           map.set(r.id, id);
         }
         return map;
@@ -470,22 +320,22 @@ export function createStore(rawDb, storage = memoryStorage()) {
       const remap = (list) => (list ?? []).filter((x) => exId.has(x.exercise_id)).map((x) => ({ ...x, exercise_id: exId.get(x.exercise_id) }));
       const routineId = await mapByName('routines', t.routines, (r) => ({ name: r.name, notes: r.notes ?? '', exercises: remap(r.exercises) }));
 
-      const haveWorkouts = new Set((await run(rawDb.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: true }))).map((w) => new Date(w.started_at).getTime()));
+      const haveWorkouts = new Set((await run(db.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: true }))).map((w) => new Date(w.started_at).getTime()));
       await insertAll('workouts', (t.workouts ?? []).filter((w) => w.finished_at && !haveWorkouts.has(new Date(w.started_at).getTime())).map((w) => ({
         routine_id: routineId.get(w.routine_id) ?? null, name: w.name, notes: w.notes ?? '', started_at: w.started_at, finished_at: w.finished_at, exercises: remap(w.exercises),
       })));
 
-      const upsert = async (table, rows, onConflict) => { count[table] = rows.length; if (rows.length) await run(rawDb.from(table).upsert(rows, { onConflict })); };
+      const upsert = async (table, rows, onConflict) => { count[table] = rows.length; if (rows.length) await run(db.from(table).upsert(rows, { onConflict })); };
       await upsert('schedule', (t.schedule ?? []).filter((s) => routineId.has(s.routine_id)).map((s) => ({ weekday: s.weekday, routine_id: routineId.get(s.routine_id) })), 'user_id,weekday');
       await upsert('measurements', (t.measurements ?? []).map(strip), 'user_id,date');
       await upsert('mood_entries', (t.mood_entries ?? []).map(strip), 'user_id,date');
 
       const medId = await mapByName('medications', t.medications, (m) => ({ name: m.name, dose: m.dose ?? '', times: m.times ?? [], as_needed: !!m.as_needed, active: m.active !== false }));
-      const haveLogs = new Set((await run(rawDb.from('medication_logs').select('*').order('taken_at'))).map((l) => `${l.medication_id}|${l.date}|${l.slot ?? new Date(l.taken_at).getTime()}`));
+      const haveLogs = new Set((await run(db.from('medication_logs').select('*').order('taken_at'))).map((l) => `${l.medication_id}|${l.date}|${l.slot ?? new Date(l.taken_at).getTime()}`));
       await insertAll('medication_logs', (t.medication_logs ?? []).filter((l) => medId.has(l.medication_id))
         .map((l) => ({ medication_id: medId.get(l.medication_id), date: l.date, slot: l.slot ?? null, taken_at: l.taken_at }))
         .filter((l) => !haveLogs.has(`${l.medication_id}|${l.date}|${l.slot ?? new Date(l.taken_at).getTime()}`)));
-      const haveEvents = new Set((await run(rawDb.from('medication_events').select('*').order('date'))).map((e) => `${e.date}|${e.medication_name}|${e.description}`));
+      const haveEvents = new Set((await run(db.from('medication_events').select('*').order('date'))).map((e) => `${e.date}|${e.medication_name}|${e.description}`));
       await insertAll('medication_events', (t.medication_events ?? []).map(strip).filter((e) => !haveEvents.has(`${e.date}|${e.medication_name}|${e.description}`)));
 
       const habitId = await mapByName('habits', t.habits, (h) => ({ name: h.name, active: h.active !== false }));
@@ -497,7 +347,7 @@ export function createStore(rawDb, storage = memoryStorage()) {
     }],
   ].map(([method, pattern, handler]) => ({
     method,
-    regex: new RegExp(`^${pattern.replace(':id', '(-?\\d+)')}$`),
+    regex: new RegExp(`^${pattern.replace(':id', '(\\d+)')}$`),
     handler,
   }));
 
@@ -512,7 +362,5 @@ export function createStore(rawDb, storage = memoryStorage()) {
   }
 
   api.reset = () => { cache.exercises = null; cache.finished = null; };
-  api.sync = sync;
-  api.status = () => ({ pending: getPending().length, unsent: !!getDraft()?.dirty });
   return api;
 }

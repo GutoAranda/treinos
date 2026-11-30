@@ -7,7 +7,7 @@ export function WorkoutCard({ w }) {
   return (
     <a className="card" href={`#/historico/${w.id}`}>
       <div className="row between">
-        <b className="truncate">{w.name} {w.pending && <span className="tag">aguardando envio</span>}</b>
+        <b className="truncate">{w.name}</b>
         <span className="muted small">{fmtDate(w.started_at)}</span>
       </div>
       <p className="muted small truncate">{w.exercise_names.join(' · ')}</p>

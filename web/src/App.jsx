@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, clearReadCache, setUser, syncNow, syncStatus } from './api.js';
+import { api, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
 import { supabase } from './supabase.js';
 import Login, { Setup } from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
@@ -36,15 +36,29 @@ export default function App() {
   const [route, setRoute] = useState(parse);
   const [active, setActive] = useState(null);
   const [userId, setUserId] = useState(undefined); // undefined = verificando sessão
-  const [sync, setSync] = useState({ pending: 0, unsent: false });
+  const [sync, setSync] = useState(syncStatus);
   const [online, setOnline] = useState(navigator.onLine);
+  const [firstLoad, setFirstLoad] = useState(null); // null | 'loading' | 'failed'
 
   useEffect(() => {
     if (!supabase) return undefined;
+    let current;
     // Dispara já com a sessão guardada no aparelho e a cada entrada/saída.
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
       const id = session?.user.id ?? null;
-      setUser(id);
+      if (id === current) return;
+      current = id;
+      if (!id) { await setUser(null); setUserId(null); return; }
+      let status = await setUser(id);
+      // Primeiro acesso neste aparelho: é preciso baixar os dados uma vez.
+      if (!status.hydrated) {
+        setFirstLoad('loading');
+        status = await syncNow();
+        if (!status.hydrated) { setFirstLoad('failed'); return; }
+      }
+      if (current !== id) return;
+      setFirstLoad(null);
+      setSync(status);
       setUserId(id);
     });
     return () => data.subscription.unsubscribe();
@@ -56,7 +70,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
-  // Sincroniza ao entrar, ao voltar a conexão, ao reabrir o app e a cada minuto enquanto houver pendências.
+  // Sincroniza ao entrar, ao voltar a conexão, ao reabrir o app e de tempos em tempos.
   useEffect(() => {
     if (!userId) return undefined;
     const refresh = () => setSync(syncStatus());
@@ -67,7 +81,12 @@ export default function App() {
     window.addEventListener('offline', net);
     document.addEventListener('visibilitychange', visible);
     syncNow();
-    const id = setInterval(() => { const s = syncStatus(); if (s.pending || s.unsent) syncNow(); }, 60000);
+    let ticks = 0;
+    const id = setInterval(() => {
+      ticks += 1;
+      // A cada minuto se houver fila; a cada 5 minutos para buscar o que veio de outro aparelho.
+      if (document.visibilityState === 'visible' && (syncStatus().pending || ticks % 5 === 0)) syncNow();
+    }, 60000);
     return () => {
       window.removeEventListener('treinos:sync', refresh);
       window.removeEventListener('online', net);
@@ -81,18 +100,34 @@ export default function App() {
 
   const [page, arg, sub] = route;
   useEffect(() => {
-    if (page === 'treino' || !userId) return;
-    api('/workouts/active').then(setActive).catch(() => {});
+    if (page === 'treino' || !userId) return undefined;
+    const load = () => api('/workouts/active').then(setActive).catch(() => {});
+    load();
+    window.addEventListener('treinos:data', load);
+    return () => window.removeEventListener('treinos:data', load);
   }, [page, arg, userId]);
 
   if (!supabase) return <Setup />;
+  if (firstLoad) {
+    return (
+      <main className="app" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', paddingBottom: 20 }}>
+        <div className="card stack center" style={{ maxWidth: 360 }} role="status">
+          <h2>{firstLoad === 'loading' ? 'Baixando seus dados…' : 'Sem conexão'}</h2>
+          <p className="muted small">
+            {firstLoad === 'loading' ? 'Só é necessário no primeiro acesso neste aparelho.' : 'O primeiro acesso neste aparelho precisa de internet para baixar seus dados. Depois disso, o app funciona offline.'}
+          </p>
+          {firstLoad === 'failed' && <button className="btn primary" onClick={() => window.location.reload()}>Tentar de novo</button>}
+        </div>
+      </main>
+    );
+  }
   if (userId === undefined) return null;
   if (!userId) return <Login />;
-  const logout = () => {
-    const { pending, unsent } = syncStatus();
-    if ((pending || unsent) && !window.confirm('Há treinos guardados só neste aparelho, ainda não enviados. Eles continuam aqui e sobem quando você entrar de novo com conexão. Sair mesmo assim?')) return;
+  const logout = async () => {
+    const { pending } = await syncNow();
+    if (pending && !window.confirm(`Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
     setActive(null);
-    clearReadCache();
+    await wipeLocal();
     supabase.auth.signOut({ scope: 'local' });
   };
 
@@ -111,14 +146,17 @@ export default function App() {
   return (
     <>
       <main className="app stack" id="app-main">
-        {(!online || sync.pending > 0) && (
-          <div className="card row between no-print" role="status" style={{ borderColor: 'var(--warn)' }}>
-            <span className="small">
-              {!online && <b>Sem internet. </b>}
-              {sync.pending > 0 ? `${sync.pending} treino(s) guardado(s) no aparelho, aguardando envio.` : 'Você pode consultar os dados já carregados e registrar treinos.'}
-            </span>
-            {online && sync.pending > 0 && <button className="btn sm" onClick={() => syncNow()}>Enviar</button>}
+        {sync.blocked === 'schema' && (
+          <div className="card small no-print" role="alert" style={{ borderColor: 'var(--danger)' }}>
+            <b>O banco de dados precisa de uma atualização.</b> Seus registros estão seguros no aparelho, mas só serão enviados depois que o arquivo de atualização mais recente da pasta <code>supabase/</code> for executado no SQL Editor.
           </div>
+        )}
+        {!sync.blocked && (!online || sync.errors.length > 0) && (
+          <a className="card small no-print" role="status" href="#/ajustes" style={{ borderColor: 'var(--warn)', display: 'block' }}>
+            {sync.errors.length > 0
+              ? `${sync.errors.length} alteração(ões) não puderam ser enviadas. Toque para ver.`
+              : <><b>Sem internet.</b> Tudo continua funcionando{sync.pending ? `; ${sync.pending} alteração(ões) serão enviadas quando a conexão voltar` : ''}.</>}
+          </a>
         )}
         {active && page !== 'treino' && (
           <a href="#/treino" className="card accent row between no-print">

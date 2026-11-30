@@ -3,8 +3,9 @@
 App pessoal de saúde e treinos: registro de musculação (rotinas, séries, timer de descanso, histórico,
 evolução), diário de humor e sono, controle de medicações e medidas corporais.
 
-É um site estático (React + Vite) publicado no **GitHub Pages**. Os dados e o login ficam no **Supabase**,
-então tudo sincroniza entre celular e computador. Não há servidor próprio.
+É um site estático (React + Vite) publicado no **GitHub Pages**, **local-first**: tudo é lido e gravado primeiro
+no próprio aparelho (IndexedDB) e sincronizado em segundo plano com o **Supabase**, que guarda a cópia central
+e o login. Por isso o app funciona igual com ou sem internet e os dados aparecem em todos os aparelhos.
 
 ## Funcionalidades
 
@@ -24,8 +25,8 @@ então tudo sincroniza entre celular e computador. Não há servidor próprio.
 - Visão combinada de 30 dias (humor, sono, doses, treinos) e relatório por período para imprimir ou salvar em PDF.
 
 **Geral**
-- Instalável na tela de início e utilizável sem internet: os dados já carregados ficam disponíveis e
-  treinos podem ser registrados offline, subindo quando a conexão volta. Humor, medicações e hábitos exigem conexão.
+- Instalável na tela de início e totalmente utilizável sem internet: as alterações ficam em uma fila no aparelho
+  e sobem quando a conexão volta. Só o primeiro acesso em cada aparelho exige conexão.
 - Backup completo em arquivo (exportar e restaurar) e troca de senha pelo app.
 
 O app é um diário pessoal: não interpreta os dados nem substitui avaliação profissional.
@@ -53,6 +54,7 @@ No plano gratuito do GitHub, o Pages só funciona em repositório **público**.
 
 - A chave em `web/.env` é a chave **pública** (publishable) do Supabase: ela aparece no site de qualquer
   forma e pode ficar no repositório. **Nunca** coloque a chave secreta (`sb_secret_...` / `service_role`) no código.
+- Os dados também ficam guardados no navegador de cada aparelho em que você entra. Sair da conta apaga essa cópia local.
 - Quem protege os dados é a segurança por linha (RLS) criada em `supabase/schema.sql`: sem login ninguém lê nada,
   e cada usuário só acessa os próprios registros.
 
@@ -72,5 +74,6 @@ npm test
 ## Estrutura
 
 - `supabase/schema.sql` — tabelas, regras de segurança e exercícios iniciais.
-- `web/src/data/` — camada de dados: `logic.js` (regras e cálculos, sem rede) e `store.js` (operações no Supabase).
+- `web/src/data/` — camada de dados: `logic.js` (regras e cálculos), `store.js` (operações do app),
+  `local-db.js` (réplica no aparelho, fila de envio e sincronização) e `memory-db.js` (motor de consultas em memória).
 - `web/src/pages/`, `web/src/components/` — telas e componentes.

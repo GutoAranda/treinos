@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, syncNow, syncStatus } from '../api.js';
+import { api, clearSyncErrors, syncNow, syncStatus } from '../api.js';
 import { supabase } from '../supabase.js';
 import { dateKey, getUnit, setUnit } from '../util.js';
 import { notifyEnabled, setNotifyEnabled } from '../reminders.js';
@@ -27,7 +27,8 @@ export default function Settings({ onLogout }) {
   const sync = async () => {
     setBusy('sync');
     const s = await syncNow();
-    say('sync', s.pending ? 'Ainda sem conexão; os treinos continuam guardados no aparelho.' : 'Tudo sincronizado.', !s.pending);
+    setStatus(s);
+    say('sync', s.blocked ? 'O banco de dados precisa de atualização (veja o aviso no topo).' : s.pending ? 'Ainda sem conexão; as alterações continuam guardadas no aparelho.' : 'Tudo sincronizado.', !s.pending);
     setBusy('');
   };
 
@@ -89,9 +90,19 @@ export default function Settings({ onLogout }) {
 
       <Section title="Sincronização">
         <p className="muted small">
-          {status.pending ? `${status.pending} treino(s) guardado(s) no aparelho aguardando conexão.` : status.unsent ? 'O treino em andamento tem alterações guardadas só no aparelho.' : 'Tudo sincronizado.'}
-          {' '}Sem internet, você pode consultar os dados já carregados e registrar treinos; humor, medicações e hábitos precisam de conexão.
+          Tudo é gravado primeiro neste aparelho e enviado ao servidor em segundo plano; o app funciona igual com ou sem internet.
         </p>
+        <p className="small">
+          {status.pending ? `${status.pending} alteração(ões) aguardando envio.` : 'Nada aguardando envio.'}
+          {status.pulledAt ? ` Última atualização: ${new Date(status.pulledAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.` : ''}
+        </p>
+        {status.errors.length > 0 && (
+          <div className="stack" style={{ gap: 6 }}>
+            <p className="small error">Alterações recusadas pelo servidor (não foram salvas lá):</p>
+            {status.errors.map((e, i) => <p key={i} className="small muted">{new Date(e.at).toLocaleString('pt-BR')} · {e.table}: {e.message}</p>)}
+            <button className="btn sm" onClick={() => clearSyncErrors().then(() => setStatus(syncStatus()))}>Limpar avisos</button>
+          </div>
+        )}
         <button className="btn" onClick={sync} disabled={busy === 'sync'}>{busy === 'sync' ? 'Sincronizando…' : 'Sincronizar agora'}</button>
         {note('sync')}
       </Section>

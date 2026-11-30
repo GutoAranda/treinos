@@ -1,43 +1,75 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
+import { createLocalDb } from './data/local-db.js';
+import { idbKv } from './data/idb-kv.js';
 
-// Dados guardados no aparelho, separados por usuário: cópia das leituras (para uso sem internet),
-// o treino em andamento e os treinos que aguardam envio.
-let userId = null;
-const prefix = () => `treinos:${userId}:`;
-const storage = {
-  get(key) {
-    try { const v = localStorage.getItem(prefix() + key); return v == null ? undefined : JSON.parse(v); } catch { return undefined; }
-  },
-  set(key, value) { try { localStorage.setItem(prefix() + key, JSON.stringify(value)); } catch { /* cheio ou indisponível */ } },
-  remove(key) { try { localStorage.removeItem(prefix() + key); } catch { /* indisponível */ } },
-};
+// Local-first: o app lê e grava em uma réplica no aparelho (IndexedDB); a sincronização com o
+// Supabase acontece em segundo plano. Ver data/local-db.js.
+const kv = idbKv();
+let local = null;
+let store = null;
+let syncTimer = null;
+const emit = (name) => window.dispatchEvent(new Event(name));
+const EMPTY = { pending: 0, blocked: null, errors: [], pulledAt: 0, hydrated: false };
 
-const store = supabase ? createStore(supabase, storage) : null;
-
-/** Mesma interface de uma API REST, executada no navegador sobre o Supabase. */
+/** Mesma interface de uma API REST, executada no aparelho. */
 export const api = (path, opts) => store(path, opts);
-export const setUser = (id) => { userId = id; store?.reset(); };
-export const syncStatus = () => (store && userId ? store.status() : { pending: 0, unsent: false });
+export const syncStatus = () => local?.status() ?? EMPTY;
 
-/** Envia treinos pendentes. Nunca lança: sem rede, apenas tenta de novo depois. */
+/** Envia o que está na fila e busca novidades. Nunca lança: sem rede, tenta de novo depois. */
 export async function syncNow() {
-  if (!store || !userId) return syncStatus();
-  try { await store.sync(); } catch (err) { console.warn('Falha ao sincronizar:', err.message); }
-  window.dispatchEvent(new Event('treinos:sync'));
+  if (!local) return EMPTY;
+  try { await local.sync(); } catch (err) { console.warn('Falha ao sincronizar:', err.message); }
+  emit('treinos:sync');
   return syncStatus();
 }
 
-/** Ao sair: apaga do aparelho a cópia das leituras (dados de saúde), mas mantém o que ainda não foi enviado. */
-export function clearReadCache() {
-  try {
-    const p = `${prefix()}q:`;
-    Object.keys(localStorage).filter((k) => k.startsWith(p)).forEach((k) => localStorage.removeItem(k));
-  } catch { /* indisponível */ }
+/** Abre a réplica do usuário. Devolve se já havia dados no aparelho. */
+export async function setUser(id) {
+  clearTimeout(syncTimer);
+  if (!id || !supabase) { local = null; store = null; return EMPTY; }
+  const mine = createLocalDb({
+    kv,
+    remote: supabase,
+    userId: id,
+    // Chegaram dados de outro aparelho: as telas recarregam.
+    onData: () => { store?.reset(); emit('treinos:data'); },
+    // Algo foi gravado: envia em seguida, juntando alterações próximas.
+    onQueue: () => { emit('treinos:sync'); clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); },
+  });
+  await mine.init();
+  local = mine;
+  store = createStore(mine.db);
+  await adoptLegacy(id);
+  return syncStatus();
 }
 
-/** Carrega dados; devolve { data, error, loading, reload }. */
+/** Versão anterior guardava treinos não enviados no localStorage: traz para a réplica e limpa. */
+async function adoptLegacy(id) {
+  try {
+    const prefix = `treinos:${id}:`;
+    const read = (k) => JSON.parse(localStorage.getItem(prefix + k) ?? 'null');
+    const draft = read('draft');
+    const rows = [...(read('pending') ?? []), ...(draft?.dirty ? [draft] : [])];
+    for (const w of rows) {
+      const row = { routine_id: w.routine_id ?? null, name: w.name, notes: w.notes ?? '', started_at: w.started_at, finished_at: w.finished_at ?? null, exercises: w.exercises };
+      if (w.id) await local.db.from('workouts').upsert({ ...row, id: w.id }, { onConflict: 'id' });
+      else await local.db.from('workouts').insert(row);
+    }
+    Object.keys(localStorage).filter((k) => k.startsWith(prefix)).forEach((k) => localStorage.removeItem(k));
+  } catch { /* nada a migrar */ }
+}
+
+export const clearSyncErrors = async () => { await local?.clearErrors(); emit('treinos:sync'); };
+
+/** Ao sair: apaga do aparelho os dados deste usuário. */
+export async function wipeLocal() {
+  clearTimeout(syncTimer);
+  await local?.wipe();
+}
+
+/** Carrega dados; devolve { data, error, loading, reload }. Recarrega quando chegam dados de outro aparelho. */
 export function useLoad(path, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const load = useCallback(() => {
@@ -49,6 +81,10 @@ export function useLoad(path, deps = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);
   useEffect(() => load(), [load]);
+  useEffect(() => {
+    window.addEventListener('treinos:data', load);
+    return () => window.removeEventListener('treinos:data', load);
+  }, [load]);
   return { ...state, reload: load };
 }
 

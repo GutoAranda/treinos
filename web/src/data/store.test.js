@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, memoryStorage } from './store.js';
+import { createStore } from './store.js';
 import { createFakeDb } from './fake-db.js';
 import { adherence, epley, medicationChange, num, sleepBetween, suggestProgression } from './logic.js';
 
@@ -83,11 +83,10 @@ test('fluxo completo: rotina -> treino -> histórico -> recordes', async () => {
     set('80', '10'),
     { type: 'normal', weight: 85, reps: null, done: false },
   ];
-  assert.deepEqual(await api('/workouts/active', PUT(w)), { synced: true });
+  await api('/workouts/active', PUT(w));
   assert.equal((await api('/workouts/active')).exercises[0].sets.length, 4, 'salvamento automático mantém séries pendentes');
 
-  const { id, pending } = await api('/workouts/active', PUT({ ...w, finish: true }));
-  assert.equal(pending, false);
+  const { id } = await api('/workouts/active', PUT({ ...w, finish: true }));
   const done = await api(`/workouts/${id}`);
   assert.ok(done.finished_at);
   assert.equal(done.exercises.length, 1, 'exercício sem séries concluídas é descartado');
@@ -147,74 +146,6 @@ test('editar treino concluído: séries, data e duração', async () => {
   await rejects(api(`/workouts/${id}`, PUT({ ...edited, exercises: [] })), 400);
   await rejects(api(`/workouts/${id}`, PUT({ ...edited, started_at: '2999-01-01T10:00:00Z', duration_minutes: 30 })), 400);
   assert.equal((await api(`/workouts/${id}`)).exercises.length, 2, 'edição recusada não altera o treino');
-});
-
-test('sem internet: treinar, finalizar e sincronizar depois', async () => {
-  const db = createFakeDb(seed());
-  const storage = memoryStorage();
-  const api = createStore(db, storage);
-  const routine = await api('/routines', POST({ name: 'Treino A', exercises: [{ exercise_id: 1, target_sets: 2, target_reps: '10' }] }));
-  await logWorkout(api, [{ exercise_id: 1, sets: [set(70, 10)] }], routine.id);
-  await api('/exercises'); // leituras feitas com rede ficam guardadas
-
-  db.state.offline = true;
-  const offline = createStore(db, storage); // app reaberto sem rede: sem cache em memória
-  assert.equal((await offline('/routines')).length, 1, 'rotinas vêm do aparelho');
-  const w = await offline('/workouts', POST({ routine_id: routine.id }));
-  assert.equal(w.exercises[0].previous[0].weight, 70, 'séries anteriores disponíveis offline');
-  w.exercises[0].sets = [set(75, 10), set(75, 9)];
-  assert.deepEqual(await offline('/workouts/active', PUT(w)), { synced: false });
-  assert.equal((await offline('/workouts/active')).exercises[0].sets[1].reps, 9, 'rascunho sobrevive no aparelho');
-  assert.deepEqual(offline.status(), { pending: 0, unsent: true });
-
-  const result = await offline('/workouts/active', PUT({ ...w, finish: true }));
-  assert.equal(result.pending, true);
-  assert.ok(result.id < 0);
-  assert.equal(await offline('/workouts/active'), null);
-  const list = await offline('/workouts');
-  assert.equal(list.length, 2);
-  // os dois treinos podem ter o mesmo milissegundo de início: não depender da ordem
-  assert.equal(list.find((x) => x.pending).volume, 75 * 19, 'treino pendente já aparece no histórico');
-  assert.equal((await offline(`/workouts/${result.id}`)).exercises[0].sets.length, 2);
-  assert.equal((await offline('/exercises/1/stats')).records.weight.value, 75);
-  await rejects(offline(`/workouts/${result.id}`, PUT({ ...w })), 409);
-  await rejects(offline('/mood', POST({ date: '2026-11-30', depression: 0, elevation: 0, irritability: 0, anxiety: 0 })), 503);
-  assert.deepEqual(await offline.sync(), { sent: 0, pending: 1 });
-  assert.equal(db.tables.workouts.length, 1, 'nada chegou ao servidor ainda');
-
-  db.state.offline = false;
-  assert.deepEqual(await offline.sync(), { sent: 1, pending: 0 });
-  assert.equal(db.tables.workouts.length, 2);
-  const synced = await offline('/workouts');
-  assert.deepEqual(synced.map((x) => x.pending), [false, false]);
-  assert.ok(synced.every((x) => x.id > 0));
-  assert.deepEqual(await offline.sync(), { sent: 0, pending: 0 }, 'sincronizar de novo não duplica');
-  assert.equal(db.tables.workouts.length, 2);
-});
-
-test('sem internet no meio do treino: o que foi iniciado online é concluído, não duplicado', async () => {
-  const db = createFakeDb(seed());
-  const api = createStore(db, memoryStorage());
-  const w = await api('/workouts', POST());
-  assert.equal(db.tables.workouts.length, 1);
-  db.state.offline = true;
-  const { pending } = await api('/workouts/active', PUT({ ...w, exercises: [{ exercise_id: 1, sets: [set(60, 5)] }], finish: true }));
-  assert.equal(pending, true);
-  db.state.offline = false;
-  await api.sync();
-  assert.equal(db.tables.workouts.length, 1);
-  assert.ok(db.tables.workouts[0].finished_at);
-  assert.equal(await api('/workouts/active'), null);
-});
-
-test('treino concluído em outro aparelho some do rascunho local', async () => {
-  const db = createFakeDb(seed());
-  const api = createStore(db, memoryStorage());
-  await api('/workouts', POST());
-  db.tables.workouts[0].finished_at = '2026-11-30T12:00:00Z';
-  db.tables.workouts[0].exercises = [{ exercise_id: 1, sets: [set(50, 5)] }];
-  assert.equal(await api('/workouts/active'), null);
-  assert.equal((await api('/workouts')).length, 1);
 });
 
 test('humor: escalas, energia e horários de sono', async () => {

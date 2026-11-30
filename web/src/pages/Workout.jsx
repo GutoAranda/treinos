@@ -110,7 +110,7 @@ export default function Workout() {
     setW(next);
     setSaved('salvando…');
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => push().then((r) => setSaved(r.synced ? 'salvo' : 'salvo no aparelho')).catch((e) => setError(e.message)), 700);
+    timer.current = setTimeout(() => push().then(() => setSaved('salvo')).catch((e) => setError(e.message)), 700);
   };
   // Ao sair da tela com alteração pendente, grava imediatamente.
   useEffect(() => () => { if (timer.current) push().catch(() => {}); }, [push]);
@@ -161,7 +161,6 @@ export default function Workout() {
       latest.current ??= w;
       const result = await push({ finish: true });
       timerApi.stop();
-      window.dispatchEvent(new Event('treinos:sync'));
       window.location.hash = `#/historico/${result.id}`;
     } catch (e) { setError(e.message); }
   };

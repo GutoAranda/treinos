@@ -83,7 +83,7 @@ export function WorkoutDetail({ id }) {
         <a className="back" href="#/historico">← Histórico</a>
         <div className="page-head">
           <h1>{w.name}</h1>
-          {w.finished_at && !w.pending && <a className="btn sm" href={`#/historico/${id}/editar`}>Editar</a>}
+          {w.finished_at && <a className="btn sm" href={`#/historico/${id}/editar`}>Editar</a>}
         </div>
         <p className="muted small" data-cap="">
           {fmtDate(w.started_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {fmtTime(w.started_at)}
@@ -94,7 +94,6 @@ export function WorkoutDetail({ id }) {
         <div className="stat"><b>{fmtKg(volume)}</b><span>volume</span></div>
         <div className="stat"><b>{sets.length}</b><span>séries</span></div>
       </div>
-      {w.pending && <p className="card small" style={{ borderColor: 'var(--warn)' }}>Este treino está guardado no aparelho e será enviado quando houver conexão.</p>}
       {w.notes && <p className="card">{w.notes}</p>}
       {w.exercises.map((x, i) => (
         <div key={i} className="card">
