@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from './store.js';
 import { createFakeDb } from './fake-db.js';
-import { adherence, epley, medicationChange, num, sleepBetween, suggestProgression } from './logic.js';
+import { adherence, deloadStatus, epley, medicationChange, nightsFromSegments, num, parseAppleSleep, parseSleepCsv, sleepBetween, suggestProgression, warmupSets, weekKey } from './logic.js';
 
 const seed = () => ({
   exercises: [
@@ -31,7 +31,7 @@ test('funções de cálculo', () => {
   assert.equal(sleepBetween('23:30', '07:00'), 7.5);
   assert.equal(sleepBetween('01:00', '06:10'), 5.25);
   assert.equal(sleepBetween('23:30', null), null);
-  assert.deepEqual(suggestProgression([set(80, 12), set(80, 12)], '8-12'), { from: 80, weight: 82.5, sets: 2, reps: 12 });
+  assert.deepEqual(suggestProgression([set(80, 12), set(80, 12)], '8-12'), { from: 80, weight: 82.5, sets: 2, reps: 12, reason: 'top' });
   assert.equal(suggestProgression([set(80, 12), set(80, 11)], '8-12'), null, 'faltou uma repetição');
   assert.equal(suggestProgression([set(80, 12)], ''), null, 'sem meta, sem sugestão');
   assert.equal(suggestProgression([set(10, 15)], '15').weight, 11, 'cargas leves sobem de 1 em 1');
@@ -108,7 +108,7 @@ test('fluxo completo: rotina -> treino -> histórico -> recordes', async () => {
   assert.equal(next.exercises[0].previous.length, 3);
   assert.equal(next.exercises[0].previous[1].weight, 80);
   assert.deepEqual(next.exercises[0].best, { weight: 80, one_rm: epley(80, 10) });
-  assert.deepEqual(next.exercises[0].suggestion, { from: 80, weight: 82.5, sets: 2, reps: 10 });
+  assert.deepEqual(next.exercises[0].suggestion, { from: 80, weight: 82.5, sets: 2, reps: 10, reason: 'top' });
   assert.equal(next.exercises[1].suggestion, null);
 
   assert.deepEqual(await api('/stats/muscles'), [{ muscle_group: 'Peito', sets: 2 }]);
@@ -239,7 +239,7 @@ test('backup: exporta tudo e restaura em uma conta vazia sem duplicar', async ()
   const api2 = createStore(other);
   await rejects(api2('/backup/restore', POST({ foo: 1 })), 400);
   const count = await api2('/backup/restore', POST(backup));
-  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1 });
+  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0 });
 
   const [w] = await api2('/workouts');
   assert.deepEqual(w.exercise_names, ['Meu exercício', 'Rosca direta'], 'exercícios religados pelo nome');
@@ -257,4 +257,96 @@ test('backup: exporta tudo e restaura em uma conta vazia sem duplicar', async ()
   assert.equal(other.tables.workouts.length, 1);
   assert.equal(other.tables.medication_logs.length, 2);
   assert.equal(other.tables.habit_logs.length, 1);
+});
+
+test('progressão com repetições em reserva, deload e aquecimento', () => {
+  const rir = (weight, reps, r) => ({ ...set(weight, reps), rir: r });
+  assert.equal(suggestProgression([rir(80, 9, 3), rir(80, 8, 4)], '8-12').reason, 'rir', 'dentro da faixa e com folga: sobe');
+  assert.equal(suggestProgression([rir(80, 9, 3), rir(80, 8, 1)], '8-12'), null, 'uma série perto da falha: mantém');
+  assert.equal(suggestProgression([rir(80, 7, 4)], '8-12'), null, 'abaixo da faixa: mantém');
+  assert.equal(suggestProgression([set(80, 9)], '8-12'), null, 'sem RIR registrado: só a regra do topo');
+  assert.deepEqual(suggestProgression([set(80, 9)], '8-12', { deload: true }), { from: 80, weight: 72.5, sets: 1, reps: 12, reason: 'deload' });
+  assert.deepEqual(warmupSets(80).map((s) => [s.weight, s.reps, s.type]), [[40, 8, 'warmup'], [55, 4, 'warmup'], [67.5, 2, 'warmup']]);
+  assert.deepEqual(warmupSets(15), [], 'carga leve não pede aquecimento progressivo');
+  assert.ok(warmupSets(22.5).every((s) => s.weight < 22.5));
+});
+
+test('deload: sugerido após N semanas de treino, ativo na semana escolhida e encerrado sozinho', () => {
+  const today = new Date('2026-11-30T12:00:00'); // segunda-feira
+  const weeksAgo = (n) => ({ started_at: new Date(today.getTime() - n * 7 * 86400000).toISOString() });
+  const seven = [1, 2, 3, 4, 5, 6, 7].map(weeksAgo);
+  assert.deepEqual(deloadStatus({ every: 7 }, seven.slice(0, 6), today).due, false);
+  const due = deloadStatus({ every: 7 }, seven, today);
+  assert.deepEqual([due.due, due.weeks, due.active], [true, 7, false]);
+  assert.equal(deloadStatus({ every: 7 }, [...seven, { started_at: today.toISOString() }], today).weeks, 7, 'a semana em curso não conta');
+  assert.equal(deloadStatus({ every: 0 }, seven, today).due, false, 'desligado');
+  assert.equal(deloadStatus({ every: 7, snooze: weekKey(today) }, seven, today).due, false, 'adiado nesta semana');
+  assert.equal(deloadStatus({ every: 7, snooze: '2026-11-23' }, seven, today).due, true, 'adiamento da semana passada já venceu');
+  assert.deepEqual([deloadStatus({ every: 7, current: weekKey(today) }, seven, today).active, deloadStatus({ every: 7, current: weekKey(today) }, seven, today).due], [true, false]);
+  const after = deloadStatus({ every: 7, current: '2026-11-23' }, seven, today);
+  assert.deepEqual([after.active, after.rolled.last, after.rolled.current, after.weeks], [false, '2026-11-23', null, 0], 'semana de descarga passada vira a última e zera a contagem');
+});
+
+test('treino na semana de deload: metade das séries e carga menor; metas de volume', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const routine = await api('/routines', POST({ name: 'A', exercises: [{ exercise_id: 1, target_sets: 3, target_reps: '8-10' }, { exercise_id: 2, target_sets: 4, target_reps: '10' }] }));
+  await logWorkout(api, [{ exercise_id: 1, sets: [set(80, 10), { ...set(80, 10), rir: 2 }] }, { exercise_id: 2, sets: [set(30, 10)] }], routine.id);
+  assert.deepEqual(await api('/settings').then((s) => [s.deload.every, s.track_rir]), [7, true]);
+
+  await api('/settings', PUT({ volume_targets: { Peito: 16, Costas: 14 } }));
+  const t = await api('/training');
+  assert.deepEqual(t.volume, [{ muscle_group: 'Peito', sets: 2, target: 16 }, { muscle_group: 'Costas', sets: 0, target: 14 }, { muscle_group: 'Bíceps', sets: 1, target: 0 }]);
+  assert.equal(t.deload.active, false);
+
+  const normal = await api('/workouts', POST({ routine_id: routine.id }));
+  assert.deepEqual(normal.exercises.map((x) => x.sets.length), [3, 4]);
+  assert.equal(normal.exercises[0].previous[1].rir, 2, 'RIR da última vez fica disponível');
+  assert.deepEqual(normal.exercises[0].warmup.map((s) => s.weight), [42.5, 57.5, 70], 'aquecimento calculado sobre a carga sugerida (82,5)');
+  assert.deepEqual(normal.exercises[1].warmup.map((s) => s.weight), [17.5, 22.5, 27.5], 'bateu a meta com 30: aquece para 32,5');
+  assert.equal(normal.deload, false);
+  await api('/workouts/active', DEL);
+
+  await api('/training/deload', POST({ action: 'start' }));
+  assert.equal((await api('/training')).deload.active, true);
+  const light = await api('/workouts', POST({ routine_id: routine.id }));
+  assert.equal(light.deload, true);
+  assert.deepEqual(light.exercises.map((x) => x.sets.length), [2, 2], 'metade das séries, arredondando para cima');
+  assert.deepEqual([light.exercises[0].suggestion.weight, light.exercises[0].suggestion.reason], [72.5, 'deload']);
+  assert.deepEqual(light.exercises[0].warmup, []);
+  await api('/training/deload', POST({ action: 'stop' }));
+  assert.equal((await api('/training')).deload.active, false);
+  await api('/training/deload', POST({ every: 6 }));
+  assert.equal((await api('/settings')).deload.every, 6);
+  assert.deepEqual((await api('/settings')).volume_targets, { Peito: 16, Costas: 14 }, 'mexer no deload não apaga as outras preferências');
+});
+
+test('sono importado: Apple Saúde, CSV e gravação por noite', async () => {
+  const rec = (start, end, value) => `<Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Relógio" startDate="${start} +0000" endDate="${end} +0000" value="HKCategoryValueSleepAnalysis${value}"/>`;
+  const xml = [
+    '<Record type="HKQuantityTypeIdentifierStepCount" startDate="2026-11-29 10:00:00 +0000" endDate="2026-11-29 10:05:00 +0000" value="300"/>',
+    rec('2026-11-29 23:30:00', '2026-11-30 07:00:00', 'InBed'),
+    rec('2026-11-29 23:45:00', '2026-11-30 03:00:00', 'AsleepCore'),
+    rec('2026-11-30 03:00:00', '2026-11-30 03:30:00', 'Awake'),
+    rec('2026-11-30 03:30:00', '2026-11-30 06:45:00', 'AsleepREM'),
+    rec('2026-11-30 00:00:00', '2026-11-30 02:00:00', 'AsleepCore'), // sobreposto (celular e relógio): não conta em dobro
+    rec('2026-11-30 14:00:00', '2026-11-30 15:00:00', 'AsleepCore'), // cochilo da tarde: ignorado
+    rec('2026-11-28 22:00:00', '2026-11-29 06:00:00', 'InBed'), // só "na cama": usa o intervalo
+  ].join('\n');
+  const nights = nightsFromSegments(parseAppleSleep(xml));
+  assert.deepEqual(nights, [
+    { date: '2026-11-29', hours: 8, bed_time: '22:00', wake_time: '06:00' },
+    { date: '2026-11-30', hours: 6.5, bed_time: '23:30', wake_time: '07:00' },
+  ]);
+  assert.deepEqual(parseSleepCsv('data;deitou;acordou;horas\n30/11/2026;23:30;07:00;\n2026-11-29;;;6,5\nlixo;;;\n2026-11-28,22:00,05:30,7.25'), [
+    { date: '2026-11-30', hours: 7.5, bed_time: '23:30', wake_time: '07:00' },
+    { date: '2026-11-29', hours: 6.5, bed_time: null, wake_time: null },
+    { date: '2026-11-28', hours: 7.25, bed_time: '22:00', wake_time: '05:30' },
+  ]);
+
+  const api = createStore(createFakeDb(seed()));
+  await rejects(api('/sleep/import', POST({ nights: [] })), 400);
+  assert.deepEqual(await api('/sleep/import', POST({ nights, source: 'Apple Saúde' })), { nights: 2, from: '2026-11-29', to: '2026-11-30' });
+  await api('/sleep/import', POST({ nights: [{ date: '2026-11-30', hours: 7 }], source: 'CSV' }));
+  const saved = await api('/sleep');
+  assert.deepEqual(saved.map((n) => [n.date, n.hours, n.source]), [['2026-11-29', 8, 'Apple Saúde'], ['2026-11-30', 7, 'CSV']], 'reimportar a mesma noite substitui');
 });

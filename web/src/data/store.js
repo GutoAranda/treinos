@@ -3,8 +3,9 @@
 // por isso nada aqui depende de rede.
 import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
-  cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, exerciseStats, hydrateWorkout, medicationChange, muscleSets,
-  num, str, suggestProgression, summarize, timesDone,
+  cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
+  medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
+  weeklyVolume,
 } from './logic.js';
 
 const today = () => {
@@ -37,10 +38,35 @@ export function createStore(db) {
     cache.finished ??= await run(db.from('workouts').select('*').not('finished_at', 'is', null).order('started_at', { ascending: false }));
     return cache.finished;
   };
+  // Preferências da conta (uma linha só). Chaves desconhecidas são preservadas.
+  const settings = async () => mergeSettings((await run(db.from('user_settings').select('*')))[0]?.data);
+  const saveSettings = async (patch) => {
+    const next = { ...(await settings()), ...patch };
+    await run(db.from('user_settings').upsert({ data: next }, { onConflict: 'user_id' }));
+    return next;
+  };
+  /** Situação do deload; quando a semana de descarga termina, registra-a como a última. */
+  const deload = async () => {
+    const st = deloadStatus((await settings()).deload, await finished());
+    if (st.rolled) await saveSettings({ deload: st.rolled });
+    return st;
+  };
+
   const hydrate = async (w) => {
     const done = await finished();
+    const prefs = await settings();
     const h = hydrateWorkout(w, await exMap(), done);
-    h.exercises.forEach((x) => { x.suggestion = suggestProgression(x.previous, x.target_reps); });
+    h.deload = !w.finished_at && (await deload()).active && weekKey(w.started_at) === weekKey(new Date());
+    const warmed = new Set();
+    h.exercises.forEach((x) => {
+      x.suggestion = suggestProgression(x.previous, x.target_reps, { deload: h.deload });
+      x.pinned = prefs.exercise_notes[x.exercise_id] ?? null;
+      // Aquecimento sugerido só no primeiro exercício de cada grupo muscular (não em cardio).
+      const first = !warmed.has(x.muscle_group);
+      warmed.add(x.muscle_group);
+      const work = x.suggestion?.weight ?? Math.max(0, ...x.previous.filter((s) => s.type !== 'warmup').map((s) => s.weight ?? 0));
+      x.warmup = first && x.muscle_group !== 'Cardio' && !h.deload ? warmupSets(work) : [];
+    });
     return h;
   };
   const routineRows = () => run(db.from('routines').select('*').order('name'));
@@ -143,6 +169,7 @@ export function createStore(db) {
     ['POST', 'workouts', async ({ body }) => {
       if (await activeRow()) throw new AppError(409, 'Já existe um treino em andamento.');
       const routine = body.routine_id ? await getRoutine(Number(body.routine_id)) : null;
+      const halve = (await deload()).active;
       const row = await run(db.from('workouts').insert({
         routine_id: routine?.id ?? null,
         name: routine?.name ?? 'Treino livre',
@@ -155,7 +182,8 @@ export function createStore(db) {
           notes: '',
           target_reps: x.target_reps ?? '',
           superset: !!x.superset,
-          sets: Array.from({ length: x.target_sets }, () => ({ type: 'normal', weight: null, reps: null, done: false })),
+          // Na semana de deload, metade das séries (arredondando para cima).
+          sets: Array.from({ length: halve ? Math.ceil(x.target_sets / 2) : x.target_sets }, () => ({ type: 'normal', weight: null, reps: null, done: false })),
         })),
       }).select().single());
       return hydrate(row);
@@ -275,6 +303,42 @@ export function createStore(db) {
     ['POST', 'habit-logs', ({ body }) => insertOnce('habit_logs', { habit_id: Number(body.habit_id), date: cleanDate(body.date) })],
     ['DELETE', 'habit-logs/:id', simpleDelete('habit_logs')],
 
+    // ---------- Preferências e treino que se ajusta ----------
+    ['GET', 'settings', () => settings()],
+    ['PUT', 'settings', ({ body }) => saveSettings(body)],
+    // Deload e volume da semana por grupo muscular contra a meta.
+    ['GET', 'training', async () => {
+      const prefs = await settings();
+      const { rolled, ...status } = await deload();
+      return { deload: status, volume: weeklyVolume(await finished(), await exMap(), prefs.volume_targets), targets: prefs.volume_targets };
+    }],
+    // start: faz a descarga nesta semana; snooze: adia para a próxima; stop: cancela a descarga em curso.
+    ['POST', 'training/deload', async ({ body }) => {
+      const prefs = await settings();
+      const st = deloadStatus(prefs.deload, await finished());
+      const d = st.rolled ?? prefs.deload;
+      const next = body.action === 'start' ? { ...d, current: st.thisWeek, snooze: null }
+        : body.action === 'snooze' ? { ...d, snooze: st.thisWeek }
+          : body.action === 'stop' ? { ...d, current: null }
+            : { ...d, every: Math.max(0, Math.min(16, Math.round(Number(body.every) || 0))) };
+      await saveSettings({ deload: next });
+      return null;
+    }],
+
+    // ---------- Sono importado ----------
+    ['GET', 'sleep', () => run(db.from('sleep_logs').select('*').order('date'))],
+    ['POST', 'sleep/import', async ({ body }) => {
+      const nights = cleanNights(body.nights);
+      if (!nights.length) throw new AppError(400, 'Nenhuma noite de sono encontrada no arquivo.');
+      const source = str(body.source, 40);
+      // Uma noite por data: se o arquivo repetir a data, vale a última.
+      const byDate = new Map(nights.map((n) => [n.date, { ...n, source }]));
+      await run(db.from('sleep_logs').upsert([...byDate.values()], { onConflict: 'user_id,date' }));
+      const dates = [...byDate.keys()].sort();
+      return { nights: byDate.size, from: dates[0], to: dates.at(-1) };
+    }],
+    ['DELETE', 'sleep', async () => { for (const r of await run(db.from('sleep_logs').select('*'))) await run(db.from('sleep_logs').delete().eq('id', r.id)); return null; }],
+
     // ---------- Backup ----------
     ['GET', 'backup', async () => {
       const all = (table, order) => run(db.from(table).select('*').order(order));
@@ -292,6 +356,8 @@ export function createStore(db) {
           medication_events: await all('medication_events', 'date'),
           habits: await all('habits', 'name'),
           habit_logs: await all('habit_logs', 'date'),
+          sleep_logs: await all('sleep_logs', 'date'),
+          user_settings: await run(db.from('user_settings').select('*')),
         },
       };
     }],
@@ -341,6 +407,13 @@ export function createStore(db) {
       const habitId = await mapByName('habits', t.habits, (h) => ({ name: h.name, active: h.active !== false }));
       await upsert('habit_logs', (t.habit_logs ?? []).filter((l) => habitId.has(l.habit_id)).map((l) => ({ habit_id: habitId.get(l.habit_id), date: l.date })), 'user_id,habit_id,date');
 
+      await upsert('sleep_logs', (t.sleep_logs ?? []).map(strip), 'user_id,date');
+      // Preferências só são trazidas se a conta ainda não tiver nenhuma (ids de exercício podem ter mudado).
+      const prefs = t.user_settings?.[0]?.data;
+      if (prefs && !(await run(db.from('user_settings').select('*'))).length) {
+        const notes = Object.fromEntries(Object.entries(prefs.exercise_notes ?? {}).filter(([id]) => exId.has(Number(id))).map(([id, v]) => [exId.get(Number(id)), v]));
+        await saveSettings({ ...prefs, exercise_notes: notes });
+      }
       cache.exercises = null;
       cache.finished = null;
       return count;

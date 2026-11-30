@@ -70,6 +70,9 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
         const reps = num(s.reps, 0, 1000);
         const set = { type: SET_TYPES.includes(s.type) ? s.type : 'normal', weight: num(s.weight, 0, 2000), reps: reps === null ? null : Math.round(reps), done: !!s.done };
         // Cardio: tempo e distância no lugar de carga e repetições.
+        // Repetições em reserva (quantas ainda daria para fazer): 0 a 5, opcional.
+        const rir = num(s.rir, 0, 5);
+        if (rir !== null) set.rir = Math.round(rir);
         const minutes = num(s.minutes, 0, 1440);
         const km = num(s.km, 0, 1000);
         if (minutes !== null) set.minutes = minutes;
@@ -108,17 +111,82 @@ export function bestMarks(exerciseId, finished, excludeId) {
   return best;
 }
 
+const roundTo = (value, step) => Math.round(value / step) * step;
+
 /**
- * Sugestão de aumento de carga: se, da última vez, todas as séries normais chegaram ao topo
- * da faixa de repetições (ex.: 12 em "8-12"), propõe a mesma carga mais um pequeno incremento.
+ * Sugestão de carga para o exercício, a partir do que foi feito da última vez.
+ * - 'top': todas as séries chegaram ao topo da faixa (ex.: 12 em "8-12") -> sobe a carga.
+ * - 'rir': todas ficaram dentro da faixa e sobraram 3 ou mais repetições em reserva em todas -> sobe a carga.
+ * - 'deload': semana de descarga -> cerca de 10% a menos.
  */
-export function suggestProgression(previous, targetReps) {
-  const top = Number((String(targetReps ?? '').match(/\d+/g) ?? []).at(-1));
+export function suggestProgression(previous, targetReps, { deload = false } = {}) {
+  const nums = (String(targetReps ?? '').match(/\d+/g) ?? []).map(Number);
   const sets = (previous ?? []).filter((s) => s.type === 'normal' && s.weight > 0 && s.reps > 0);
-  if (!top || !sets.length) return null;
+  if (!sets.length) return null;
   const from = Math.max(...sets.map((s) => s.weight));
-  if (!sets.every((s) => s.weight === from && s.reps >= top)) return null;
-  return { from, weight: from + (from < 20 ? 1 : 2.5), sets: sets.length, reps: top };
+  const up = from + (from < 20 ? 1 : 2.5);
+  if (deload) return { from, weight: Math.max(1, roundTo(from * 0.9, from < 20 ? 1 : 2.5)), sets: sets.length, reps: nums.at(-1) ?? null, reason: 'deload' };
+  if (!nums.length) return null;
+  const [bottom, top] = [nums[0], nums.at(-1)];
+  if (sets.every((s) => s.weight === from && s.reps >= top)) return { from, weight: up, sets: sets.length, reps: top, reason: 'top' };
+  if (sets.every((s) => s.weight === from && s.reps >= bottom && s.rir != null && s.rir >= 3)) return { from, weight: up, sets: sets.length, reps: top, reason: 'rir' };
+  return null;
+}
+
+/** Séries de aquecimento progressivas até a carga de trabalho: 50% x 8, 70% x 4, 85% x 2. */
+export function warmupSets(workKg) {
+  if (!(workKg >= 20)) return [];
+  const seen = new Set();
+  return [[0.5, 8], [0.7, 4], [0.85, 2]]
+    .map(([f, reps]) => ({ type: 'warmup', weight: Math.max(2.5, roundTo(workKg * f, 2.5)), reps, done: false }))
+    .filter((s) => s.weight < workKg && !seen.has(s.weight) && seen.add(s.weight));
+}
+
+// ---------- Datas no fuso do aparelho ----------
+export const dayKey = (d) => {
+  const x = new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
+/** Segunda-feira da semana da data, como AAAA-MM-DD. */
+export const weekKey = (d) => {
+  const x = new Date(d);
+  x.setHours(12, 0, 0, 0);
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return dayKey(x);
+};
+
+export const SETTINGS_DEFAULTS = {
+  volume_targets: {}, // { 'Peito': 16, ... } séries por semana
+  deload: { every: 7, last: null, current: null, snooze: null }, // every = 0 desliga
+  track_rir: true,
+  rest_alert: false,
+  exercise_notes: {}, // { [id]: { note, url } }
+};
+export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) } });
+
+/**
+ * Situação da semana de deload (descarga).
+ * Conta as semanas com treino desde a última descarga; ao atingir o intervalo, a descarga é sugerida.
+ * `rolled` vem preenchido quando a semana de descarga terminou e precisa ser gravada como a última.
+ */
+export function deloadStatus(deload, finished, today = new Date()) {
+  let d = { ...SETTINGS_DEFAULTS.deload, ...(deload ?? {}) };
+  const thisWeek = weekKey(today);
+  let rolled = null;
+  if (d.current && d.current < thisWeek) { d = { ...d, last: d.current, current: null, snooze: null }; rolled = d; }
+  const active = d.current === thisWeek;
+  const weeks = new Set(finished.map((w) => weekKey(w.started_at)).filter((k) => k < thisWeek && (!d.last || k > d.last))).size;
+  const due = d.every > 0 && !active && weeks >= d.every && !(d.snooze && d.snooze >= thisWeek);
+  return { active, due, weeks, every: d.every, rolled, thisWeek };
+}
+
+/** Séries da semana por grupo muscular, ao lado da meta de cada um. */
+export function weeklyVolume(finished, exById, targets, today = new Date()) {
+  const monday = new Date(`${weekKey(today)}T00:00:00`);
+  const done = new Map(muscleSets(finished, exById, monday).map((m) => [m.muscle_group, m.sets]));
+  const groups = new Set([...done.keys(), ...Object.keys(targets ?? {}).filter((g) => targets[g] > 0)]);
+  return [...groups].map((g) => ({ muscle_group: g, sets: done.get(g) ?? 0, target: Number(targets?.[g]) || 0 }))
+    .sort((a, b) => (b.target - a.target) || (b.sets - a.sets) || a.muscle_group.localeCompare(b.muscle_group));
 }
 
 /** Treino no formato usado pelas telas: com nomes dos exercícios e séries anteriores. */
@@ -298,4 +366,75 @@ export function cleanEvent(body) {
   const description = str(body.description, 300);
   if (!medication_name || !description) throw new AppError(400, 'Informe a medicação e o que mudou.');
   return { date: cleanDate(body.date), medication_name, description };
+}
+
+// ---------- Sono importado ----------
+/**
+ * Junta períodos de sono em noites. Cada período: { start, end (Date), asleep (bool) }.
+ * A noite pertence ao dia em que a pessoa acordou; cochilos iniciados entre 12h e 18h são ignorados.
+ */
+export function nightsFromSegments(segments) {
+  const nights = new Map();
+  for (const seg of segments) {
+    if (!(seg.end > seg.start) || seg.end - seg.start > 20 * 3600000) continue;
+    const h = seg.start.getHours();
+    if (h >= 12 && h < 18) continue;
+    const day = new Date(seg.start);
+    if (h >= 18) day.setDate(day.getDate() + 1);
+    const key = dayKey(day);
+    const n = nights.get(key) ?? { date: key, first: seg.start, last: seg.end, asleepMs: 0, anyAsleep: false, spans: [] };
+    if (seg.start < n.first) n.first = seg.start;
+    if (seg.end > n.last) n.last = seg.end;
+    if (seg.asleep) { n.anyAsleep = true; n.spans.push([seg.start.getTime(), seg.end.getTime()]); }
+    nights.set(key, n);
+  }
+  const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return [...nights.values()].map((n) => {
+    // Soma o tempo dormindo sem contar duas vezes períodos sobrepostos (relógio e celular registram a mesma noite).
+    let ms = 0;
+    let end = 0;
+    for (const [a, b] of n.spans.sort((x, y) => x[0] - y[0])) { if (b > end) { ms += b - Math.max(a, end); end = b; } }
+    if (!n.anyAsleep) ms = n.last - n.first; // só há "na cama": usa o intervalo inteiro
+    return { date: n.date, hours: Math.round((ms / 3600000) * 4) / 4, bed_time: hhmm(n.first), wake_time: hhmm(n.last) };
+  }).filter((n) => n.hours > 0 && n.hours <= 24).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Lê registros de sono de um trecho do export.xml do Apple Saúde. */
+export function parseAppleSleep(xml) {
+  const out = [];
+  const attr = (tag, name) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+  const date = (v) => new Date(v.replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) ([+-]\d\d)(\d\d)$/, '$1T$2$3:$4'));
+  for (const m of xml.matchAll(/<Record\b[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*>/g)) {
+    const value = attr(m[0], 'value') ?? '';
+    if (/Awake/i.test(value)) continue;
+    const start = date(attr(m[0], 'startDate') ?? '');
+    const end = date(attr(m[0], 'endDate') ?? '');
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+    out.push({ start, end, asleep: /Asleep/i.test(value) });
+  }
+  return out;
+}
+
+/** Lê um CSV simples: data;deitou;acordou;horas (cabeçalho opcional; vírgula ou ponto e vírgula). */
+export function parseSleepCsv(text) {
+  const nights = [];
+  for (const line of text.split(/\r?\n/)) {
+    // Com ponto e vírgula ou tabulação, a vírgula é decimal; só é separador se for o único candidato.
+    const cells = line.split(/[;\t]/.test(line) ? /[;\t]/ : ',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    let [d, bed, wake, hours] = cells;
+    const br = d?.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
+    if (br) d = `${br[3]}-${br[2]}-${br[1]}`;
+    if (!isDate(d)) continue;
+    bed = isTime(bed) ? bed : null;
+    wake = isTime(wake) ? wake : null;
+    const h = num(hours, 0, 24) ?? sleepBetween(bed, wake);
+    if (h == null || h <= 0) continue;
+    nights.push({ date: d, hours: h, bed_time: bed, wake_time: wake });
+  }
+  return nights;
+}
+
+export function cleanNights(list) {
+  return (Array.isArray(list) ? list : []).filter((n) => isDate(n.date) && num(n.hours, 0, 24) > 0)
+    .map((n) => ({ date: n.date, hours: num(n.hours, 0, 24), bed_time: isTime(n.bed_time) ? n.bed_time : null, wake_time: isTime(n.wake_time) ? n.wake_time : null }));
 }
