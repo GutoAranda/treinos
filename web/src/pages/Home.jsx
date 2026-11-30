@@ -17,7 +17,7 @@ export function WorkoutCard({ w }) {
   );
 }
 
-export default function Home() {
+export default function Home({ onLogout }) {
   const { data: workouts } = useLoad('/workouts');
   const { data: schedule } = useLoad('/schedule');
   const [error, setError] = useState('');
@@ -35,7 +35,10 @@ export default function Home() {
     <>
       <div>
         <p className="muted small" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <h1>Meus treinos</h1>
+        <div className="page-head">
+          <h1>Meus treinos</h1>
+          <button className="btn ghost sm" onClick={onLogout}>Sair</button>
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
 

@@ -1,23 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './supabase.js';
+import { createStore } from './data/store.js';
 
-export async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || 'Falha na comunicação com o servidor.');
-    err.status = res.status;
-    err.data = data;
-    throw err;
-  }
-  return data;
-}
+const store = supabase ? createStore(supabase) : null;
 
-/** Carrega dados da API; devolve { data, error, loading, reload }. */
+/** Mesma interface de uma API REST, executada no navegador sobre o Supabase. */
+export const api = (path, opts) => store(path, opts);
+export const resetCache = () => store?.reset();
+
+/** Carrega dados; devolve { data, error, loading, reload }. */
 export function useLoad(path, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const load = useCallback(() => {

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api, resetCache } from './api.js';
+import { supabase } from './supabase.js';
+import Login, { Setup } from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
 import { Routines, RoutineEditor } from './pages/Routines.jsx';
 import Workout from './pages/Workout.jsx';
@@ -27,6 +29,17 @@ const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(
 export default function App() {
   const [route, setRoute] = useState(parse);
   const [active, setActive] = useState(null);
+  const [userId, setUserId] = useState(undefined); // undefined = verificando sessão
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    // Dispara já com a sessão guardada no aparelho e a cada entrada/saída.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const id = session?.user.id ?? null;
+      setUserId((prev) => { if (prev !== id) resetCache(); return id; });
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const on = () => { setRoute(parse()); window.scrollTo(0, 0); };
@@ -36,9 +49,14 @@ export default function App() {
 
   const [page, arg] = route;
   useEffect(() => {
-    if (page === 'treino') return;
+    if (page === 'treino' || !userId) return;
     api('/workouts/active').then(setActive).catch(() => {});
-  }, [page, arg]);
+  }, [page, arg, userId]);
+
+  if (!supabase) return <Setup />;
+  if (userId === undefined) return null;
+  if (!userId) return <Login />;
+  const logout = () => { setActive(null); supabase.auth.signOut({ scope: 'local' }); };
 
   let view;
   if (page === 'treino') view = <Workout />;
@@ -46,7 +64,7 @@ export default function App() {
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'progresso') view = <Progress />;
-  else view = <Home />;
+  else view = <Home onLogout={logout} />;
 
   return (
     <>

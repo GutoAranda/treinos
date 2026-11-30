@@ -61,7 +61,7 @@ export function ExerciseDetail({ id }) {
         <a className="back" href="#/exercicios">← Exercícios</a>
         <div className="page-head">
           <h1>{e.name}</h1>
-          <button className="btn sm" onClick={() => setEditing(!editing)}>Editar</button>
+          {e.is_custom ? <button className="btn sm" onClick={() => setEditing(!editing)}>Editar</button> : null}
         </div>
         <p className="muted small">{e.muscle_group} · {e.equipment}</p>
       </div>
