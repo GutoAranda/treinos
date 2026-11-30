@@ -173,7 +173,8 @@ test('sem internet: treinar, finalizar e sincronizar depois', async () => {
   assert.equal(await offline('/workouts/active'), null);
   const list = await offline('/workouts');
   assert.equal(list.length, 2);
-  assert.deepEqual([list[0].pending, list[0].volume], [true, 75 * 19], 'treino pendente já aparece no histórico');
+  // os dois treinos podem ter o mesmo milissegundo de início: não depender da ordem
+  assert.equal(list.find((x) => x.pending).volume, 75 * 19, 'treino pendente já aparece no histórico');
   assert.equal((await offline(`/workouts/${result.id}`)).exercises[0].sets.length, 2);
   assert.equal((await offline('/exercises/1/stats')).records.weight.value, 75);
   await rejects(offline(`/workouts/${result.id}`, PUT({ ...w })), 409);
@@ -186,7 +187,7 @@ test('sem internet: treinar, finalizar e sincronizar depois', async () => {
   assert.equal(db.tables.workouts.length, 2);
   const synced = await offline('/workouts');
   assert.deepEqual(synced.map((x) => x.pending), [false, false]);
-  assert.ok(synced[0].id > 0);
+  assert.ok(synced.every((x) => x.id > 0));
   assert.deepEqual(await offline.sync(), { sent: 0, pending: 0 }, 'sincronizar de novo não duplica');
   assert.equal(db.tables.workouts.length, 2);
 });
