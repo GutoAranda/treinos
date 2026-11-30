@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { startWorkout, useLoad } from '../api.js';
-import { MedsToday, MoodToday } from '../components/Health.jsx';
+import { HabitsToday, MedsToday, MoodToday } from '../components/Health.jsx';
 import { WEEKDAYS, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, startOfWeek } from '../util.js';
 
 export function WorkoutCard({ w }) {
   return (
     <a className="card" href={`#/historico/${w.id}`}>
       <div className="row between">
-        <b className="truncate">{w.name}</b>
+        <b className="truncate">{w.name} {w.pending && <span className="tag">aguardando envio</span>}</b>
         <span className="muted small">{fmtDate(w.started_at)}</span>
       </div>
       <p className="muted small truncate">{w.exercise_names.join(' · ')}</p>
@@ -18,7 +18,7 @@ export function WorkoutCard({ w }) {
   );
 }
 
-export default function Home({ onLogout }) {
+export default function Home() {
   const { data: workouts } = useLoad('/workouts');
   const { data: schedule } = useLoad('/schedule');
   const [error, setError] = useState('');
@@ -38,7 +38,7 @@ export default function Home({ onLogout }) {
         <p className="muted small" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <div className="page-head">
           <h1>Meu dia</h1>
-          <button className="btn ghost sm" onClick={onLogout}>Sair</button>
+          <a className="btn ghost sm" href="#/ajustes">Ajustes</a>
         </div>
       </div>
       {error && <p className="error">{error}</p>}
@@ -73,6 +73,7 @@ export default function Home({ onLogout }) {
 
       <MoodToday />
       <MedsToday hideWhenEmpty />
+      <HabitsToday hideWhenEmpty />
 
       <div className="stats">
         <div className="stat"><b>{week.length}{schedule?.length ? `/${schedule.length}` : ''}</b><span>treinos na semana</span></div>

@@ -129,6 +129,9 @@ export function RoutineEditor({ id }) {
               </select>
             </label>
           </div>
+          {i < r.exercises.length - 1 && (
+            <label className="row small"><input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={!!x.superset} onChange={(e) => setEx(i, { superset: e.target.checked })} /> Superset com o próximo (sem descanso entre eles)</label>
+          )}
         </div>
       ))}
       <button type="button" className="btn block" onClick={() => setPicker(true)}>+ Adicionar exercícios</button>

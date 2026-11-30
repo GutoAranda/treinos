@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, resetCache } from './api.js';
+import { api, clearReadCache, setUser, syncNow, syncStatus } from './api.js';
 import { supabase } from './supabase.js';
 import Login, { Setup } from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
@@ -10,6 +10,9 @@ import { Exercises, ExerciseDetail } from './pages/Exercises.jsx';
 import Progress from './pages/Progress.jsx';
 import Health from './pages/Health.jsx';
 import EditWorkout from './pages/EditWorkout.jsx';
+import Report from './pages/Report.jsx';
+import Settings from './pages/Settings.jsx';
+import { useMedReminders } from './reminders.js';
 
 const ICONS = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -33,13 +36,16 @@ export default function App() {
   const [route, setRoute] = useState(parse);
   const [active, setActive] = useState(null);
   const [userId, setUserId] = useState(undefined); // undefined = verificando sessão
+  const [sync, setSync] = useState({ pending: 0, unsent: false });
+  const [online, setOnline] = useState(navigator.onLine);
 
   useEffect(() => {
     if (!supabase) return undefined;
     // Dispara já com a sessão guardada no aparelho e a cada entrada/saída.
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       const id = session?.user.id ?? null;
-      setUserId((prev) => { if (prev !== id) resetCache(); return id; });
+      setUser(id);
+      setUserId(id);
     });
     return () => data.subscription.unsubscribe();
   }, []);
@@ -50,6 +56,29 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
+  // Sincroniza ao entrar, ao voltar a conexão, ao reabrir o app e a cada minuto enquanto houver pendências.
+  useEffect(() => {
+    if (!userId) return undefined;
+    const refresh = () => setSync(syncStatus());
+    const net = () => { setOnline(navigator.onLine); if (navigator.onLine) syncNow(); };
+    const visible = () => { if (document.visibilityState === 'visible') syncNow(); };
+    window.addEventListener('treinos:sync', refresh);
+    window.addEventListener('online', net);
+    window.addEventListener('offline', net);
+    document.addEventListener('visibilitychange', visible);
+    syncNow();
+    const id = setInterval(() => { const s = syncStatus(); if (s.pending || s.unsent) syncNow(); }, 60000);
+    return () => {
+      window.removeEventListener('treinos:sync', refresh);
+      window.removeEventListener('online', net);
+      window.removeEventListener('offline', net);
+      document.removeEventListener('visibilitychange', visible);
+      clearInterval(id);
+    };
+  }, [userId]);
+
+  useMedReminders(!!userId);
+
   const [page, arg, sub] = route;
   useEffect(() => {
     if (page === 'treino' || !userId) return;
@@ -59,24 +88,40 @@ export default function App() {
   if (!supabase) return <Setup />;
   if (userId === undefined) return null;
   if (!userId) return <Login />;
-  const logout = () => { setActive(null); supabase.auth.signOut({ scope: 'local' }); };
+  const logout = () => {
+    const { pending, unsent } = syncStatus();
+    if ((pending || unsent) && !window.confirm('Há treinos guardados só neste aparelho, ainda não enviados. Eles continuam aqui e sobem quando você entrar de novo com conexão. Sair mesmo assim?')) return;
+    setActive(null);
+    clearReadCache();
+    supabase.auth.signOut({ scope: 'local' });
+  };
 
   let view;
   if (page === 'treino') view = <Workout />;
   else if (page === 'rotinas') view = arg ? <RoutineEditor key={arg} id={arg === 'nova' ? null : arg} /> : <Routines />;
   else if (page === 'historico' && arg && sub === 'editar') view = <EditWorkout key={arg} id={arg} />;
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
-  else if (page === 'saude') view = <Health />;
+  else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'progresso') view = <Progress />;
-  else view = <Home onLogout={logout} />;
+  else if (page === 'ajustes') view = <Settings onLogout={logout} />;
+  else view = <Home />;
 
-  const tab = page === 'exercicios' ? 'rotinas' : page === 'treino' ? '' : (page ?? '');
+  const tab = page === 'exercicios' ? 'rotinas' : page === 'treino' || page === 'ajustes' ? '' : (page ?? '');
   return (
     <>
       <main className="app stack" id="app-main">
+        {(!online || sync.pending > 0) && (
+          <div className="card row between no-print" role="status" style={{ borderColor: 'var(--warn)' }}>
+            <span className="small">
+              {!online && <b>Sem internet. </b>}
+              {sync.pending > 0 ? `${sync.pending} treino(s) guardado(s) no aparelho, aguardando envio.` : 'Você pode consultar os dados já carregados e registrar treinos.'}
+            </span>
+            {online && sync.pending > 0 && <button className="btn sm" onClick={() => syncNow()}>Enviar</button>}
+          </div>
+        )}
         {active && page !== 'treino' && (
-          <a href="#/treino" className="card accent row between">
+          <a href="#/treino" className="card accent row between no-print">
             <span><b>Treino em andamento</b><br /><span className="small muted">{active.name}</span></span>
             <span className="btn primary sm">Continuar</span>
           </a>

@@ -11,7 +11,25 @@ export const SET_TYPES = {
 
 const nf = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 export const fmtNum = (n) => nf.format(n ?? 0);
-export const fmtKg = (n) => `${fmtNum(n)} kg`;
+const nf2 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+/** Horas com até duas casas (ex.: 5,25). */
+export const fmtHours = (n) => nf2.format(n ?? 0);
+
+// ---------- Unidade de carga: os dados ficam sempre em kg; a conversão é só na tela ----------
+const UNIT_KEY = 'treinos.unit';
+const LB_PER_KG = 2.20462;
+export const getUnit = () => { try { return localStorage.getItem(UNIT_KEY) === 'lb' ? 'lb' : 'kg'; } catch { return 'kg'; } };
+export const setUnit = (unit) => { try { localStorage.setItem(UNIT_KEY, unit); } catch { /* armazenamento indisponível */ } };
+/** kg guardado -> número na unidade escolhida. */
+export const toDisplay = (kg) => (kg == null || kg === '' ? kg : getUnit() === 'lb' ? Math.round(kg * LB_PER_KG * 10) / 10 : kg);
+/** Valor digitado na unidade escolhida -> kg. Mantém vazio/ inválido como está para a validação tratar. */
+export const toKg = (value) => {
+  if (value == null || value === '') return value;
+  const n = Number(String(value).replace(',', '.'));
+  if (!Number.isFinite(n)) return value;
+  return getUnit() === 'lb' ? Math.round((n / LB_PER_KG) * 100) / 100 : n;
+};
+export const fmtKg = (n) => `${fmtNum(toDisplay(n ?? 0))} ${getUnit()}`;
 
 export function fmtDuration(sec) {
   const m = Math.max(0, Math.round((sec ?? 0) / 60));
@@ -53,10 +71,21 @@ export function addDays(d, n) {
   return x;
 }
 
+export const isCardio = (x) => x?.muscle_group === 'Cardio';
+
 export const fmtSet = (s) => {
   if (!s) return '—';
-  const w = s.weight ? `${fmtNum(s.weight)} kg` : null;
+  if (s.minutes != null || s.km != null) {
+    return [s.km != null && `${fmtNum(s.km)} km`, s.minutes != null && `${fmtNum(s.minutes)} min`].filter(Boolean).join(' · ');
+  }
+  const w = s.weight ? fmtKg(s.weight) : null;
   const r = s.reps != null ? `${s.reps}` : null;
   if (w && r) return `${w} × ${r}`;
   return w ?? (r ? `${r} reps` : '—');
 };
+
+/** Converte as cargas de um treino entre kg (dados) e a unidade da tela. */
+export const mapWeights = (workout, fn) => ({
+  ...workout,
+  exercises: workout.exercises.map((x) => ({ ...x, sets: x.sets.map((s) => ({ ...s, weight: fn(s.weight) })) })),
+});

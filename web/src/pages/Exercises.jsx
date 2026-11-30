@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { ExerciseFilters, ExerciseForm, useExerciseFilter } from '../components/ExercisePicker.jsx';
 import { LineChart } from '../components/Charts.jsx';
-import { fmtDate, fmtKg, fmtSet, fmtShort } from '../util.js';
+import { fmtDate, fmtKg, fmtNum, fmtSet, fmtShort, getUnit, isCardio, toDisplay } from '../util.js';
 
 export function Exercises() {
   const { data: exercises, error, reload } = useLoad('/exercises');
@@ -35,21 +35,29 @@ export function Exercises() {
   );
 }
 
-const METRICS = {
-  best_1rm: ['1RM estimado', ' kg'],
-  best_weight: ['Carga máxima', ' kg'],
-  volume: ['Volume', ' kg'],
+// [rótulo, unidade, converter]
+const STRENGTH = {
+  best_1rm: ['1RM estimado', () => ` ${getUnit()}`, toDisplay],
+  best_weight: ['Carga máxima', () => ` ${getUnit()}`, toDisplay],
+  volume: ['Volume', () => ` ${getUnit()}`, toDisplay],
+};
+const CARDIO = {
+  km: ['Distância', () => ' km', (v) => v],
+  minutes: ['Tempo', () => ' min', (v) => v],
 };
 
 export function ExerciseDetail({ id }) {
   const { data, error, reload } = useLoad(`/exercises/${id}/stats`);
-  const [metric, setMetric] = useState('best_1rm');
+  const [picked, setMetric] = useState(null);
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState('');
   if (error) return <p className="error">{error.message}</p>;
   if (!data) return <p className="muted">Carregando…</p>;
 
   const { exercise: e, history, records } = data;
+  const cardio = isCardio(e);
+  const METRICS = cardio ? CARDIO : STRENGTH;
+  const metric = picked in METRICS ? picked : Object.keys(METRICS)[0];
   const rec = (r, fmt) => (r ? <><b>{fmt(r.value)}</b><span>{fmtDate(r.date, { day: 'numeric', month: 'short', year: '2-digit' })}</span></> : <><b>—</b><span>sem registro</span></>);
   const remove = async () => {
     if (!window.confirm(`Excluir o exercício "${e.name}"?`)) return;
@@ -75,12 +83,19 @@ export function ExerciseDetail({ id }) {
       {err && <p className="error">{err}</p>}
 
       <p className="section-title">Recordes pessoais</p>
-      <div className="stats two">
-        <div className="stat"><span>Maior carga</span>{rec(records.weight, fmtKg)}</div>
-        <div className="stat"><span>1RM estimado</span>{rec(records.one_rm, fmtKg)}</div>
-        <div className="stat"><span>Maior volume no treino</span>{rec(records.volume, fmtKg)}</div>
-        <div className="stat"><span>Mais repetições</span>{rec(records.reps, (v) => `${v} reps`)}</div>
-      </div>
+      {cardio ? (
+        <div className="stats two">
+          <div className="stat"><span>Maior distância no treino</span>{rec(records.km, (v) => `${fmtNum(v)} km`)}</div>
+          <div className="stat"><span>Maior tempo no treino</span>{rec(records.minutes, (v) => `${fmtNum(v)} min`)}</div>
+        </div>
+      ) : (
+        <div className="stats two">
+          <div className="stat"><span>Maior carga</span>{rec(records.weight, fmtKg)}</div>
+          <div className="stat"><span>1RM estimado</span>{rec(records.one_rm, fmtKg)}</div>
+          <div className="stat"><span>Maior volume no treino</span>{rec(records.volume, fmtKg)}</div>
+          <div className="stat"><span>Mais repetições</span>{rec(records.reps, (v) => `${v} reps`)}</div>
+        </div>
+      )}
 
       <p className="section-title">Evolução</p>
       <div className="card stack">
@@ -89,7 +104,7 @@ export function ExerciseDetail({ id }) {
             <button key={k} className={`chip${metric === k ? ' on' : ''}`} onClick={() => setMetric(k)}>{label}</button>
           ))}
         </div>
-        <LineChart points={history.filter((h) => h[metric] > 0).map((h) => ({ label: fmtShort(h.date), value: h[metric] }))} unit={METRICS[metric][1]} />
+        <LineChart points={history.filter((h) => h[metric] > 0).map((h) => ({ label: fmtShort(h.date), value: METRICS[metric][2](h[metric]) }))} unit={METRICS[metric][1]()} />
       </div>
 
       <p className="section-title">Histórico</p>

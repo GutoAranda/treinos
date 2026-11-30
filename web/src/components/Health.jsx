@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { dateKey } from '../util.js';
+import { dateKey, fmtHours } from '../util.js';
 
 export const LEVELS = ['Nenhum', 'Leve', 'Moderado', 'Grave'];
 export const SCALES = [
@@ -10,14 +10,22 @@ export const SCALES = [
   { key: 'anxiety', label: 'Ansiedade', hint: '' },
 ];
 
-export function Scale({ label, hint, value, onChange }) {
+export const ENERGY = [
+  { value: -2, label: 'Muito baixa' }, { value: -1, label: 'Baixa' }, { value: 0, label: 'Normal' }, { value: 1, label: 'Alta' }, { value: 2, label: 'Muito alta' },
+];
+const SEVERITY = LEVELS.map((label, value) => ({ value, label }));
+
+/** Grupo de botões de escolha única. Com optional, tocar de novo na opção marcada limpa a resposta. */
+export function Scale({ label, hint, value, onChange, levels = SEVERITY, optional = false }) {
   return (
     <div>
       <div className="small"><b>{label}</b>{hint && <span className="muted"> · {hint}</span>}</div>
-      <div className="scale" role="radiogroup" aria-label={label}>
-        {LEVELS.map((name, level) => (
-          <button key={level} type="button" role="radio" aria-checked={value === level} className={value === level ? `on l${level}` : ''} onClick={() => onChange(level)}>
-            {name}
+      <div className="scale" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${levels.length}, 1fr)` }}>
+        {levels.map((l) => (
+          <button key={l.value} type="button" role="radio" aria-checked={value === l.value}
+            className={value === l.value ? `on${levels === SEVERITY ? ` l${l.value}` : ''}` : ''}
+            onClick={() => onChange(optional && value === l.value ? null : l.value)}>
+            {l.label}
           </button>
         ))}
       </div>
@@ -28,7 +36,7 @@ export function Scale({ label, hint, value, onChange }) {
 export const moodSummary = (m) => [
   `Depressão: ${LEVELS[m.depression].toLowerCase()}`,
   `Elevação: ${LEVELS[m.elevation].toLowerCase()}`,
-  m.sleep_hours != null && `Sono: ${String(m.sleep_hours).replace('.', ',')}h`,
+  m.sleep_hours != null && `Sono: ${fmtHours(m.sleep_hours)} h`,
 ].filter(Boolean).join(' · ');
 
 /** Situação do registro de humor de hoje, com atalho para preencher. */
@@ -96,6 +104,44 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
               {mine.length > 0 && <button className="btn sm ghost" onClick={() => act(() => api(`/medication-logs/${mine.at(-1).id}`, { method: 'DELETE' }))}>Desfazer</button>}
               <button className="btn sm" onClick={() => act(() => api('/medication-logs', { method: 'POST', body: { medication_id: m.id, date: today } }))}>Registrar dose</button>
             </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Hábitos de hoje: marca e desmarca com um toque. */
+export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
+  const today = dateKey(new Date());
+  const { data: habits, error } = useLoad('/habits', [version]);
+  const { data: logs, reload } = useLoad(`/habit-logs?since=${today}`, [version]);
+  const [err, setErr] = useState('');
+  const active = (habits ?? []).filter((h) => h.active);
+  if (hideWhenEmpty && !error && active.length === 0) return null;
+  const toggle = async (h, log) => {
+    try {
+      await (log ? api(`/habit-logs/${log.id}`, { method: 'DELETE' }) : api('/habit-logs', { method: 'POST', body: { habit_id: h.id, date: today } }));
+      setErr(''); reload(); onChange?.();
+    } catch (e) { setErr(e.message); }
+  };
+  const done = active.filter((h) => (logs ?? []).some((l) => l.habit_id === h.id && l.date === today)).length;
+  return (
+    <div className="card stack">
+      <div className="row between">
+        <b>Hábitos de hoje</b>
+        {active.length > 0 && <span className="small muted tabnum">{done}/{active.length}</span>}
+      </div>
+      {(error || err) && <p className="error small">{error?.message || err}</p>}
+      {habits && active.length === 0 && <p className="muted small">Nenhum hábito ativo. Cadastre na aba Saúde.</p>}
+      <div className="list">
+        {active.map((h) => {
+          const log = (logs ?? []).find((l) => l.habit_id === h.id && l.date === today);
+          return (
+            <button key={h.id} className="list-item" aria-pressed={!!log} disabled={!logs} onClick={() => toggle(h, log)}>
+              <span className={`check${log ? ' on' : ''}`}>{log ? '✓' : ''}</span>
+              <span className="grow truncate">{h.name}</span>
+            </button>
           );
         })}
       </div>

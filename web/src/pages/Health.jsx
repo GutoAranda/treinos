@@ -1,65 +1,72 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { LEVELS, MedsToday, SCALES, Scale, moodSummary } from '../components/Health.jsx';
-import { adherence } from '../data/logic.js';
+import { ENERGY, HabitsToday, LEVELS, MedsToday, SCALES, Scale, moodSummary } from '../components/Health.jsx';
+import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
+import { adherence, sleepBetween } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
-import { addDays, dateKey, fmtShort } from '../util.js';
+import { addDays, dateKey, fmtHours } from '../util.js';
 
 const noon = (date) => `${date}T12:00`;
-
-const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, sleep_hours: '', alcohol: false, note: '' };
+const fmtDay = (date, opts = { weekday: 'short', day: '2-digit', month: '2-digit' }) => new Date(noon(date)).toLocaleDateString('pt-BR', opts);
+const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, energy: null, bed_time: '', wake_time: '', sleep_hours: '', alcohol: false, note: '' };
 const DAYS = 30;
+export const lastDays = (n, end = new Date()) => Array.from({ length: n }, (_, i) => dateKey(addDays(end, i - n + 1)));
 
-/** Gráfico de humor: elevação para cima, depressão para baixo e horas de sono, dia a dia. */
-function MoodChart({ entries }) {
-  const byDate = new Map(entries.map((m) => [m.date, m]));
-  const days = Array.from({ length: DAYS }, (_, i) => dateKey(addDays(new Date(), i - DAYS + 1)));
-  const W = 340, L = 30, R = 6, slot = (W - L - R) / DAYS, bw = slot * 0.7;
-  const mid = 52, unit = 14; // linha de base do humor e altura de cada nível
-  const sleepTop = 112, sleepH = 44, maxSleep = 12;
-  const x = (i) => L + slot * i + (slot - bw) / 2;
-  return (
-    <svg className="chart" viewBox={`0 0 ${W} 178`} role="img" aria-label={`Humor e sono nos últimos ${DAYS} dias`}>
-      {[-3, 0, 3].map((v) => <line key={v} className="grid" x1={L} x2={W - R} y1={mid - v * unit} y2={mid - v * unit} />)}
-      <text x={L - 4} y={mid - 3 * unit + 3} textAnchor="end">+3</text>
-      <text x={L - 4} y={mid + 3} textAnchor="end">0</text>
-      <text x={L - 4} y={mid + 3 * unit + 3} textAnchor="end">−3</text>
-      <line className="grid" x1={L} x2={W - R} y1={sleepTop + sleepH} y2={sleepTop + sleepH} />
-      <line className="grid" x1={L} x2={W - R} y1={sleepTop + sleepH * (1 - 8 / maxSleep)} y2={sleepTop + sleepH * (1 - 8 / maxSleep)} strokeDasharray="2 3" />
-      <text x={L - 4} y={sleepTop + sleepH * (1 - 8 / maxSleep) + 3} textAnchor="end">8h</text>
-      <text x={L - 4} y={sleepTop + sleepH + 3} textAnchor="end">0</text>
-      {days.map((d, i) => {
-        const m = byDate.get(d);
-        if (!m) return null;
-        const sleep = m.sleep_hours == null ? null : Math.min(maxSleep, m.sleep_hours);
-        return (
-          <g key={d}>
-            <title>{`${fmtShort(noon(d))} — ${moodSummary(m)}`}</title>
-            {m.elevation > 0 && <rect x={x(i)} y={mid - m.elevation * unit} width={bw} height={m.elevation * unit} rx="1.5" fill="var(--up)" />}
-            {m.depression > 0 && <rect x={x(i)} y={mid} width={bw} height={m.depression * unit} rx="1.5" fill="var(--down)" />}
-            {m.elevation === 0 && m.depression === 0 && <circle cx={x(i) + bw / 2} cy={mid} r="2" fill="var(--accent)" />}
-            {sleep != null && <rect x={x(i)} y={sleepTop + sleepH * (1 - sleep / maxSleep)} width={bw} height={Math.max(1, sleepH * (sleep / maxSleep))} rx="1.5" fill="var(--muted)" />}
-          </g>
-        );
-      })}
-      {[0, 10, 20, DAYS - 1].map((i) => <text key={i} x={x(i) + bw / 2} y={172} textAnchor={i === 0 ? 'start' : i === DAYS - 1 ? 'end' : 'middle'}>{fmtShort(noon(days[i]))}</text>)}
-    </svg>
-  );
-}
-
-function exportCsv(entries) {
-  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['data', 'depressao_0a3', 'elevacao_0a3', 'irritabilidade_0a3', 'ansiedade_0a3', 'sono_horas', 'alcool', 'anotacao'],
-    ...entries.map((m) => [m.date, m.depression, m.elevation, m.irritability, m.anxiety, m.sleep_hours == null ? '' : String(m.sleep_hours).replace('.', ','), m.alcohol ? 'sim' : 'nao', m.note])];
-  const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+function download(name, type, text) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `humor-${dateKey(new Date())}.csv`;
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
 }
 
-function Mood() {
+function exportCsv(entries) {
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const dec = (v) => (v == null ? '' : String(v).replace('.', ','));
+  const rows = [['data', 'depressao_0a3', 'elevacao_0a3', 'irritabilidade_0a3', 'ansiedade_0a3', 'energia_-2a2', 'deitou', 'acordou', 'sono_horas', 'alcool', 'anotacao'],
+    ...entries.map((m) => [m.date, m.depression, m.elevation, m.irritability, m.anxiety, m.energy ?? '', m.bed_time ?? '', m.wake_time ?? '', dec(m.sleep_hours), m.alcohol ? 'sim' : 'nao', m.note])];
+  download(`humor-${dateKey(new Date())}.csv`, 'text/csv;charset=utf-8', '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n'));
+}
+
+/** Arquivo de calendário com um lembrete diário para cada horário de medicação. */
+function exportIcs(meds) {
+  const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  const day = dateKey(new Date()).replace(/-/g, '');
+  const esc = (t) => String(t).replace(/[\;,]/g, (c) => `\\${c}`);
+  const events = meds.filter((m) => m.active && !m.as_needed).flatMap((m) => m.times.map((t) => [
+    'BEGIN:VEVENT',
+    `UID:treinos-med-${m.id}-${t.replace(':', '')}@treinos`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${day}T${t.replace(':', '')}00`, // horário local do aparelho
+    'DURATION:PT5M',
+    'RRULE:FREQ=DAILY',
+    `SUMMARY:${esc(`Medicação: ${m.name}${m.dose ? ` ${m.dose}` : ''}`)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`Hora de tomar ${m.name}`)}`, 'TRIGGER:PT0M', 'END:VALARM',
+    'END:VEVENT',
+  ].join('\r\n')));
+  download('lembretes-medicacoes.ics', 'text/calendar;charset=utf-8', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//treinos//pt-BR', ...events, 'END:VCALENDAR'].join('\r\n'));
+}
+
+function Overview({ version }) {
+  const days = useMemo(() => lastDays(DAYS), []);
+  const { data: entries } = useLoad('/mood', [version]);
+  const { data: meds } = useLoad('/medications', [version]);
+  const { data: logs } = useLoad(`/medication-logs?since=${days[0]}`, [version]);
+  const { data: events } = useLoad('/medication-events', [version]);
+  const { data: workouts } = useLoad('/workouts');
+  return (
+    <div className="card stack">
+      <div className="row between">
+        <b>Últimos {DAYS} dias</b>
+        <a className="btn sm" href="#/saude/relatorio">Relatório para consulta</a>
+      </div>
+      <MoodChart days={days} entries={entries ?? []} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} />
+      <ChartLegend />
+    </div>
+  );
+}
+
+function Mood({ onChange }) {
   const today = dateKey(new Date());
   const { data: entries, error, reload } = useLoad('/mood');
   const [date, setDate] = useState(today);
@@ -70,10 +77,14 @@ function Mood() {
   // Ao trocar a data (ou recarregar), mostra o que já está registrado naquele dia.
   useEffect(() => {
     const e = entries?.find((m) => m.date === date);
-    setForm(e ? { ...e, sleep_hours: e.sleep_hours ?? '' } : EMPTY);
+    setForm(e ? { ...EMPTY, ...e, sleep_hours: e.sleep_hours ?? '', bed_time: e.bed_time ?? '', wake_time: e.wake_time ?? '' } : EMPTY);
   }, [entries, date]);
 
   const complete = SCALES.every((s) => form[s.key] !== null);
+  const computed = sleepBetween(form.bed_time, form.wake_time);
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  // Ao mudar os horários, as horas passam a ser calculadas por eles.
+  const setTime = (key) => (e) => setForm({ ...form, [key]: e.target.value, sleep_hours: '' });
   const save = async (e) => {
     e.preventDefault();
     try {
@@ -82,6 +93,7 @@ function Mood() {
       setMsg('Registro salvo.');
       setTimeout(() => setMsg(''), 2500);
       reload();
+      onChange?.();
     } catch (x) { setErr(x.message); }
   };
   const recent = [...(entries ?? [])].reverse().slice(0, 10);
@@ -92,16 +104,18 @@ function Mood() {
         <label className="field">Dia<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required /></label>
         {SCALES.map((s) => <Scale key={s.key} label={s.label} hint={s.hint} value={form[s.key]} onChange={(v) => setForm({ ...form, [s.key]: v })} />)}
         <p className="muted small">Leve: perceptível, sem atrapalhar a rotina. Moderado: atrapalha a rotina. Grave: impede a rotina.</p>
-        <div className="row">
-          <label className="field" style={{ width: 150 }}>Horas de sono
-            <input type="number" step="0.5" min="0" max="24" inputMode="decimal" value={form.sleep_hours} onChange={(e) => setForm({ ...form, sleep_hours: e.target.value })} placeholder="ex.: 7,5" />
-          </label>
-          <label className="row grow" style={{ alignSelf: 'flex-end', minHeight: 40 }}>
-            <input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={form.alcohol} onChange={(e) => setForm({ ...form, alcohol: e.target.checked })} /> Álcool ou outras substâncias
+        <Scale label="Energia" hint="opcional" levels={ENERGY} optional value={form.energy} onChange={(v) => setForm({ ...form, energy: v })} />
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="field grow">Deitou<input type="time" value={form.bed_time} onChange={setTime('bed_time')} /></label>
+          <label className="field grow">Acordou<input type="time" value={form.wake_time} onChange={setTime('wake_time')} /></label>
+          <label className="field grow">Horas de sono
+            <input type="number" step="0.25" min="0" max="24" inputMode="decimal" value={form.sleep_hours} onChange={set('sleep_hours')} placeholder={computed != null ? fmtHours(computed) : 'ex.: 7,5'} />
           </label>
         </div>
+        {computed != null && form.sleep_hours === '' && <p className="muted small">Pelos horários: {fmtHours(computed)} h de sono. Preencha o campo para corrigir.</p>}
+        <label className="row"><input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={form.alcohol} onChange={(e) => setForm({ ...form, alcohol: e.target.checked })} /> Álcool ou outras substâncias</label>
         <label className="field">Anotação (opcional)
-          <textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={1000} placeholder="Eventos do dia, estresse, mudanças de rotina…" />
+          <textarea value={form.note} onChange={set('note')} maxLength={1000} placeholder="Eventos do dia, estresse, mudanças de rotina…" />
         </label>
         {(error || err) && <p className="error small" role="alert">{error?.message || err}</p>}
         {msg && <p className="small" role="status" style={{ color: 'var(--accent)' }}>{msg}</p>}
@@ -111,24 +125,20 @@ function Mood() {
       {entries?.length > 0 && (
         <div className="card stack">
           <div className="row between">
-            <b>Últimos {DAYS} dias</b>
+            <b>Registros recentes</b>
             <button className="btn sm" onClick={() => exportCsv(entries)}>Exportar CSV</button>
           </div>
-          <MoodChart entries={entries} />
-          <p className="small muted">
-            <span style={{ color: 'var(--up)' }}>■</span> elevação (para cima) · <span style={{ color: 'var(--down)' }}>■</span> depressão (para baixo) · <span>■</span> horas de sono
-          </p>
           <div className="list">
             {recent.map((m) => (
               <div key={m.id} className="list-item" style={{ padding: '8px 0' }}>
-                <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => { setDate(m.date); window.scrollTo({ top: 0, behavior: 'smooth' }); }} title="Editar este dia">
-                  <span className="tabnum">{new Date(noon(m.date)).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span>
+                <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => { setDate(m.date); document.getElementById('humor')?.scrollIntoView({ behavior: 'smooth' }); }} title="Editar este dia">
+                  <span className="tabnum">{fmtDay(m.date)}</span>
                   <span className="muted small" style={{ display: 'block' }}>
-                    {moodSummary(m)}{m.irritability ? ` · Irritabilidade: ${LEVELS[m.irritability].toLowerCase()}` : ''}{m.anxiety ? ` · Ansiedade: ${LEVELS[m.anxiety].toLowerCase()}` : ''}{m.alcohol ? ' · Álcool/substâncias' : ''}
+                    {moodSummary(m)}{m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}{m.irritability ? ` · Irritabilidade: ${LEVELS[m.irritability].toLowerCase()}` : ''}{m.anxiety ? ` · Ansiedade: ${LEVELS[m.anxiety].toLowerCase()}` : ''}{m.energy != null ? ` · Energia: ${ENERGY[m.energy + 2].label.toLowerCase()}` : ''}{m.alcohol ? ' · Álcool/substâncias' : ''}
                   </span>
                   {m.note && <span className="small" style={{ display: 'block' }}>{m.note}</span>}
                 </button>
-                <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (window.confirm('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); reload(); } }}>✕</button>
+                <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (window.confirm('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); reload(); onChange?.(); } }}>✕</button>
               </div>
             ))}
           </div>
@@ -177,16 +187,60 @@ function MedicationForm({ initial, onSaved, onCancel }) {
   );
 }
 
-function Medications() {
+function MedicationHistory({ version, onChange }) {
+  const { data: events, error } = useLoad('/medication-events', [version]);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ date: dateKey(new Date()), medication_name: '', description: '' });
+  const [err, setErr] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    try { await api('/medication-events', { method: 'POST', body: form }); setAdding(false); setErr(''); setForm({ ...form, medication_name: '', description: '' }); onChange(); } catch (x) { setErr(x.message); }
+  };
+  const list = [...(events ?? [])].reverse();
+  return (
+    <div className="card stack">
+      <div className="row between">
+        <b>Histórico de mudanças</b>
+        <button className="btn sm" onClick={() => setAdding(!adding)}>+ Anotar</button>
+      </div>
+      <p className="muted small">Início, mudanças de dose e pausas entram aqui sozinhos e aparecem como linhas tracejadas no gráfico.</p>
+      {adding && (
+        <form className="stack" onSubmit={submit}>
+          <div className="row">
+            <label className="field" style={{ width: 150 }}>Data<input type="date" value={form.date} max={dateKey(new Date())} onChange={(e) => setForm({ ...form, date: e.target.value })} required /></label>
+            <label className="field grow">Medicação<input value={form.medication_name} onChange={(e) => setForm({ ...form, medication_name: e.target.value })} required maxLength={80} /></label>
+          </div>
+          <label className="field">O que mudou<input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="ex.: dose reduzida por orientação médica" required maxLength={300} /></label>
+          {err && <p className="error small" role="alert">{err}</p>}
+          <button className="btn primary">Salvar anotação</button>
+        </form>
+      )}
+      {error && <p className="error small">{error.message}</p>}
+      {events && list.length === 0 && <p className="muted small">Nenhuma mudança registrada.</p>}
+      <div className="list">
+        {list.slice(0, 15).map((e) => (
+          <div key={e.id} className="list-item" style={{ padding: '8px 0' }}>
+            <span className="grow">
+              <span className="tabnum small muted">{fmtDay(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span> <b>{e.medication_name}</b>
+              <span className="small" style={{ display: 'block' }}>{e.description}</span>
+            </span>
+            <button className="icon-btn" aria-label="Excluir anotação" onClick={async () => { if (window.confirm('Excluir esta entrada do histórico?')) { await api(`/medication-events/${e.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Medications({ version, bump }) {
   const today = dateKey(new Date());
   const weekAgo = dateKey(addDays(new Date(), -6));
-  const [version, setVersion] = useState(0);
   const { data: meds, error } = useLoad('/medications', [version]);
-  const [tick, setTick] = useState(0); // doses marcadas em "Medicações de hoje" atualizam a adesão
-  const { data: logs } = useLoad(`/medication-logs?since=${weekAgo}`, [version, tick]);
+  const { data: logs } = useLoad(`/medication-logs?since=${weekAgo}`, [version]);
   const [editing, setEditing] = useState(null); // null | 'new' | id
-  const bump = () => { setEditing(null); setVersion((v) => v + 1); };
+  const saved = () => { setEditing(null); bump(); };
   const week = useMemo(() => (meds && logs ? adherence(meds, logs, weekAgo, today) : null), [meds, logs, weekAgo, today]);
+  const scheduled = (meds ?? []).some((m) => m.active && !m.as_needed);
 
   const toggle = async (m) => { await api(`/medications/${m.id}`, { method: 'PUT', body: { ...m, active: !m.active } }); bump(); };
   const remove = async (m) => {
@@ -197,7 +251,7 @@ function Medications() {
 
   return (
     <>
-      <MedsToday version={version} onChange={() => setTick((t) => t + 1)} />
+      <MedsToday version={version} onChange={bump} />
       {week?.percent != null && (
         <div className="stat"><b>{week.percent}%</b><span>das doses com horário fixo tomadas nos últimos 7 dias ({week.done} de {week.expected})</span></div>
       )}
@@ -206,10 +260,10 @@ function Medications() {
         <button className="btn sm" onClick={() => setEditing('new')}>+ Nova</button>
       </div>
       {error && <p className="error small">{error.message}</p>}
-      {editing === 'new' && <MedicationForm onSaved={bump} onCancel={() => setEditing(null)} />}
+      {editing === 'new' && <MedicationForm onSaved={saved} onCancel={() => setEditing(null)} />}
       {meds?.length === 0 && editing !== 'new' && <p className="empty">Cadastre as medicações que você usa para marcar as doses de cada dia.</p>}
       {(meds ?? []).map((m) => (editing === m.id ? (
-        <MedicationForm key={m.id} initial={m} onSaved={bump} onCancel={() => setEditing(null)} />
+        <MedicationForm key={m.id} initial={m} onSaved={saved} onCancel={() => setEditing(null)} />
       ) : (
         <div key={m.id} className="card stack" style={{ opacity: m.active ? 1 : 0.6 }}>
           <div>
@@ -223,18 +277,64 @@ function Medications() {
           </div>
         </div>
       )))}
+      {scheduled && (
+        <div className="card stack">
+          <b>Lembretes no celular</b>
+          <p className="muted small">Baixe um arquivo de calendário com um alarme diário para cada horário e abra-o no celular: o próprio calendário do aparelho passa a avisar, mesmo com o app fechado. Se os horários mudarem, apague os eventos antigos e baixe de novo.</p>
+          <button className="btn" onClick={() => exportIcs(meds)}>Baixar lembretes (.ics)</button>
+        </div>
+      )}
+      <MedicationHistory version={version} onChange={bump} />
+    </>
+  );
+}
+
+function Habits({ version, bump }) {
+  const weekAgo = dateKey(addDays(new Date(), -6));
+  const { data: habits, error } = useLoad('/habits', [version]);
+  const { data: logs } = useLoad(`/habit-logs?since=${weekAgo}`, [version]);
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const add = async (e) => {
+    e.preventDefault();
+    try { await api('/habits', { method: 'POST', body: { name } }); setName(''); setErr(''); bump(); } catch (x) { setErr(x.message); }
+  };
+  return (
+    <>
+      <HabitsToday version={version} onChange={bump} />
+      <form className="row" onSubmit={add}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Novo hábito (ex.: beber 2 L de água)" aria-label="Nome do novo hábito" maxLength={60} required />
+        <button className="btn">Adicionar</button>
+      </form>
+      {(error || err) && <p className="error small" role="alert">{error?.message || err}</p>}
+      {(habits ?? []).map((h) => (
+        <div key={h.id} className="card row between" style={{ opacity: h.active ? 1 : 0.6 }}>
+          <span className="grow">
+            <b className="truncate" style={{ display: 'block' }}>{h.name}</b>
+            <span className="muted small">{(logs ?? []).filter((l) => l.habit_id === h.id).length} de 7 dias{h.active ? '' : ' · pausado'}</span>
+          </span>
+          <button className="btn sm" onClick={async () => { await api(`/habits/${h.id}`, { method: 'PUT', body: { ...h, active: !h.active } }); bump(); }}>{h.active ? 'Pausar' : 'Retomar'}</button>
+          <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (window.confirm(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}>✕</button>
+        </div>
+      ))}
     </>
   );
 }
 
 export default function Health() {
+  // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).
+  const [version, setVersion] = useState(0);
+  const bump = () => setVersion((v) => v + 1);
   return (
     <>
       <h1>Saúde</h1>
-      <p className="section-title">Humor</p>
-      <Mood />
+      <Overview version={version} />
+      <p className="section-title" id="humor">Humor e sono</p>
+      <Mood onChange={bump} />
       <p className="section-title">Medicações</p>
-      <Medications />
+      <Medications version={version} bump={bump} />
+      <p className="section-title">Hábitos</p>
+      <Habits version={version} bump={bump} />
       <p className="section-title">Medidas corporais</p>
       <Measurements />
       <p className="muted small center" style={{ marginTop: 8 }}>

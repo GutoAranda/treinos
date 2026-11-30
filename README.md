@@ -8,21 +8,25 @@ então tudo sincroniza entre celular e computador. Não há servidor próprio.
 
 ## Funcionalidades
 
-- **Rotinas**: monte treinos com exercícios, séries, repetições-alvo e descanso por exercício.
-- **Plano semanal**: associe uma rotina a cada dia da semana; a tela inicial mostra o treino do dia.
-- **Registro de treino**: carga e repetições por série, valores do treino anterior ao lado, tipos de série
-  (normal, aquecimento, drop set, até a falha), anotações e salvamento automático.
-- **Timer de descanso**: inicia ao concluir uma série, com ajuste de ±15s, aviso sonoro e vibração.
-- **Histórico**: calendário mensal e detalhe de cada treino (duração, volume, séries).
-- **Exercícios**: biblioteca com 64 exercícios, filtro por grupo muscular e exercícios personalizados.
-  Cada exercício tem recordes pessoais e gráfico de evolução (1RM estimado, carga máxima, volume).
-- **Histórico editável**: corrija nome, data, duração, exercícios e séries de treinos já concluídos.
-- **Progresso**: treinos, volume e minutos por semana e séries por grupo muscular.
-- **Diário de humor**: registro diário com escalas de 0 a 3, horas de sono e anotação; gráfico de 30 dias
-  e exportação em CSV.
-- **Medicações**: cadastro com horários fixos ou uso "se necessário", marcação das doses do dia e adesão
-  dos últimos 7 dias.
-- **Medidas corporais**: peso, gordura e cintura.
+**Treinos**
+- Rotinas com séries, repetições-alvo, descanso por exercício e supersets; plano semanal por dia.
+- Registro de treino com valores do treino anterior, tipos de série, anotações e salvamento automático.
+- Timer de descanso, aviso de recorde pessoal, sugestão de aumento de carga ao bater a meta,
+  reordenação de exercícios e calculadora de anilhas.
+- Cardio com tempo e distância; cargas em kg ou lb.
+- Histórico com calendário, treinos editáveis, recordes e gráficos de evolução por exercício.
+
+**Saúde**
+- Diário de humor e sono: escalas de 0 a 3, energia, horário de dormir e acordar, anotação.
+- Medicações: horários fixos ou "se necessário", doses do dia, adesão, histórico de mudanças
+  e lembretes exportáveis para o calendário do celular (.ics).
+- Hábitos diários e medidas corporais.
+- Visão combinada de 30 dias (humor, sono, doses, treinos) e relatório por período para imprimir ou salvar em PDF.
+
+**Geral**
+- Instalável na tela de início e utilizável sem internet: os dados já carregados ficam disponíveis e
+  treinos podem ser registrados offline, subindo quando a conexão volta. Humor, medicações e hábitos exigem conexão.
+- Backup completo em arquivo (exportar e restaurar) e troca de senha pelo app.
 
 O app é um diário pessoal: não interpreta os dados nem substitui avaliação profissional.
 

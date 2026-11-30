@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
-import { SET_TYPES } from '../util.js';
+import { SET_TYPES, getUnit, isCardio, mapWeights, toDisplay, toKg } from '../util.js';
 
 const TYPE_CYCLE = ['normal', 'warmup', 'drop', 'failure'];
 
@@ -21,7 +21,7 @@ export default function EditWorkout({ id }) {
     api(`/workouts/${id}`).then((data) => {
       if (!data.finished_at) { window.location.hash = '#/treino'; return; }
       setW({
-        ...data,
+        ...mapWeights(data, toDisplay),
         start: toLocalInput(data.started_at),
         minutes: Math.max(1, Math.round((new Date(data.finished_at) - new Date(data.started_at)) / 60000)),
       });
@@ -42,9 +42,9 @@ export default function EditWorkout({ id }) {
         started_at: new Date(w.start).toISOString(),
         duration_minutes: w.minutes,
         // Em um treino concluído, toda série listada conta como feita; linhas vazias são ignoradas.
-        exercises: w.exercises.map((x) => ({
+        exercises: mapWeights(w, toKg).exercises.map((x) => ({
           ...x,
-          sets: x.sets.filter((s) => (s.weight ?? '') !== '' || (s.reps ?? '') !== '').map((s) => ({ ...s, done: true })),
+          sets: x.sets.filter((s) => ['weight', 'reps', 'minutes', 'km'].some((k) => (s[k] ?? '') !== '')).map((s) => ({ ...s, done: true })),
         })),
       } });
       window.location.hash = `#/historico/${id}`;
@@ -83,7 +83,7 @@ export default function EditWorkout({ id }) {
               <button type="button" className="icon-btn" aria-label={`Remover ${x.name}`} onClick={() => update((n) => { n.exercises.splice(xi, 1); })}>✕</button>
             </div>
             <table className="sets">
-              <thead><tr><th style={{ width: 40 }}>Série</th><th>kg</th><th>Reps</th><th style={{ width: 30 }} /></tr></thead>
+              <thead><tr><th style={{ width: 40 }}>Série</th><th>{isCardio(x) ? 'min' : getUnit()}</th><th>{isCardio(x) ? 'km' : 'Reps'}</th><th style={{ width: 30 }} /></tr></thead>
               <tbody>
                 {x.sets.map((s, si) => (
                   <tr key={si}>
@@ -93,10 +93,10 @@ export default function EditWorkout({ id }) {
                         {SET_TYPES[s.type].short ?? x.sets.slice(0, si + 1).filter((t) => t.type !== 'warmup').length}
                       </button>
                     </td>
-                    <td><input type="number" inputMode="decimal" step="any" min="0" value={s.weight ?? ''} aria-label={`Carga da série ${si + 1} de ${x.name}`}
-                      onChange={(e) => update((n) => { n.exercises[xi].sets[si].weight = e.target.value; })} /></td>
-                    <td><input type="number" inputMode="numeric" step="1" min="0" value={s.reps ?? ''} aria-label={`Repetições da série ${si + 1} de ${x.name}`}
-                      onChange={(e) => update((n) => { n.exercises[xi].sets[si].reps = e.target.value; })} /></td>
+                    {(isCardio(x) ? [['minutes', 'Minutos'], ['km', 'Quilômetros']] : [['weight', 'Carga'], ['reps', 'Repetições']]).map(([key, label]) => (
+                      <td key={key}><input type="number" inputMode="decimal" step="any" min="0" value={s[key] ?? ''} aria-label={`${label} da série ${si + 1} de ${x.name}`}
+                        onChange={(e) => update((n) => { n.exercises[xi].sets[si][key] = e.target.value; })} /></td>
+                    ))}
                     <td><button type="button" className="icon-btn" style={{ width: 28 }} aria-label={`Excluir série ${si + 1} de ${x.name}`} onClick={() => update((n) => { n.exercises[xi].sets.splice(si, 1); })}>−</button></td>
                   </tr>
                 ))}
