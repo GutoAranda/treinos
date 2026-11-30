@@ -1,95 +1,189 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { sleepBetween } from '../data/logic.js';
 import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 
 const MOODS = [
-  { v: -3, name: 'Depressão grave' }, { v: -2, name: 'Depressão moderada' }, { v: -1, name: 'Depressão leve' },
+  { v: 3, name: 'Elevação grave' },
+  { v: 2, name: 'Elevação moderada' },
+  { v: 1, name: 'Elevação leve' },
   { v: 0, name: 'Estável' },
-  { v: 1, name: 'Elevação leve' }, { v: 2, name: 'Elevação moderada' }, { v: 3, name: 'Elevação grave' },
+  { v: -1, name: 'Depressão leve' },
+  { v: -2, name: 'Depressão moderada' },
+  { v: -3, name: 'Depressão grave' },
 ];
-const LEVELS = ['Nenhuma', 'Leve', 'Moderada', 'Grave'];
-const EMPTY = { depression: null, elevation: null, irritability: 0, anxiety: 0, energy: null, bed_time: '', wake_time: '', sleep_hours: null, alcohol: false, note: '' };
+const LEVELS = [
+  { value: 0, label: 'Nenhuma' },
+  { value: 1, label: 'Leve', hint: 'Perceptível, sem atrapalhar' },
+  { value: 2, label: 'Moderada', hint: 'Atrapalhou a rotina' },
+  { value: 3, label: 'Grave', hint: 'Impediu a rotina' },
+];
+const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, energy: null, bed_time: '', wake_time: '', sleep_hours: null, alcohol: null, note: '' };
 const noon = (date) => `${date}T12:00`;
+const moodColor = (v) => (v < 0 ? 'var(--down)' : v > 0 ? 'var(--up)' : 'var(--accent)');
+const moodOf = (m) => (m.depression > 0 && m.elevation > 0 ? null : m.elevation - m.depression);
+export const moodTitle = (m) => (moodOf(m) === null ? 'Estado misto' : MOODS.find((x) => x.v === moodOf(m)).name);
 
-function Dots({ label, value, onChange, levels = LEVELS.map((l, i) => ({ value: i, label: l })), optional = false, five = false }) {
+/** Lista de opções grandes; tocar em uma responde a pergunta. */
+function Options({ label, options, value, onPick }) {
   return (
-    <div>
-      <div className="field-label">{label}{optional && <span>opcional</span>}</div>
-      <div className={`dots${five ? ' five' : ''}`} role="radiogroup" aria-label={label}>
-        {levels.map((l) => (
-          <button key={l.value} type="button" role="radio" aria-checked={value === l.value} className={value === l.value ? 'on' : ''}
-            onClick={() => onChange(optional && value === l.value ? null : l.value)}>{l.label}</button>
-        ))}
+    <div className="opts" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={`opt${value === o.value ? ' on' : ''}`} onClick={() => onPick(o.value)}>
+          {o.color && <i style={{ background: o.color }} />}
+          <span className="grow"><b>{o.label}</b>{o.hint && <span className="muted small">{o.hint}</span>}</span>
+          <span className="opt-mark" aria-hidden="true">{value === o.value ? '✓' : ''}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Check-in guiado: uma pergunta por tela, com voltar e avançar.
+ * Tocar em uma opção já leva à próxima pergunta. Nada é gravado até concluir.
+ */
+function Flow({ date, initial, lastSleep, onClose, onSaved }) {
+  const [a, setA] = useState(initial ? { ...EMPTY, ...initial, bed_time: initial.bed_time ?? '', wake_time: initial.wake_time ?? '' } : EMPTY);
+  const [mixed, setMixed] = useState(!!initial && initial.depression > 0 && initial.elevation > 0);
+  const [i, setI] = useState(0);
+  const [times, setTimes] = useState(!!(initial?.bed_time || initial?.wake_time));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const steps = useMemo(() => [
+    ...(mixed
+      ? [{ key: 'depression', title: 'Quanto de depressão você sentiu?', hint: 'Tristeza, falta de energia ou de interesse.' },
+        { key: 'elevation', title: 'E quanto de elevação?', hint: 'Euforia, aceleração, energia ou confiança acima do normal.' }]
+      : [{ key: 'mood', title: 'Como esteve seu humor?' }]),
+    { key: 'sleep', title: 'Quanto você dormiu?', optional: true },
+    { key: 'irritability', title: 'Sentiu irritabilidade?' },
+    { key: 'anxiety', title: 'Sentiu ansiedade?' },
+    { key: 'energy', title: 'Como esteve sua energia?', optional: true },
+    { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
+    { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
+  ], [mixed]);
+  const step = steps[Math.min(i, steps.length - 1)];
+  const last = i >= steps.length - 1;
+  const computed = sleepBetween(a.bed_time, a.wake_time);
+  const sleep = a.sleep_hours ?? computed;
+  const answered = {
+    mood: a.depression !== null && a.elevation !== null, depression: a.depression !== null, elevation: a.elevation !== null,
+    sleep: sleep != null, irritability: a.irritability !== null, anxiety: a.anxiety !== null, energy: a.energy !== null, alcohol: a.alcohol !== null, note: !!a.note.trim(),
+  };
+  const started = Object.values(answered).some(Boolean);
+
+  const next = () => setI((n) => Math.min(n + 1, steps.length - 1));
+  // Responder leva à próxima pergunta depois de um instante, para dar tempo de ver a escolha.
+  const pick = (patch) => { setA((cur) => ({ ...cur, ...patch })); setTimeout(next, 220); };
+  const close = () => { if (!started || window.confirm('Sair sem salvar este check-in?')) onClose(); };
+  const finish = async () => {
+    setBusy(true);
+    try {
+      await api('/mood', { method: 'POST', body: { ...a, alcohol: !!a.alcohol, date } });
+      onSaved();
+    } catch (x) { setError(x.message); setBusy(false); }
+  };
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden'; // a página de trás não rola enquanto o check-in está aberto
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stepSleep = (delta) => setA({ ...a, sleep_hours: sleep == null ? Number(lastSleep) : Math.min(24, Math.max(0, Number(sleep) + delta)) });
+  const canAdvance = step.optional || answered[step.key];
+  const dayLabel = date === dateKey(new Date()) ? 'Hoje' : new Date(noon(date)).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  return (
+    <div className="flow-bg" onClick={close}>
+      <div className="flow" role="dialog" aria-modal="true" aria-label="Check-in do dia" onClick={(e) => e.stopPropagation()}>
+        <div className="flow-top">
+          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Pergunta anterior">←</button>
+          <div className="flow-bar" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={i + 1} aria-label={`Pergunta ${i + 1} de ${steps.length}`}>
+            {steps.map((s, n) => <i key={s.key} className={n <= i ? 'on' : ''} />)}
+          </div>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Fechar check-in">✕</button>
+        </div>
+
+        <div className="flow-body" key={step.key}>
+          <p className="eyebrow"><span data-cap="">{dayLabel}</span> · pergunta {i + 1} de {steps.length}{step.optional ? ' · opcional' : ''}</p>
+          <h1>{step.title}</h1>
+          {step.hint && <p className="muted">{step.hint}</p>}
+
+          {step.key === 'mood' && (
+            <>
+              <Options label="Humor" value={answered.mood ? a.elevation - a.depression : null}
+                options={MOODS.map((m) => ({ value: m.v, label: m.name, color: moodColor(m.v) }))}
+                onPick={(v) => pick({ depression: Math.max(0, -v), elevation: Math.max(0, v) })} />
+              <button type="button" className="disclose" onClick={() => { setMixed(true); setA({ ...a, depression: null, elevation: null }); }}>Senti depressão e elevação no mesmo dia</button>
+            </>
+          )}
+          {(step.key === 'depression' || step.key === 'elevation') && (
+            <>
+              <Options label={step.key === 'depression' ? 'Depressão' : 'Elevação'} value={a[step.key]} options={LEVELS} onPick={(v) => pick({ [step.key]: v })} />
+              {step.key === 'depression' && <button type="button" className="disclose" onClick={() => { setMixed(false); setI(0); setA({ ...a, depression: null, elevation: null }); }}>Voltar para a pergunta única de humor</button>}
+            </>
+          )}
+          {step.key === 'irritability' && <Options label="Irritabilidade" value={a.irritability} options={LEVELS} onPick={(v) => pick({ irritability: v })} />}
+          {step.key === 'anxiety' && <Options label="Ansiedade" value={a.anxiety} options={LEVELS} onPick={(v) => pick({ anxiety: v })} />}
+          {step.key === 'energy' && <Options label="Energia" value={a.energy} options={[...ENERGY].reverse()} onPick={(v) => pick({ energy: v })} />}
+          {step.key === 'alcohol' && <Options label="Álcool ou outras substâncias" value={a.alcohol} options={[{ value: false, label: 'Não' }, { value: true, label: 'Sim' }]} onPick={(v) => pick({ alcohol: v })} />}
+          {step.key === 'sleep' && (
+            <div className="stack center" style={{ alignItems: 'center', gap: 20 }}>
+              <div className="stepper big" role="group" aria-label="Horas de sono">
+                <button type="button" onClick={() => stepSleep(-0.5)} aria-label="Menos meia hora de sono">−</button>
+                <output aria-live="polite">{sleep == null ? '— h' : `${fmtHours(sleep)} h`}</output>
+                <button type="button" onClick={() => stepSleep(0.5)} aria-label="Mais meia hora de sono">+</button>
+              </div>
+              {times ? (
+                <div className="row" style={{ width: '100%' }}>
+                  <label className="field grow">Deitou<input type="time" value={a.bed_time} onChange={(e) => setA({ ...a, bed_time: e.target.value, sleep_hours: null })} /></label>
+                  <label className="field grow">Acordou<input type="time" value={a.wake_time} onChange={(e) => setA({ ...a, wake_time: e.target.value, sleep_hours: null })} /></label>
+                </div>
+              ) : <button type="button" className="disclose" onClick={() => setTimes(true)}>Informar horário de dormir e acordar</button>}
+            </div>
+          )}
+          {step.key === 'note' && (
+            <textarea value={a.note} onChange={(e) => setA({ ...a, note: e.target.value })} maxLength={1000} rows={5} autoFocus
+              aria-label="Anotação do dia" placeholder="Eventos do dia, estresse, mudanças de rotina…" />
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
+
+        <div className="flow-foot">
+          {last
+            ? <button type="button" className="btn primary block" onClick={finish} disabled={busy}>{busy ? 'Salvando…' : 'Concluir check-in'}</button>
+            : <button type="button" className="btn primary block" onClick={next} disabled={!canAdvance}>{step.optional && !answered[step.key] ? 'Pular' : 'Próxima'}</button>}
+        </div>
       </div>
     </div>
   );
 }
 
 /**
- * Check-in do dia: um toque no humor já registra; o resto é ajuste fino e salva sozinho.
- * Humor em uma régua só (depressão à esquerda, elevação à direita); "os dois" abre as duas escalas.
+ * Cartão do check-in: mostra o resumo do dia e abre o fluxo guiado.
+ * Com onDate, permite navegar entre dias (usado na aba Saúde).
  */
 export default function Checkin({ date: controlled, onDate, onChange }) {
   const today = dateKey(new Date());
   const date = controlled ?? today;
-  const { data: entries, error } = useLoad('/mood');
-  const [form, setForm] = useState(EMPTY);
-  const [mixed, setMixed] = useState(false);
-  const [more, setMore] = useState(false);
-  const [status, setStatus] = useState('');
-  const [err, setErr] = useState('');
-  const dirty = useRef(false);
-  const timer = useRef(null);
-  const latest = useRef({ form: EMPTY, date });
-
-  // Mostra o que já existe no dia; não atropela o que está sendo editado agora.
-  useEffect(() => {
-    if (dirty.current && latest.current.date === date) return;
-    const e = entries?.find((m) => m.date === date);
-    const next = e ? { ...EMPTY, ...e, bed_time: e.bed_time ?? '', wake_time: e.wake_time ?? '' } : EMPTY;
-    setForm(next);
-    setMixed(!!e && e.depression > 0 && e.elevation > 0);
-    setStatus(e ? 'Registrado' : '');
-    latest.current = { form: next, date };
-  }, [entries, date]);
-
-  const save = async () => {
-    const { form: f, date: d } = latest.current;
-    if (f.depression === null || f.elevation === null) return;
-    try {
-      await api('/mood', { method: 'POST', body: { ...f, date: d } });
-      dirty.current = false;
-      setErr('');
-      setStatus('Salvo');
-      onChange?.();
-    } catch (x) { setErr(x.message); }
-  };
-  // Ao trocar de dia ou sair da tela, grava o que estiver pendente.
-  useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; save(); } }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const change = (patch) => {
-    const next = { ...form, ...patch };
-    setForm(next);
-    latest.current = { form: next, date };
-    dirty.current = true;
-    if (next.depression === null || next.elevation === null) return;
-    setStatus('Salvando…');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => { timer.current = null; save(); }, 600);
-  };
-
-  const value = form.depression === null ? null : form.elevation - form.depression;
-  const pickMood = (v) => change({ depression: Math.max(0, -v), elevation: Math.max(0, v) });
+  const { data: entries, error, reload } = useLoad('/mood');
+  const [open, setOpen] = useState(false);
+  const entry = entries?.find((m) => m.date === date);
   const lastSleep = [...(entries ?? [])].reverse().find((m) => m.sleep_hours != null && m.date !== date)?.sleep_hours ?? 7;
-  const computed = sleepBetween(form.bed_time, form.wake_time);
-  const sleep = form.sleep_hours ?? computed;
-  const step = (delta) => change({ sleep_hours: sleep == null ? Number(lastSleep) : Math.min(24, Math.max(0, Number(sleep) + delta)) });
   const isToday = date === today;
-  const moodName = mixed
-    ? 'Estado misto'
-    : value === null ? 'Toque na régua para registrar o humor' : MOODS.find((m) => m.v === value)?.name ?? 'Estado misto';
+  const v = entry ? moodOf(entry) : null;
+  const facts = entry ? [
+    entry.sleep_hours != null && `${fmtHours(entry.sleep_hours)} h de sono`,
+    entry.irritability > 0 && `irritabilidade ${LEVELS[entry.irritability].label.toLowerCase()}`,
+    entry.anxiety > 0 && `ansiedade ${LEVELS[entry.anxiety].label.toLowerCase()}`,
+    entry.energy != null && `energia ${ENERGY[entry.energy + 2].label.toLowerCase()}`,
+    entry.alcohol && 'álcool/substâncias',
+  ].filter(Boolean) : [];
 
   return (
     <section className="card stack" aria-label="Check-in do dia">
@@ -97,74 +191,34 @@ export default function Checkin({ date: controlled, onDate, onChange }) {
         {onDate ? (
           <div className="row" style={{ gap: 2 }}>
             <button className="icon-btn" onClick={() => onDate(dateKey(addDays(new Date(noon(date)), -1)))} aria-label="Dia anterior">‹</button>
-            <b data-cap="">{isToday ? 'Hoje' : new Date(noon(date)).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
+            <h2 data-cap="">{isToday ? 'Hoje' : new Date(noon(date)).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
             <button className="icon-btn" disabled={isToday} onClick={() => onDate(dateKey(addDays(new Date(noon(date)), 1)))} aria-label="Dia seguinte">›</button>
           </div>
-        ) : <h2>Como foi o dia?</h2>}
-        <span className="saved" role="status">{status}</span>
+        ) : <h2>Check-in do dia</h2>}
+        {entry && <span className="tag ok">Feito</span>}
       </div>
-      {(error || err) && <p className="error small" role="alert">{error?.message || err}</p>}
+      {error && <p className="error small" role="alert">{error.message}</p>}
 
-      <div>
-        <div className="row between" style={{ marginBottom: 10 }}>
-          <span className={value === null && !mixed ? 'muted small' : 'mood-label'}>{moodName}</span>
-          <button type="button" className="disclose" aria-pressed={mixed} onClick={() => setMixed(!mixed)}>{mixed ? 'Usar régua única' : 'Senti os dois'}</button>
-        </div>
-        {mixed ? (
-          <div className="stack">
-            <Dots label="Depressão" value={form.depression} onChange={(v) => change({ depression: v, elevation: form.elevation ?? 0 })} />
-            <Dots label="Elevação" value={form.elevation} onChange={(v) => change({ elevation: v, depression: form.depression ?? 0 })} />
-          </div>
-        ) : (
-          <>
-            <div className="mood7" role="radiogroup" aria-label="Humor">
-              {MOODS.map((m) => {
-                const on = value === m.v;
-                const color = m.v < 0 ? 'var(--down)' : m.v > 0 ? 'var(--up)' : 'var(--accent)';
-                return (
-                  <button key={m.v} type="button" role="radio" aria-checked={on} aria-label={m.name} className={on ? 'on' : ''} onClick={() => pickMood(m.v)}>
-                    <i style={{ height: 34 + Math.abs(m.v) * 12, background: on ? color : `color-mix(in srgb, ${color} ${value === null ? 28 : 16}%, var(--surface-2))` }} />
-                    {m.v > 0 ? `+${m.v}` : m.v}
-                  </button>
-                );
-              })}
+      {entry ? (
+        <>
+          <div className="row" style={{ gap: 12 }}>
+            <i className="mood-chip" style={{ background: v === null ? 'linear-gradient(90deg, var(--down) 50%, var(--up) 50%)' : moodColor(v) }} />
+            <div className="grow">
+              <div className="mood-label">{moodTitle(entry)}</div>
+              {facts.length > 0 && <p className="muted small" data-cap="">{facts.join(' · ')}</p>}
             </div>
-            <div className="mood-ends"><span>Depressão</span><span>Estável</span><span>Elevação</span></div>
-          </>
-        )}
-      </div>
-
-      <div className="row between wrap">
-        <div>
-          <div className="field-label" style={{ marginBottom: 2 }}>Sono</div>
-          <span className="muted small">{form.bed_time && form.wake_time ? `${form.bed_time} – ${form.wake_time}` : 'horas dormidas'}</span>
-        </div>
-        <div className="stepper" role="group" aria-label="Horas de sono">
-          <button type="button" onClick={() => step(-0.5)} aria-label="Menos meia hora de sono">−</button>
-          <output aria-live="polite">{sleep == null ? '— h' : `${fmtHours(sleep)} h`}</output>
-          <button type="button" onClick={() => step(0.5)} aria-label="Mais meia hora de sono">+</button>
-        </div>
-      </div>
-
-      <div className="stack" style={{ gap: 14 }}>
-        <Dots label="Irritabilidade" value={form.irritability} onChange={(v) => change({ irritability: v })} />
-        <Dots label="Ansiedade" value={form.anxiety} onChange={(v) => change({ anxiety: v })} />
-      </div>
-
-      <button type="button" className="disclose" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Menos detalhes' : 'Mais detalhes: energia, horários, anotação'}</button>
-      {more && (
-        <div className="stack">
-          <Dots label="Energia" five optional levels={ENERGY} value={form.energy} onChange={(v) => change({ energy: v })} />
-          <div className="row">
-            <label className="field grow">Deitou<input type="time" value={form.bed_time} onChange={(e) => change({ bed_time: e.target.value, sleep_hours: null })} /></label>
-            <label className="field grow">Acordou<input type="time" value={form.wake_time} onChange={(e) => change({ wake_time: e.target.value, sleep_hours: null })} /></label>
           </div>
-          <label className="row"><input type="checkbox" checked={form.alcohol} onChange={(e) => change({ alcohol: e.target.checked })} /> Álcool ou outras substâncias</label>
-          <label className="field">Anotação
-            <textarea value={form.note} onChange={(e) => change({ note: e.target.value })} maxLength={1000} placeholder="Eventos do dia, estresse, mudanças de rotina…" />
-          </label>
-        </div>
+          {entry.note && <p className="small">{entry.note}</p>}
+          <div><button className="btn sm" onClick={() => setOpen(true)}>Editar respostas</button></div>
+        </>
+      ) : (
+        <>
+          <p className="muted">{entries ? (isToday ? 'Humor, sono e como foi o dia. Leva menos de um minuto.' : 'Nenhum registro neste dia.') : 'Carregando…'}</p>
+          <button className="btn primary block" onClick={() => setOpen(true)} disabled={!entries}>{isToday ? 'Fazer check-in' : 'Registrar este dia'}</button>
+        </>
       )}
+
+      {open && <Flow date={date} initial={entry} lastSleep={lastSleep} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); reload(); onChange?.(); }} />}
     </section>
   );
 }
