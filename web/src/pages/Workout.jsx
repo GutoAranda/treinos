@@ -75,6 +75,48 @@ function useRestTimer(alertRef) {
   return { rest, remaining, start, adjust, stop };
 }
 
+/**
+ * Fileira que aceita o gesto de arrastar para a direita (do número da série até o ✓).
+ * Rolagem vertical continua com o navegador; o toque simples nos campos e botões não muda.
+ */
+function SwipeRow({ className, disabled, onSwipe, children }) {
+  const el = useRef(null);
+  const g = useRef(null);
+  const reset = () => { g.current = null; if (el.current) { el.current.style.transform = ''; el.current.classList.remove('swiping', 'armed'); } };
+  const down = (e) => {
+    if (disabled || (e.pointerType === 'mouse' && (e.button !== 0 || e.target.closest('input, select')))) return;
+    g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, dx: 0 };
+  };
+  const move = (e) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { reset(); return; }
+      if (dx < 14 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      s.on = true;
+      try { el.current.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
+      el.current.classList.add('swiping');
+      document.activeElement?.blur?.();
+    }
+    s.dx = dx;
+    const limit = el.current.offsetWidth * 0.45;
+    el.current.style.transform = `translateX(${Math.max(0, Math.min(dx, limit)) * 0.5}px)`;
+    el.current.classList.toggle('armed', dx >= limit);
+  };
+  const up = (e) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    const fire = s.on && s.dx >= el.current.offsetWidth * 0.45;
+    const swiped = s.on;
+    reset();
+    if (swiped) { const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); }; window.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 80); }
+    if (fire) onSwipe();
+  };
+  return <div ref={el} className={className} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>{children}</div>;
+}
+
 const blankSet = () => ({ type: 'normal', weight: null, reps: null, done: false });
 const shown = (v) => (v == null ? '' : String(v));
 const TYPES = ['normal', 'warmup', 'drop', 'failure'];
@@ -190,12 +232,35 @@ export default function Workout() {
   const volume = doneSets.filter((s) => s.type !== 'warmup').reduce((a, s) => a + (Number(toKg(s.weight)) || 0) * (Number(s.reps) || 0), 0);
   const say = (text) => { setToast(text); setTimeout(() => setToast(''), 3500); };
 
-  const toggleDone = (xi, si) => {
+  /** Série anterior deste treino (se tiver algo preenchido) ou a mesma série do treino passado. */
+  const repeatSource = (ex, si) => {
+    const filled = (v) => v != null && v !== '';
+    const above = ex.sets[si - 1];
+    const prev = ex.previous[si] ?? (si === 0 ? ex.previous[0] : null);
+    if (isCardio(ex)) {
+      if (above && (filled(above.minutes) || filled(above.km))) return { minutes: above.minutes, km: above.km };
+      return prev && (filled(prev.minutes) || filled(prev.km)) ? { minutes: prev.minutes, km: prev.km } : null;
+    }
+    if (above && (filled(above.weight) || filled(above.reps))) return { weight: above.weight, reps: above.reps };
+    return prev && (filled(prev.weight) || filled(prev.reps)) ? { weight: toDisplay(prev.weight), reps: prev.reps } : null;
+  };
+
+  /** Gesto de arrastar a fileira: repete os dados e já conclui a série. */
+  const repeatSet = (xi, si) => {
+    const ex = w.exercises[xi];
+    if (ex.sets[si].done) return;
+    const src = repeatSource(ex, si);
+    if (!src) { say('Nada para repetir: preencha esta série.'); return; }
+    toggleDone(xi, si, src);
+  };
+
+  const toggleDone = (xi, si, fill = null) => {
     const ex = w.exercises[xi];
     const turningOn = !ex.sets[si].done;
     let record = false;
     update((n) => {
       const s = n.exercises[xi].sets[si];
+      if (fill) Object.assign(s, fill);
       if (turningOn && !isCardio(ex)) {
         // Campos vazios herdam a série anterior do mesmo treino ou do treino passado.
         const prev = ex.previous[si];
@@ -363,7 +428,7 @@ export default function Workout() {
                       onChange={(e) => update((n) => { n.exercises[xi].sets[si][k] = e.target.value; })} />
                   );
                   return (
-                    <div key={si} className={`setrow${rir ? ' rir' : ''}${s.done ? ' done' : ''}`}>
+                    <SwipeRow key={si} className={`setrow${rir ? ' rir' : ''}${s.done ? ' done' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
                       <div className="menu" style={{ justifySelf: 'center' }}>
                         <button className={`set-no ${s.type}`} aria-label={`Série ${si + 1}, ${SET_TYPES[s.type].label}. Opções`} aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>
                           {isRecord(s, x.best) ? '🏆' : (SET_TYPES[s.type].short ?? normalNo)}
@@ -385,7 +450,7 @@ export default function Workout() {
                         </select>
                       ) : <span />}
                       <button className={`set-check${s.done ? ' pop' : ''}`} onClick={() => toggleDone(xi, si)} aria-pressed={s.done} aria-label={`Concluir série ${si + 1}`}>✓</button>
-                    </div>
+                    </SwipeRow>
                   );
                 })}
               </div>

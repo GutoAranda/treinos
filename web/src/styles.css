@@ -459,6 +459,11 @@ tr.done .set-check { background: var(--accent); border-color: var(--accent); col
 .setgrid { display: flex; flex-direction: column; gap: 6px; }
 .setrow { display: grid; grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) var(--rir, 0px) 48px; gap: 6px; align-items: center; border-radius: 14px; padding: 3px; }
 .setrow.rir { --rir: 52px; }
+.setrow:not(.head) { touch-action: pan-y; }
+.setrow.swiping { background: var(--surface-2); transition: none; user-select: none; }
+.setrow.swiping.armed { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+.setrow:not(.swiping) { transition: transform 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .setrow:not(.swiping) { transition: none; } }
 .setrow.head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: center; padding-block: 0; }
 .setrow.done { background: var(--accent-soft); }
 .setrow input { text-align: center; padding: 6px 4px; min-height: 46px; font: 600 1.1rem var(--body); font-variant-numeric: tabular-nums; }
