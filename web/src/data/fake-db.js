@@ -2,8 +2,10 @@
 export function createFakeDb(seed = {}) {
   const tables = structuredClone(seed);
   let nextId = 1000;
+  const state = { offline: false }; // simula queda de rede
   const uniques = {
     workouts: (r, rows) => !r.finished_at && rows.some((o) => o !== r && !o.finished_at),
+    habit_logs: (r, rows) => rows.some((o) => o !== r && o.habit_id === r.habit_id && o.date === r.date),
     medication_logs: (r, rows) => !!r.slot && rows.some((o) => o !== r && o.medication_id === r.medication_id && o.date === r.date && o.slot === r.slot),
   };
 
@@ -12,6 +14,7 @@ export function createFakeDb(seed = {}) {
     const q = { op: 'select', filters: [], order: null, payload: null, conflict: null, single: null };
     const match = (row) => q.filters.every((f) => f(row));
     const exec = () => {
+      if (state.offline) return { data: null, error: { message: 'TypeError: Failed to fetch' } };
       const rows = tables[table];
       let out;
       if (q.op === 'select') out = rows.filter(match);
@@ -52,5 +55,5 @@ export function createFakeDb(seed = {}) {
     };
     return b;
   };
-  return { from, tables };
+  return { from, tables, state };
 }

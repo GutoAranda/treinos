@@ -46,6 +46,7 @@ export function cleanRoutine(body, exById) {
       target_sets: int(x.target_sets, 3, 1, 20),
       target_reps: str(x.target_reps, 20),
       rest_seconds: int(x.rest_seconds, 90, 0, 3600),
+      superset: !!x.superset, // emenda com o exercício seguinte, sem descanso entre eles
     };
   });
   return { name, notes: str(body.notes, 1000), exercises };
@@ -63,9 +64,17 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
       exercise_id: x.exercise_id,
       rest_seconds: int(x.rest_seconds, 90, 0, 3600),
       notes: str(x.notes, 500),
+      target_reps: str(x.target_reps, 20),
+      superset: !!x.superset,
       sets: sets.map((s) => {
         const reps = num(s.reps, 0, 1000);
-        return { type: SET_TYPES.includes(s.type) ? s.type : 'normal', weight: num(s.weight, 0, 2000), reps: reps === null ? null : Math.round(reps), done: !!s.done };
+        const set = { type: SET_TYPES.includes(s.type) ? s.type : 'normal', weight: num(s.weight, 0, 2000), reps: reps === null ? null : Math.round(reps), done: !!s.done };
+        // Cardio: tempo e distância no lugar de carga e repetições.
+        const minutes = num(s.minutes, 0, 1440);
+        const km = num(s.km, 0, 1000);
+        if (minutes !== null) set.minutes = minutes;
+        if (km !== null) set.km = km;
+        return set;
       }),
     });
   }
@@ -80,9 +89,36 @@ export function previousSets(exerciseId, finishedDesc, excludeId) {
   for (const w of finishedDesc) {
     if (w.id === excludeId) continue;
     const sets = w.exercises.filter((x) => x.exercise_id === exerciseId).flatMap(doneSets);
-    if (sets.length) return sets.map(({ type, weight, reps }) => ({ type, weight, reps }));
+    if (sets.length) return sets.map(({ done, ...rest }) => rest);
   }
   return [];
+}
+
+/** Melhores marcas anteriores do exercício (sem aquecimento), para avisar quando houver recorde. */
+export function bestMarks(exerciseId, finished, excludeId) {
+  const best = { weight: 0, one_rm: 0 };
+  for (const w of finished) {
+    if (w.id === excludeId) continue;
+    for (const s of w.exercises.filter((x) => x.exercise_id === exerciseId).flatMap(doneSets)) {
+      if (s.type === 'warmup' || !(s.weight > 0)) continue;
+      best.weight = Math.max(best.weight, s.weight);
+      if (s.reps > 0) best.one_rm = Math.max(best.one_rm, epley(s.weight, s.reps));
+    }
+  }
+  return best;
+}
+
+/**
+ * Sugestão de aumento de carga: se, da última vez, todas as séries normais chegaram ao topo
+ * da faixa de repetições (ex.: 12 em "8-12"), propõe a mesma carga mais um pequeno incremento.
+ */
+export function suggestProgression(previous, targetReps) {
+  const top = Number((String(targetReps ?? '').match(/\d+/g) ?? []).at(-1));
+  const sets = (previous ?? []).filter((s) => s.type === 'normal' && s.weight > 0 && s.reps > 0);
+  if (!top || !sets.length) return null;
+  const from = Math.max(...sets.map((s) => s.weight));
+  if (!sets.every((s) => s.weight === from && s.reps >= top)) return null;
+  return { from, weight: from + (from < 20 ? 1 : 2.5), sets: sets.length, reps: top };
 }
 
 /** Treino no formato usado pelas telas: com nomes dos exercícios e séries anteriores. */
@@ -94,6 +130,7 @@ export function hydrateWorkout(w, exById, finishedDesc) {
       name: exById.get(x.exercise_id)?.name ?? 'Exercício removido',
       muscle_group: exById.get(x.exercise_id)?.muscle_group ?? 'Outro',
       previous: previousSets(x.exercise_id, finishedDesc, w.id),
+      best: bestMarks(x.exercise_id, finishedDesc, w.id),
     })),
   };
 }
@@ -116,9 +153,12 @@ export function exerciseStats(exerciseId, finishedDesc) {
   for (const w of [...finishedDesc].reverse()) {
     const sets = w.exercises.filter((x) => x.exercise_id === exerciseId).flatMap(doneSets);
     if (!sets.length) continue;
-    const h = { workout_id: w.id, workout_name: w.name, date: w.started_at, sets: [], best_weight: 0, best_1rm: 0, volume: 0, max_reps: 0 };
+    const h = { workout_id: w.id, workout_name: w.name, date: w.started_at, sets: [], best_weight: 0, best_1rm: 0, volume: 0, max_reps: 0, km: 0, minutes: 0 };
     for (const s of sets) {
-      h.sets.push({ type: s.type, weight: s.weight, reps: s.reps });
+      const { done, ...shown } = s;
+      h.sets.push(shown);
+      h.km += s.km ?? 0;
+      h.minutes += s.minutes ?? 0;
       if (s.type === 'warmup') continue;
       const weight = s.weight ?? 0;
       const reps = s.reps ?? 0;
@@ -130,7 +170,7 @@ export function exerciseStats(exerciseId, finishedDesc) {
     history.push(h);
   }
   const best = (key) => history.reduce((acc, h) => (h[key] > (acc?.value ?? 0) ? { value: h[key], date: h.date } : acc), null);
-  return { history, records: { weight: best('best_weight'), one_rm: best('best_1rm'), volume: best('volume'), reps: best('max_reps') } };
+  return { history, records: { weight: best('best_weight'), one_rm: best('best_1rm'), volume: best('volume'), reps: best('max_reps'), km: best('km'), minutes: best('minutes') } };
 }
 
 /** Séries concluídas (sem aquecimento) por grupo muscular desde uma data. */
@@ -167,6 +207,13 @@ export function cleanDate(v) {
   return v;
 }
 
+/** Horas entre deitar e acordar (atravessando a meia-noite), em quartos de hora. */
+export function sleepBetween(bed, wake) {
+  if (!isTime(bed) || !isTime(wake)) return null;
+  const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  return Math.round((((min(wake) - min(bed) + 1440) % 1440) / 60) * 4) / 4;
+}
+
 export const MOOD_SCALES = ['depression', 'elevation', 'irritability', 'anxiety'];
 
 export function cleanMood(body) {
@@ -178,7 +225,11 @@ export function cleanMood(body) {
     }
     out[key] = Number(v);
   }
-  out.sleep_hours = num(body.sleep_hours, 0, 24);
+  out.bed_time = isTime(body.bed_time) ? body.bed_time : null;
+  out.wake_time = isTime(body.wake_time) ? body.wake_time : null;
+  out.sleep_hours = num(body.sleep_hours, 0, 24) ?? sleepBetween(out.bed_time, out.wake_time);
+  const energy = num(body.energy, -2, 2);
+  out.energy = energy === null ? null : Math.round(energy);
   out.alcohol = !!body.alcohol;
   out.note = str(body.note, 1000);
   return out;
@@ -222,4 +273,29 @@ export function adherence(medications, logs, from, to) {
     }
   }
   return { expected, done, percent: expected ? Math.round((done / expected) * 100) : null };
+}
+
+const describeSchedule = (m) => (m.as_needed ? 'se necessário' : m.times.join(', '));
+
+/** Descreve em texto o que mudou em uma medicação, para o histórico. Nulo se nada relevante mudou. */
+export function medicationChange(before, after) {
+  if (!before) return `Início${after.dose ? ` · ${after.dose}` : ''} · ${describeSchedule(after)}`;
+  const parts = [];
+  if (before.dose !== after.dose) parts.push(`Dose: ${before.dose || '—'} → ${after.dose || '—'}`);
+  if (describeSchedule(before) !== describeSchedule(after)) parts.push(`Horários: ${describeSchedule(before)} → ${describeSchedule(after)}`);
+  if (before.active !== after.active) parts.push(after.active ? 'Retomada' : 'Pausada');
+  return parts.length ? parts.join(' · ') : null;
+}
+
+export function cleanHabit(body) {
+  const name = str(body.name, 60);
+  if (!name) throw new AppError(400, 'Informe o nome do hábito.');
+  return { name, active: body.active !== false };
+}
+
+export function cleanEvent(body) {
+  const medication_name = str(body.medication_name, 80);
+  const description = str(body.description, 300);
+  if (!medication_name || !description) throw new AppError(400, 'Informe a medicação e o que mudou.');
+  return { date: cleanDate(body.date), medication_name, description };
 }
