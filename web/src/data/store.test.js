@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from './store.js';
 import { createFakeDb } from './fake-db.js';
-import { epley, num } from './logic.js';
+import { adherence, epley, num } from './logic.js';
 
 const seed = () => ({
   exercises: [
@@ -119,4 +119,84 @@ test('medidas: uma por data e validação', async () => {
   const all = await api('/measurements');
   assert.equal(all.length, 1);
   assert.equal(all[0].weight_kg, 79.5);
+});
+
+test('editar treino concluído: séries, data e duração', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const w = await api('/workouts', { method: 'POST', body: {} });
+  w.exercises = [{ exercise_id: 1, rest_seconds: 90, notes: '', sets: [{ type: 'normal', weight: 80, reps: 10, done: true }] }];
+  const done = await api(`/workouts/${w.id}`, { method: 'PUT', body: { ...w, finish: true } });
+
+  const edited = await api(`/workouts/${w.id}`, { method: 'PUT', body: {
+    ...done,
+    name: 'Corrigido',
+    started_at: '2026-11-20T10:00:00.000Z',
+    duration_minutes: 45,
+    exercises: [
+      { exercise_id: 1, sets: [{ type: 'normal', weight: '82,5', reps: 8, done: true }, { type: 'normal', weight: 85, reps: 6, done: true }] },
+      { exercise_id: 2, sets: [{ type: 'normal', weight: 30, reps: 12, done: true }] },
+    ],
+  } });
+  assert.equal(edited.name, 'Corrigido');
+  assert.equal(edited.started_at, '2026-11-20T10:00:00.000Z');
+  assert.equal(edited.finished_at, '2026-11-20T10:45:00.000Z');
+  assert.equal(edited.exercises.length, 2);
+
+  // os totais e recordes refletem a edição
+  const [summary] = await api('/workouts');
+  assert.equal(summary.duration_seconds, 45 * 60);
+  assert.equal(summary.volume, 82.5 * 8 + 85 * 6 + 30 * 12);
+  assert.equal((await api('/exercises/1/stats')).records.weight.value, 85);
+
+  await rejects(api(`/workouts/${w.id}`, { method: 'PUT', body: { ...edited, exercises: [] } }), 400);
+  await rejects(api(`/workouts/${w.id}`, { method: 'PUT', body: { ...edited, started_at: '2999-01-01T10:00:00Z', duration_minutes: 30 } }), 400);
+  await rejects(api(`/workouts/${w.id}`, { method: 'PUT', body: { ...edited, started_at: '2026-11-20T10:00:00Z', duration_minutes: 0 } }), 400);
+  assert.equal((await api(`/workouts/${w.id}`)).exercises.length, 2, 'edição recusada não altera o treino');
+});
+
+test('humor: registro diário com escalas separadas', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const base = { date: '2026-11-30', depression: 1, elevation: 0, irritability: 2, anxiety: 0 };
+  await rejects(api('/mood', { method: 'POST', body: { ...base, depression: 4 } }), 400);
+  await rejects(api('/mood', { method: 'POST', body: { ...base, elevation: null } }), 400);
+  await rejects(api('/mood', { method: 'POST', body: { ...base, date: '30/11/2026' } }), 400);
+  await api('/mood', { method: 'POST', body: { ...base, sleep_hours: '4,5', note: 'dormi pouco' } });
+  // estado misto: depressão e elevação no mesmo dia; regravar o dia substitui o registro
+  await api('/mood', { method: 'POST', body: { ...base, elevation: 2, sleep_hours: 5, alcohol: true } });
+  await api('/mood', { method: 'POST', body: { ...base, date: '2026-11-29', sleep_hours: '' } });
+  const all = await api('/mood');
+  assert.equal(all.length, 2);
+  assert.equal(all[0].sleep_hours, null);
+  const { id, user_id, ...today } = all[1];
+  assert.deepEqual(today, { notes: '', finished_at: null, created_at: '2026-01-01T00:00:00Z', ...base, elevation: 2, sleep_hours: 5, alcohol: true, note: '' });
+});
+
+test('medicações: cadastro, doses e adesão', async () => {
+  const api = createStore(createFakeDb(seed()));
+  await rejects(api('/medications', { method: 'POST', body: { name: '' } }), 400);
+  await rejects(api('/medications', { method: 'POST', body: { name: 'X', times: ['25:00'] } }), 400);
+  const fixed = await api('/medications', { method: 'POST', body: { name: 'Remédio A', dose: '50 mg', times: ['22:00', '08:00', '08:00'] } });
+  assert.deepEqual(fixed.times, ['08:00', '22:00']);
+  const prn = await api('/medications', { method: 'POST', body: { name: 'Remédio B', as_needed: true, times: ['09:00'] } });
+  assert.deepEqual(prn.times, []);
+
+  const day = '2026-11-30';
+  const first = await api('/medication-logs', { method: 'POST', body: { medication_id: fixed.id, date: day, slot: '08:00' } });
+  assert.equal(await api('/medication-logs', { method: 'POST', body: { medication_id: fixed.id, date: day, slot: '08:00' } }), null, 'mesmo horário não duplica');
+  await api('/medication-logs', { method: 'POST', body: { medication_id: prn.id, date: day } });
+  await api('/medication-logs', { method: 'POST', body: { medication_id: prn.id, date: day } });
+  const logs = await api(`/medication-logs?since=${day}`);
+  assert.equal(logs.length, 3);
+  assert.deepEqual(await api('/medication-logs?since=2026-12-01'), []);
+
+  const meds = await api('/medications');
+  assert.deepEqual(adherence(meds, logs, day, day), { expected: 2, done: 1, percent: 50 });
+  assert.deepEqual(adherence(meds, logs, '2026-11-29', day), { expected: 4, done: 1, percent: 25 });
+  assert.equal(adherence(meds, logs, '2025-12-30', '2025-12-31').percent, null, 'antes do cadastro não conta');
+
+  await api(`/medication-logs/${first.id}`, { method: 'DELETE' });
+  assert.equal((await api(`/medication-logs?since=${day}`)).length, 2);
+  const paused = await api(`/medications/${fixed.id}`, { method: 'PUT', body: { ...fixed, active: false } });
+  assert.equal(paused.active, false);
+  assert.equal(adherence(await api('/medications'), [], day, day).percent, null);
 });

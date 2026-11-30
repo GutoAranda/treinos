@@ -1,10 +1,10 @@
 # Treinos
 
-App pessoal para controle de treinos de musculação: rotinas, registro de séries, timer de descanso,
-histórico, gráficos de evolução, plano semanal e medidas corporais.
+App pessoal de saúde e treinos: registro de musculação (rotinas, séries, timer de descanso, histórico,
+evolução), diário de humor e sono, controle de medicações e medidas corporais.
 
 É um site estático (React + Vite) publicado no **GitHub Pages**. Os dados e o login ficam no **Supabase**,
-então os treinos sincronizam entre celular e computador. Não há servidor próprio.
+então tudo sincroniza entre celular e computador. Não há servidor próprio.
 
 ## Funcionalidades
 
@@ -16,7 +16,15 @@ então os treinos sincronizam entre celular e computador. Não há servidor pró
 - **Histórico**: calendário mensal e detalhe de cada treino (duração, volume, séries).
 - **Exercícios**: biblioteca com 64 exercícios, filtro por grupo muscular e exercícios personalizados.
   Cada exercício tem recordes pessoais e gráfico de evolução (1RM estimado, carga máxima, volume).
-- **Progresso**: treinos, volume e minutos por semana, séries por grupo muscular e medidas corporais.
+- **Histórico editável**: corrija nome, data, duração, exercícios e séries de treinos já concluídos.
+- **Progresso**: treinos, volume e minutos por semana e séries por grupo muscular.
+- **Diário de humor**: registro diário com escalas de 0 a 3, horas de sono e anotação; gráfico de 30 dias
+  e exportação em CSV.
+- **Medicações**: cadastro com horários fixos ou uso "se necessário", marcação das doses do dia e adesão
+  dos últimos 7 dias.
+- **Medidas corporais**: peso, gordura e cintura.
+
+O app é um diário pessoal: não interpreta os dados nem substitui avaliação profissional.
 
 ## Configuração (uma vez)
 
@@ -24,6 +32,7 @@ então os treinos sincronizam entre celular e computador. Não há servidor pró
 
 1. No painel do projeto, abra o **SQL Editor**, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql)
    e execute. Ele cria as tabelas, as regras de segurança e a biblioteca de exercícios.
+   Em um banco já instalado, rode apenas os arquivos de atualização datados da pasta `supabase/` que ainda não rodou.
 2. Em **Authentication > Users**, crie o seu usuário (e-mail e senha), já confirmado.
 3. Nas configurações de **Authentication**, desative o cadastro de novos usuários, para que ninguém mais
    crie conta no seu projeto.

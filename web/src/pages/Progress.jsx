@@ -11,7 +11,7 @@ const WEEK_METRICS = {
 };
 const BODY_METRICS = { weight_kg: ['Peso', ' kg'], body_fat: ['Gordura', ' %'], waist_cm: ['Cintura', ' cm'] };
 
-function Measurements() {
+export function Measurements() {
   const { data: list, reload } = useLoad('/measurements');
   const [metric, setMetric] = useState('weight_kg');
   const [form, setForm] = useState({ date: dateKey(new Date()), weight_kg: '', body_fat: '', waist_cm: '' });
@@ -47,7 +47,7 @@ function Measurements() {
           <label className="field grow">Cintura (cm)<input type="number" step="any" min="0" inputMode="decimal" value={form.waist_cm} onChange={set('waist_cm')} /></label>
         </div>
         {error && <p className="error small">{error}</p>}
-        <button className="btn primary">Salvar</button>
+        <button className="btn primary">Salvar medidas</button>
       </form>
       {(list ?? []).length > 0 && (
         <div className="card list">
@@ -125,9 +125,6 @@ export default function Progress() {
           </div>
         ))}
       </div>
-
-      <p className="section-title">Medidas corporais</p>
-      <Measurements />
     </>
   );
 }

@@ -157,3 +157,69 @@ export function timesDone(finished) {
   }
   return count;
 }
+
+// ---------- Saúde ----------
+const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+export function cleanDate(v) {
+  if (!isDate(v)) throw new AppError(400, 'Data inválida.');
+  return v;
+}
+
+export const MOOD_SCALES = ['depression', 'elevation', 'irritability', 'anxiety'];
+
+export function cleanMood(body) {
+  const out = { date: cleanDate(body.date) };
+  for (const key of MOOD_SCALES) {
+    const v = body[key];
+    if (v === null || v === undefined || v === '' || !Number.isInteger(Number(v)) || v < 0 || v > 3) {
+      throw new AppError(400, 'Preencha as quatro escalas (de nenhum a grave).');
+    }
+    out[key] = Number(v);
+  }
+  out.sleep_hours = num(body.sleep_hours, 0, 24);
+  out.alcohol = !!body.alcohol;
+  out.note = str(body.note, 1000);
+  return out;
+}
+
+export function cleanMedication(body) {
+  const name = str(body.name, 80);
+  if (!name) throw new AppError(400, 'Informe o nome da medicação.');
+  const as_needed = !!body.as_needed;
+  const times = as_needed ? [] : [...new Set((Array.isArray(body.times) ? body.times : []).filter(isTime))].sort();
+  if (!as_needed && times.length === 0) throw new AppError(400, 'Informe ao menos um horário ou marque "se necessário".');
+  return { name, dose: str(body.dose, 60), times, as_needed, active: body.active !== false };
+}
+
+/** Novo início e fim de um treino concluído a partir de data/hora de início e duração em minutos. */
+export function cleanWorkoutTimes(body) {
+  const start = new Date(body.started_at);
+  const minutes = Number(body.duration_minutes);
+  if (Number.isNaN(start.getTime())) throw new AppError(400, 'Data de início inválida.');
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) throw new AppError(400, 'Duração inválida (de 1 a 1440 minutos).');
+  if (start.getTime() > Date.now()) throw new AppError(400, 'O treino não pode começar no futuro.');
+  return { started_at: start.toISOString(), finished_at: new Date(start.getTime() + Math.round(minutes) * 60000).toISOString() };
+}
+
+/**
+ * Adesão às medicações de horário fixo entre duas datas (AAAA-MM-DD, inclusive).
+ * Conta apenas medicações ativas, a partir do dia em que foram cadastradas.
+ */
+export function adherence(medications, logs, from, to) {
+  const taken = new Set(logs.filter((l) => l.slot).map((l) => `${l.medication_id}|${l.date}|${l.slot}`));
+  let expected = 0;
+  let done = 0;
+  for (let d = new Date(`${from}T12:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCDate(d.getUTCDate() + 1)) {
+    const day = d.toISOString().slice(0, 10);
+    for (const m of medications) {
+      if (!m.active || m.as_needed || (m.created_at ?? '').slice(0, 10) > day) continue;
+      for (const slot of m.times) {
+        expected += 1;
+        if (taken.has(`${m.id}|${day}|${slot}`)) done += 1;
+      }
+    }
+  }
+  return { expected, done, percent: expected ? Math.round((done / expected) * 100) : null };
+}

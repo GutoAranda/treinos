@@ -10,6 +10,7 @@ export function Exercises() {
   const [creating, setCreating] = useState(false);
   return (
     <>
+      <a className="back" href="#/rotinas" style={{ marginBottom: -8 }}>← Rotinas</a>
       <div className="page-head">
         <h1>Exercícios</h1>
         <button className="btn primary" onClick={() => setCreating(true)}>+ Novo</button>

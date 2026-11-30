@@ -1,7 +1,7 @@
 // Camada de dados: mesmas rotas que as telas já usam, executadas direto no Supabase.
 import {
-  AppError, EQUIPMENT, MUSCLE_GROUPS, cleanExercise, cleanRoutine, cleanWorkoutExercises,
-  exerciseStats, hydrateWorkout, muscleSets, num, str, summarize, timesDone,
+  AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanExercise, cleanMedication, cleanMood, cleanRoutine,
+  cleanWorkoutExercises, cleanWorkoutTimes, exerciseStats, hydrateWorkout, muscleSets, num, str, summarize, timesDone,
 } from './logic.js';
 
 export function createStore(db) {
@@ -12,6 +12,9 @@ export function createStore(db) {
     const { data, error } = await query;
     if (error) {
       if (error.code === '23505') throw new AppError(409, 'Registro duplicado.', { code: error.code });
+      if (error.code === 'PGRST205' || error.code === '42P01') {
+        throw new AppError(500, 'O banco de dados está desatualizado. Rode o arquivo de atualização mais recente da pasta supabase/ no SQL Editor.');
+      }
       const offline = /fetch|network/i.test(error.message ?? '');
       throw new AppError(offline ? 503 : 500, offline ? 'Sem conexão com o servidor. Verifique a internet.' : `Erro no banco de dados: ${error.message}`);
     }
@@ -147,6 +150,9 @@ export function createStore(db) {
       if (finishing && list.length === 0) throw new AppError(400, 'Marque ao menos uma série como concluída antes de finalizar.');
       const patch = { name: str(body.name, 80) || w.name, notes: str(body.notes, 1000), exercises: list };
       if (finishing) patch.finished_at = new Date().toISOString();
+      // Treino já concluído: data e duração também podem ser corrigidas.
+      if (w.finished_at && body.started_at && body.duration_minutes != null) Object.assign(patch, cleanWorkoutTimes(body));
+      if (w.finished_at && list.length === 0) throw new AppError(400, 'O treino precisa de ao menos uma série. Para removê-lo, use Excluir treino.');
       await run(db.from('workouts').update(patch).eq('id', id).select().single());
       if (finishing || w.finished_at) cache.finished = null;
       return getWorkout(id);
@@ -184,6 +190,29 @@ export function createStore(db) {
       return run(db.from('measurements').upsert(m, { onConflict: 'user_id,date' }).select().single());
     }],
     ['DELETE', 'measurements/:id', async ({ id }) => { await run(db.from('measurements').delete().eq('id', id)); return null; }],
+
+    // ---------- Humor ----------
+    ['GET', 'mood', () => run(db.from('mood_entries').select('*').order('date'))],
+    ['POST', 'mood', ({ body }) => run(db.from('mood_entries').upsert(cleanMood(body), { onConflict: 'user_id,date' }).select().single())],
+    ['DELETE', 'mood/:id', async ({ id }) => { await run(db.from('mood_entries').delete().eq('id', id)); return null; }],
+
+    // ---------- Medicações ----------
+    ['GET', 'medications', () => run(db.from('medications').select('*').order('name'))],
+    ['POST', 'medications', ({ body }) => run(db.from('medications').insert(cleanMedication(body)).select().single())],
+    ['PUT', 'medications/:id', ({ id, body }) => run(db.from('medications').update(cleanMedication(body)).eq('id', id).select().single())],
+    ['DELETE', 'medications/:id', async ({ id }) => { await run(db.from('medications').delete().eq('id', id)); return null; }],
+    ['GET', 'medication-logs', ({ query }) => run(db.from('medication_logs').select('*').gte('date', cleanDate(query.get('since'))).order('taken_at'))],
+    // Marca uma dose: com slot (horário previsto) ou avulsa. Marcar duas vezes o mesmo horário não duplica.
+    ['POST', 'medication-logs', async ({ body }) => {
+      const log = { medication_id: Number(body.medication_id), date: cleanDate(body.date), slot: body.slot || null, taken_at: new Date().toISOString() };
+      try {
+        return await run(db.from('medication_logs').insert(log).select().single());
+      } catch (err) {
+        if (err.status === 409) return null;
+        throw err;
+      }
+    }],
+    ['DELETE', 'medication-logs/:id', async ({ id }) => { await run(db.from('medication_logs').delete().eq('id', id)); return null; }],
   ].map(([method, pattern, handler]) => ({
     method,
     regex: new RegExp(`^${pattern.replace(':id', '(\\d+)')}$`),

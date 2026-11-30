@@ -8,6 +8,8 @@ import Workout from './pages/Workout.jsx';
 import { History, WorkoutDetail } from './pages/History.jsx';
 import { Exercises, ExerciseDetail } from './pages/Exercises.jsx';
 import Progress from './pages/Progress.jsx';
+import Health from './pages/Health.jsx';
+import EditWorkout from './pages/EditWorkout.jsx';
 
 const ICONS = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -15,12 +17,13 @@ const ICONS = {
   history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   exercises: <path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12" />,
   progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  health: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
 };
 const TABS = [
   ['', 'Início', 'home'],
   ['rotinas', 'Rotinas', 'routines'],
   ['historico', 'Histórico', 'history'],
-  ['exercicios', 'Exercícios', 'exercises'],
+  ['saude', 'Saúde', 'health'],
   ['progresso', 'Progresso', 'progress'],
 ];
 
@@ -47,7 +50,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
-  const [page, arg] = route;
+  const [page, arg, sub] = route;
   useEffect(() => {
     if (page === 'treino' || !userId) return;
     api('/workouts/active').then(setActive).catch(() => {});
@@ -61,11 +64,14 @@ export default function App() {
   let view;
   if (page === 'treino') view = <Workout />;
   else if (page === 'rotinas') view = arg ? <RoutineEditor key={arg} id={arg === 'nova' ? null : arg} /> : <Routines />;
+  else if (page === 'historico' && arg && sub === 'editar') view = <EditWorkout key={arg} id={arg} />;
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
+  else if (page === 'saude') view = <Health />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'progresso') view = <Progress />;
   else view = <Home onLogout={logout} />;
 
+  const tab = page === 'exercicios' ? 'rotinas' : page === 'treino' ? '' : (page ?? '');
   return (
     <>
       <main className="app stack" id="app-main">
@@ -80,7 +86,7 @@ export default function App() {
       <nav className="nav" aria-label="Navegação principal">
         <div className="nav-inner">
           {TABS.map(([path, label, icon]) => (
-            <a key={path} href={`#/${path}`} className={(page ?? '') === path ? 'on' : ''} aria-current={(page ?? '') === path ? 'page' : undefined}>
+            <a key={path} href={`#/${path}`} className={tab === path ? 'on' : ''} aria-current={tab === path ? 'page' : undefined}>
               <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg>
               {label}
             </a>

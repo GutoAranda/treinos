@@ -32,7 +32,10 @@ export function Routines() {
     <>
       <div className="page-head">
         <h1>Rotinas</h1>
-        <a className="btn primary" href="#/rotinas/nova">+ Nova</a>
+        <div className="row">
+          <a className="btn" href="#/exercicios">Exercícios</a>
+          <a className="btn primary" href="#/rotinas/nova">+ Nova</a>
+        </div>
       </div>
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {routines?.length === 0 && <p className="empty">Crie sua primeira rotina (ex.: Treino A — Peito e tríceps) para iniciar treinos com um toque.</p>}

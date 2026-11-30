@@ -184,3 +184,13 @@ tr.done .set-check { background: var(--accent); border-color: var(--accent); col
 [data-cap] { display: inline-block; }
 [data-cap]::first-letter { text-transform: uppercase; }
 p[data-cap] { display: block; }
+
+/* Escalas de humor */
+:root { --up: #f5b942; --down: #6cb6ff; }
+@media (prefers-color-scheme: light) { :root { --up: #c98a00; --down: #2f7fd1; } }
+.scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 5px; }
+.scale button { padding: 8px 2px; min-height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); font-size: 0.85rem; color: var(--muted); }
+.scale button.on { color: var(--text); font-weight: 600; border-color: var(--accent); background: var(--accent-soft); }
+.scale button.on.l2 { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.scale button.on.l3 { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
+input[type='checkbox'] { accent-color: var(--accent); padding: 0; }

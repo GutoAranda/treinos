@@ -2,7 +2,10 @@
 export function createFakeDb(seed = {}) {
   const tables = structuredClone(seed);
   let nextId = 1000;
-  const uniques = { exercises: null, workouts: (r, rows) => !r.finished_at && rows.some((o) => o !== r && !o.finished_at) };
+  const uniques = {
+    workouts: (r, rows) => !r.finished_at && rows.some((o) => o !== r && !o.finished_at),
+    medication_logs: (r, rows) => !!r.slot && rows.some((o) => o !== r && o.medication_id === r.medication_id && o.date === r.date && o.slot === r.slot),
+  };
 
   const from = (table) => {
     tables[table] ??= [];
@@ -18,7 +21,7 @@ export function createFakeDb(seed = {}) {
           const keys = q.conflict?.filter((k) => k !== 'user_id');
           const existing = q.op === 'upsert' ? rows.find((r) => keys.every((k) => r[k] === item[k])) : null;
           if (existing) { Object.assign(existing, item); out.push(existing); continue; }
-          const row = { id: nextId++, user_id: 'u1', notes: '', finished_at: null, ...item };
+          const row = { id: nextId++, user_id: 'u1', notes: '', finished_at: null, created_at: '2026-01-01T00:00:00Z', ...item };
           rows.push(row);
           if (uniques[table]?.(row, rows)) { rows.pop(); return { data: null, error: { code: '23505', message: 'duplicate' } }; }
           out.push(row);
@@ -40,6 +43,7 @@ export function createFakeDb(seed = {}) {
       eq: (c, v) => { q.filters.push((r) => r[c] === v); return b; },
       is: (c, v) => { q.filters.push((r) => (r[c] ?? null) === v); return b; },
       not: (c, _op, v) => { q.filters.push((r) => (r[c] ?? null) !== v); return b; },
+      gte: (c, v) => { q.filters.push((r) => r[c] >= v); return b; },
       in: (c, vs) => { q.filters.push((r) => vs.includes(r[c])); return b; },
       order: (col, { ascending = true } = {}) => { q.order = { col, asc: ascending }; return b; },
       single: () => { q.single = 'single'; return b; },

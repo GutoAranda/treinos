@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { startWorkout, useLoad } from '../api.js';
+import { MedsToday, MoodToday } from '../components/Health.jsx';
 import { WEEKDAYS, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, startOfWeek } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -36,7 +37,7 @@ export default function Home({ onLogout }) {
       <div>
         <p className="muted small" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <div className="page-head">
-          <h1>Meus treinos</h1>
+          <h1>Meu dia</h1>
           <button className="btn ghost sm" onClick={onLogout}>Sair</button>
         </div>
       </div>
@@ -44,7 +45,7 @@ export default function Home({ onLogout }) {
 
       <div className="card stack">
         <div>
-          <p className="section-title" style={{ marginTop: 0 }}>Hoje</p>
+          <p className="section-title" style={{ marginTop: 0 }}>Treino de hoje</p>
           <h2>{doneToday ? 'Treino concluído' : todayPlan ? todayPlan.routine_name : 'Sem treino planejado'}</h2>
           {!todayPlan && !doneToday && <p className="muted small">Dia livre. Defina o plano semanal em Rotinas ou inicie um treino livre.</p>}
         </div>
@@ -69,6 +70,9 @@ export default function Home({ onLogout }) {
           );
         })}
       </div>
+
+      <MoodToday />
+      <MedsToday hideWhenEmpty />
 
       <div className="stats">
         <div className="stat"><b>{week.length}{schedule?.length ? `/${schedule.length}` : ''}</b><span>treinos na semana</span></div>

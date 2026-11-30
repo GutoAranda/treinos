@@ -81,7 +81,10 @@ export function WorkoutDetail({ id }) {
     <>
       <div>
         <a className="back" href="#/historico">← Histórico</a>
-        <h1>{w.name}</h1>
+        <div className="page-head">
+          <h1>{w.name}</h1>
+          {w.finished_at && <a className="btn sm" href={`#/historico/${id}/editar`}>Editar</a>}
+        </div>
         <p className="muted small" data-cap="">
           {fmtDate(w.started_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {fmtTime(w.started_at)}
         </p>
