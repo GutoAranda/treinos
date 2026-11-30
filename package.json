@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "vite web",
     "build": "vite build web",
-    "test": "node --test web/src/data/*.test.js"
+    "build:function": "node scripts/build-function.mjs",
+    "test": "node --test web/src/data/*.test.js supabase/functions/notify/*.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0"

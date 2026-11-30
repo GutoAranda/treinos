@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, clearSyncErrors, syncNow, syncStatus } from '../api.js';
 import { supabase } from '../supabase.js';
 import { dateKey, getUnit, setUnit } from '../util.js';
-import { notifyEnabled, setNotifyEnabled } from '../reminders.js';
+import Notifications from './Notifications.jsx';
 
 function Section({ title, children }) {
   return <section className="card stack"><h2>{title}</h2>{children}</section>;
@@ -13,7 +13,6 @@ export default function Settings({ onLogout }) {
   const [msg, setMsg] = useState({});
   const [busy, setBusy] = useState('');
   const [pw, setPw] = useState({ a: '', b: '' });
-  const [notify, setNotify] = useState(notifyEnabled);
   const file = useRef(null);
   const say = (key, text, ok = true) => setMsg((m) => ({ ...m, [key]: { text, ok } }));
   const note = (key) => msg[key] && <p className={`small${msg[key].ok ? '' : ' error'}`} role="status" style={msg[key].ok ? { color: 'var(--accent)' } : undefined}>{msg[key].text}</p>;
@@ -70,17 +69,6 @@ export default function Settings({ onLogout }) {
     setBusy('');
   };
 
-  const toggleNotify = async (e) => {
-    const on = e.target.checked;
-    if (on) {
-      if (!('Notification' in window)) { say('notify', 'Este navegador não permite notificações.', false); return; }
-      if ((await Notification.requestPermission()) !== 'granted') { say('notify', 'Permissão negada. Libere as notificações do site nas configurações do navegador.', false); return; }
-    }
-    setNotifyEnabled(on);
-    setNotify(on);
-    say('notify', on ? 'Avisos ativados.' : 'Avisos desativados.');
-  };
-
   return (
     <>
       <div>
@@ -116,11 +104,7 @@ export default function Settings({ onLogout }) {
         <p className="muted small">Vale para cargas de treino. O peso corporal continua em kg.</p>
       </Section>
 
-      <Section title="Avisos de medicação">
-        <label className="row"><input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={notify} onChange={toggleNotify} /> Avisar no horário de cada dose</label>
-        <p className="muted small">Estes avisos só aparecem com o app aberto ou em segundo plano recente. Para ser avisado com o app fechado, use "Baixar lembretes (.ics)" na aba Saúde.</p>
-        {note('notify')}
-      </Section>
+      <Notifications />
 
       <Section title="Instalar como app">
         <p className="muted small">No celular, abra o menu do navegador e escolha "Adicionar à tela de início" (iPhone: botão Compartilhar). O app passa a abrir em tela cheia e funciona sem internet.</p>

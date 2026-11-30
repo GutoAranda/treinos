@@ -41,3 +41,29 @@ self.addEventListener('fetch', (event) => {
     return fresh;
   })());
 });
+
+// ---------- Notificações ----------
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data?.json() ?? {}; } catch { /* conteúdo inesperado: mostra um aviso genérico */ }
+  event.waitUntil(self.registration.showNotification(data.title || 'Treinos', {
+    body: data.body || '',
+    tag: data.tag, // um aviso novo do mesmo assunto substitui o anterior, em vez de empilhar
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    data: { url: data.url || '#/' },
+  }));
+});
+
+// Tocar no aviso abre o app (ou traz a janela já aberta) na tela correspondente.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(`./${event.notification.data?.url ?? ''}`, self.registration.scope).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find((c) => c.url.startsWith(self.registration.scope));
+    if (!open) return self.clients.openWindow(target);
+    await open.focus();
+    return open.navigate(target).catch(() => {});
+  })());
+});

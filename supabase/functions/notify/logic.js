@@ -1,0 +1,93 @@
+// Decide quais notificações são devidas agora para um usuário. Sem rede: recebe os dados e devolve a lista.
+// Cada notificação tem uma chave única; quem envia garante que cada chave só sai uma vez.
+
+const WINDOW = 4; // minutos de tolerância, caso uma execução do agendador atrase ou falhe
+const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const isDue = (nowMin, hhmm, offset = 0) => {
+  const diff = nowMin - (toMin(hhmm) + offset);
+  return diff >= 0 && diff <= WINDOW;
+};
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Data, hora e dia da semana no fuso do usuário. */
+export function localNow(date, timeZone) {
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(date);
+  } catch {
+    return localNow(date, 'America/Sao_Paulo'); // fuso inválido gravado no perfil
+  }
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute), weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+}
+
+export function addDays(dateKey, n) {
+  const d = new Date(`${dateKey}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** O que precisa ser consultado neste minuto (evita ler o banco inteiro a cada execução). */
+export function plan(settings, now) {
+  return {
+    daily: !!settings.daily && isDue(now.minutes, settings.daily_time),
+    workout: !!settings.workout && isDue(now.minutes, settings.workout_time),
+    weekly: !!settings.weekly && now.weekday === 0 && isDue(now.minutes, settings.weekly_time),
+  };
+}
+
+const medLabel = (m) => `${m.name}${m.dose ? ` ${m.dose}` : ''}`;
+
+/**
+ * @param data { meds, logs (de hoje), mood (de hoje ou nulo), habits, habitLogs (de hoje),
+ *               routineToday (nome ou nulo), trainedToday, week: { workouts, moodDays, dosesDone, dosesExpected } }
+ */
+export function collect(settings, now, data) {
+  const out = [];
+  const taken = new Set((data.logs ?? []).filter((l) => l.slot).map((l) => `${l.medication_id}|${l.slot}`));
+  const slots = new Map(); // "08:00" -> medicações desse horário ainda não marcadas
+  for (const m of (data.meds ?? []).filter((x) => x.active && !x.as_needed)) {
+    for (const t of m.times ?? []) if (!taken.has(`${m.id}|${t}`)) slots.set(t, [...(slots.get(t) ?? []), m]);
+  }
+  for (const [time, meds] of slots) {
+    const names = meds.map(medLabel).join(', ');
+    if (settings.dose && isDue(now.minutes, time)) {
+      out.push({ key: `dose|${now.date}|${time}`, title: 'Hora da medicação', body: names, url: '#/', tag: `dose-${time}` });
+    }
+    if (settings.late && isDue(now.minutes, time, settings.late_minutes ?? 45)) {
+      out.push({ key: `late|${now.date}|${time}`, title: 'Dose ainda não marcada', body: `${names} · prevista para ${time}`, url: '#/', tag: `dose-${time}` });
+    }
+  }
+
+  const due = plan(settings, now);
+  if (due.daily) {
+    const doneHabits = new Set((data.habitLogs ?? []).map((l) => l.habit_id));
+    const pending = (data.habits ?? []).filter((h) => h.active && !doneHabits.has(h.id)).length;
+    const missing = [!data.mood && 'registro de humor e sono', pending > 0 && plural(pending, 'hábito', 'hábitos')].filter(Boolean);
+    if (missing.length) out.push({ key: `daily|${now.date}`, title: 'Fechamento do dia', body: `Falta: ${missing.join(' e ')}.`, url: '#/saude', tag: 'daily' });
+  }
+  if (due.workout && data.routineToday && !data.trainedToday) {
+    out.push({ key: `workout|${now.date}`, title: 'Treino de hoje', body: data.routineToday, url: '#/', tag: 'workout' });
+  }
+  if (due.weekly && data.week) {
+    const w = data.week;
+    const parts = [plural(w.workouts, 'treino', 'treinos'), `${w.moodDays}/7 registros de humor`];
+    if (w.dosesExpected > 0) parts.push(`${Math.round((w.dosesDone / w.dosesExpected) * 100)}% das doses`);
+    out.push({ key: `weekly|${now.date}`, title: 'Sua semana', body: parts.join(' · '), url: '#/saude/relatorio', tag: 'weekly' });
+  }
+  return out;
+}
+
+/** Doses de horário fixo previstas e tomadas em um intervalo de datas (medicações ativas, desde o cadastro). */
+export function doseCounts(meds, logs, from, to) {
+  const taken = new Set(logs.filter((l) => l.slot).map((l) => `${l.medication_id}|${l.date}|${l.slot}`));
+  let expected = 0;
+  let done = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    for (const m of meds) {
+      if (!m.active || m.as_needed || (m.created_at ?? '').slice(0, 10) > d) continue;
+      for (const t of m.times ?? []) { expected += 1; if (taken.has(`${m.id}|${d}|${t}`)) done += 1; }
+    }
+  }
+  return { expected, done };
+}

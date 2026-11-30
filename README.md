@@ -20,7 +20,7 @@ e o login. Por isso o app funciona igual com ou sem internet e os dados aparecem
 **Saúde**
 - Diário de humor e sono: escalas de 0 a 3, energia, horário de dormir e acordar, anotação.
 - Medicações: horários fixos ou "se necessário", doses do dia, adesão, histórico de mudanças
-  e lembretes exportáveis para o calendário do celular (.ics).
+  notificações no celular e lembretes exportáveis para o calendário (.ics).
 - Hábitos diários e medidas corporais.
 - Visão combinada de 30 dias (humor, sono, doses, treinos) e relatório por período para imprimir ou salvar em PDF.
 
@@ -50,6 +50,22 @@ O app é um diário pessoal: não interpreta os dados nem substitui avaliação 
 
 No plano gratuito do GitHub, o Pages só funciona em repositório **público**.
 
+### 3. Notificações (opcional)
+
+Avisos no celular com o app fechado, enviados por uma função no Supabase que roda a cada minuto.
+
+1. Rode `supabase/2026-11-30d-notificacoes.sql` no SQL Editor.
+2. No app, em **Ajustes > Notificações**, toque em "Gerar chaves de notificação" e copie os três valores.
+3. No Supabase, em **Edge Functions > Secrets**, crie `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `CRON_SECRET` com esses valores.
+4. Crie uma Edge Function chamada `notify`, cole o conteúdo de `supabase/functions/notify.bundle.ts` e desative a
+   verificação de JWT dessa função (ela é protegida pelo `CRON_SECRET`).
+5. Rode `supabase/2026-11-30e-agendamento.sql`, trocando o marcador pelo seu `CRON_SECRET`.
+6. De volta ao app, toque em "Ativar neste aparelho" em cada aparelho.
+
+Lembretes disponíveis, todos opcionais: dose no horário (só se não marcada), um único aviso de dose atrasada,
+fechamento do dia (só se faltar algo), treino do dia e resumo semanal. O código-fonte da função fica em
+`supabase/functions/notify/`; depois de alterá-lo, rode `npm run build:function` para gerar o arquivo de colar.
+
 ## Segurança
 
 - A chave em `web/.env` é a chave **pública** (publishable) do Supabase: ela aparece no site de qualquer
@@ -77,3 +93,4 @@ npm test
 - `web/src/data/` — camada de dados: `logic.js` (regras e cálculos), `store.js` (operações do app),
   `local-db.js` (réplica no aparelho, fila de envio e sincronização) e `memory-db.js` (motor de consultas em memória).
 - `web/src/pages/`, `web/src/components/` — telas e componentes.
+- `supabase/functions/notify/` — função de notificações: regras (`logic.js`), execução (`run.js`) e envio Web Push (`webpush.js`).
