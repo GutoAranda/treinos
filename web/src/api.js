@@ -1,3 +1,4 @@
+import { setPhotoUser } from './photos.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
@@ -27,6 +28,7 @@ export async function syncNow() {
 
 /** Abre a réplica do usuário. Devolve se já havia dados no aparelho. */
 export async function setUser(id) {
+  setPhotoUser(id?.id ?? id);
   clearTimeout(syncTimer);
   if (!id || !supabase) { local = null; store = null; return EMPTY; }
   const mine = createLocalDb({

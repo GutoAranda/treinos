@@ -4,6 +4,7 @@ import { supabase } from '../supabase.js';
 import { dateKey, getTheme, getUnit, setTheme, setUnit } from '../util.js';
 import Notifications from './Notifications.jsx';
 import { ask } from '../components/Dialog.jsx';
+import { CYCLES } from '../data/logic.js';
 
 /** Dados da pessoa que acompanham a conta: como o app a chama e qual figura usa no mapa muscular. */
 function Profile() {
@@ -66,6 +67,13 @@ function Training() {
   };
   return (
     <Section title="Como o app conduz o treino">
+      <label className="field">Ciclo de treino
+        <select value={prefs.cycle?.preset ?? ''} onChange={(e) => api('/training/cycle', { method: 'POST', body: { preset: e.target.value } }).then(reload)}>
+          <option value="">Sem ciclo (o app só sugere o deload)</option>
+          {Object.entries(CYCLES).map(([k, c]) => <option key={k} value={k}>{c.name}</option>)}
+        </select>
+        <span className="muted small">{prefs.cycle?.preset ? 'O ciclo começou na semana em que você o escolheu e recomeça sozinho ao terminar. Cada semana tem uma orientação de esforço; a última é o deload.' : 'Um ciclo organiza as semanas em base, carga, pico e deload.'}</span>
+      </label>
       <label className="field">Semana de deload
         <select value={prefs.deload.every} onChange={(e) => api('/training/deload', { method: 'POST', body: { every: Number(e.target.value) } }).then(reload)}>
           <option value={0}>Não sugerir</option>

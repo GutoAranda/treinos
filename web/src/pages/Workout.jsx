@@ -4,6 +4,7 @@ import ExercisePicker from '../components/ExercisePicker.jsx';
 import PlateCalc from '../components/PlateCalc.jsx';
 import { SheetModal } from '../components/Library.jsx';
 import Substitute from '../components/Substitute.jsx';
+import SortList, { moved } from '../components/Reorder.jsx';
 import { useLibrary } from '../library.js';
 import { epley } from '../data/logic.js';
 import { fmtNum } from '../util.js';
@@ -176,6 +177,40 @@ function PinnedNote({ exercise, onClose, onSaved }) {
   );
 }
 
+/** Últimas sessões de um exercício, sem sair do treino. */
+function HistorySheet({ exercise, onClose }) {
+  const [stats, setStats] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { api(`/exercises/${exercise.exercise_id}/stats`).then(setStats).catch((e) => setError(e.message)); }, [exercise.exercise_id]);
+  const recent = [...(stats?.history ?? [])].reverse().slice(0, 6);
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" style={{ height: 'auto', maxHeight: '86vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Histórico de ${exercise.name}`}>
+        <div className="row between"><h2>{exercise.name}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
+        {error && <p className="error small" role="alert">{error}</p>}
+        {!stats && !error && <p className="muted">Carregando…</p>}
+        {stats && recent.length === 0 && <p className="empty">Você ainda não registrou este exercício.</p>}
+        {stats?.rep_records?.length > 0 && (
+          <div className="rep-records">
+            {stats.rep_records.map((r) => <div key={r.reps}><b>{fmtKg(r.weight)}</b><span>{r.reps === 1 ? '1 repetição' : `${r.reps} repetições`}</span></div>)}
+          </div>
+        )}
+        <div className="list">
+          {recent.map((h) => (
+            <div key={h.workout_id} className="list-item" style={{ alignItems: 'flex-start' }}>
+              <span className="muted small tabnum" style={{ width: 62, flex: 'none' }}>{new Date(h.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>
+              <span className="grow small tabnum">{h.sets.map((x) => `${x.type === 'warmup' ? 'aq. ' : ''}${fmtSet(x)}`).join(' · ')}</span>
+            </div>
+          ))}
+        </div>
+        <a className="btn sm" href={`#/exercicios/${exercise.exercise_id}`}>Ver gráficos e recordes</a>
+      </div>
+    </div>
+  );
+}
+
+const fmtSec = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}` : `${Math.floor(sec)} s`);
+
 export default function Workout() {
   const [w, setW] = useState(undefined);
   const [prefs, setPrefs] = useState({ track_rir: true, rest_alert: false });
@@ -185,6 +220,10 @@ export default function Workout() {
   const [plates, setPlates] = useState(null);
   const [pinning, setPinning] = useState(null);
   const [sheet, setSheet] = useState(null); // exercício cuja ficha está aberta
+  const [history, setHistory] = useState(null); // exercício cujo histórico está aberto
+  const [cycle, setCycle] = useState(null);
+  // Cronômetro de série (exercícios por tempo): conta para cima, ou para baixo quando há um tempo-alvo.
+  const [clock, setClock] = useState(null); // { xi, si, start, target }
   const lib = useLibrary();
   const [toast, setToast] = useState('');
   const [menu, setMenu] = useState(null); // 'x3' = menu do exercício 3; 's3-1' = menu da série 1 do exercício 3
@@ -193,6 +232,7 @@ export default function Workout() {
   const timer = useRef(null);
   const chain = useRef(Promise.resolve());
   const alertRef = useRef(false);
+  const clockFired = useRef(null); // evita concluir duas vezes a mesma contagem regressiva
   const timerApi = useRestTimer(alertRef);
   const now = useNow(1000);
   const unit = getUnit();
@@ -201,6 +241,7 @@ export default function Workout() {
   useEffect(() => {
     api('/workouts/active').then((data) => setW(data && mapWeights(data, toDisplay))).catch((e) => setError(e.message));
     api('/settings').then((p) => { setPrefs(p); alertRef.current = !!p.rest_alert; }).catch(() => {});
+    api('/training').then((t) => setCycle(t.cycle)).catch(() => {});
   }, []);
 
   const push = useCallback((extra = {}) => {
@@ -248,6 +289,10 @@ export default function Workout() {
       if (above && (filled(above.minutes) || filled(above.km))) return { minutes: above.minutes, km: above.km };
       return prev && (filled(prev.minutes) || filled(prev.km)) ? { minutes: prev.minutes, km: prev.km } : null;
     }
+    if (ex.mode === 'time') {
+      if (above && filled(above.seconds)) return { weight: above.weight, seconds: above.seconds };
+      return prev && filled(prev.seconds) ? { weight: toDisplay(prev.weight), seconds: prev.seconds } : null;
+    }
     if (above && (filled(above.weight) || filled(above.reps))) return { weight: above.weight, reps: above.reps };
     return prev && (filled(prev.weight) || filled(prev.reps)) ? { weight: toDisplay(prev.weight), reps: prev.reps } : null;
   };
@@ -273,7 +318,7 @@ export default function Workout() {
         const prev = ex.previous[si];
         const ref = n.exercises[xi].sets[si - 1]?.done ? n.exercises[xi].sets[si - 1] : prev && { ...prev, weight: toDisplay(prev.weight) };
         if ((s.weight ?? '') === '' && ref?.weight != null) s.weight = ref.weight;
-        if ((s.reps ?? '') === '' && ref?.reps != null) s.reps = ref.reps;
+        if (ex.mode === 'time') { if ((s.seconds ?? '') === '' && ref?.seconds != null) s.seconds = ref.seconds; } else if ((s.reps ?? '') === '' && ref?.reps != null) s.reps = ref.reps;
       }
       s.done = turningOn;
       record = isRecord(s, ex.best);
@@ -292,10 +337,11 @@ export default function Workout() {
     const stats = await api(`/exercises/${e.id}/stats`).catch(() => null);
     const history = stats?.history ?? [];
     const previous = history.at(-1)?.sets ?? [];
-    const notes = (await api('/settings').catch(() => null))?.exercise_notes ?? {};
+    const prefsNow = await api('/settings').catch(() => null);
+    const notes = prefsNow?.exercise_notes ?? {};
     return {
       exercise_id: e.id, name: e.name, muscle_group: e.muscle_group, rest_seconds: 90, notes: '', target_reps: '', superset: false,
-      previous, suggestion: null, warmup: [], pinned: notes[e.id] ?? null,
+      previous, suggestion: null, warmup: [], pinned: notes[e.id] ?? null, mode: prefsNow?.exercise_modes?.[e.id] ?? null,
       best: { weight: Math.max(0, ...history.map((h) => h.best_weight)), one_rm: Math.max(0, ...history.map((h) => h.best_1rm)) },
       sets: Array.from({ length: setsCount ?? (isCardio(e) ? 1 : Math.max(1, Math.min(previous.length, 6)) || 3) }, blankSet),
     };
@@ -347,6 +393,32 @@ export default function Workout() {
     } catch (e) { setError(e.message); }
   };
 
+  /** Muda como o exercício é contado e guarda a escolha para os próximos treinos. */
+  const setMode = async (xi, mode) => {
+    const id = w.exercises[xi].exercise_id;
+    update((n) => { n.exercises.forEach((x) => { if (x.exercise_id === id) x.mode = mode; }); });
+    try {
+      const p = await api('/settings');
+      await api('/settings', { method: 'PUT', body: { exercise_modes: { ...(p.exercise_modes ?? {}), [id]: mode } } });
+    } catch (e) { setError(e.message); }
+  };
+
+  const elapsed = clock ? (now - clock.start) / 1000 : 0;
+  const stopClock = (done = true) => {
+    if (!clock) return;
+    const { xi, si, start, target } = clock;
+    const sec = Math.max(1, Math.round(target ? Math.min(target, (Date.now() - start) / 1000) : (Date.now() - start) / 1000));
+    setClock(null);
+    if (done && w.exercises[xi]?.sets[si] && !w.exercises[xi].sets[si].done) toggleDone(xi, si, { seconds: sec });
+  };
+  const startClock = (xi, si) => {
+    const target = Number(w.exercises[xi].sets[si].seconds) || 0;
+    timerApi.stop();
+    setClock({ xi, si, start: Date.now(), target });
+  };
+  // Contagem regressiva chegou ao fim: avisa e conclui a série sozinha.
+  if (clock?.target && elapsed >= clock.target && clockFired.current !== clock.start) { clockFired.current = clock.start; navigator.vibrate?.([200, 100, 200]); setTimeout(() => stopClock(true), 0); }
+
   const { rest, remaining } = timerApi;
   return (
     <>
@@ -360,26 +432,30 @@ export default function Workout() {
       </div>
 
       <input value={w.name} onChange={(e) => update((n) => { n.name = e.target.value; })} aria-label="Nome do treino" maxLength={80} style={{ fontWeight: 700, fontSize: '1.15rem' }} />
-      {w.deload && <p className="banner"><b>Semana de deload.</b> Metade das séries e carga cerca de 10% menor. O objetivo é recuperar, não bater recordes.</p>}
+      {cycle && <p className="banner"><b>Semana {cycle.index + 1} de {cycle.total} · {cycle.week.name}.</b> {cycle.week.note}</p>}
+      {w.deload && !cycle?.week.deload && <p className="banner"><b>Semana de deload.</b> Metade das séries e carga cerca de 10% menor. O objetivo é recuperar, não bater recordes.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {toast && <div className="toast" role="status">{toast}</div>}
 
       {w.exercises.length === 0 && <p className="empty">Adicione exercícios para começar a registrar.</p>}
-      {w.exercises.map((x, xi) => {
+      <SortList className="stack" items={w.exercises} keyOf={(x) => `${x.exercise_id}-${w.exercises.indexOf(x)}`} label="exercício" onMove={(from, to) => update((n) => { n.exercises = moved(n.exercises, from, to); })} renderItem={(x, xi, handle) => {
         const cardio = isCardio(x);
+        const timed = x.mode === 'time';
+        const side = x.mode === 'side';
         const last = xi === w.exercises.length - 1;
-        const rir = prefs.track_rir && !cardio;
+        const rir = prefs.track_rir && !cardio && !timed;
         const hasWarmup = x.sets.some((s) => s.type === 'warmup');
         const lastTime = x.previous.filter((s) => s.type !== 'warmup');
         const video = x.pinned?.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${x.name} execução correta`)}`;
         return (
-          <div key={`${x.exercise_id}-${xi}`} className="stack tight">
+          <div className="stack tight">
             <section className="card stack" aria-label={x.name}>
               <div className="row between top">
+                {w.exercises.length > 1 && handle}
                 <div className="grow">
                   <a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>
                   <p className="muted small">
-                    {x.target_reps ? `Meta: ${x.target_reps} repetições · ` : ''}
+                    {x.target_reps ? `Meta: ${x.target_reps} ${timed ? '' : 'repetições'}${side ? ' por lado' : ''} · ` : side ? 'Unilateral · ' : timed ? 'Por tempo · ' : ''}
                     {lib?.find(x.name) && !x.pinned?.url
                       ? <button type="button" className="linklike" onClick={() => setSheet(x)}>ver execução</button>
                       : <a href={video} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}
@@ -391,6 +467,9 @@ export default function Workout() {
                     <div className="menu-list" role="menu" onClick={() => setMenu(null)}>
                       <button role="menuitem" onClick={() => setSwapping(xi)}>Substituir (equipamento ocupado)</button>
                       <button role="menuitem" onClick={() => setPinning(xi)}>Anotação fixa e vídeo</button>
+                      <button role="menuitem" onClick={() => setHistory(x)}>Ver histórico</button>
+                      {!cardio && <button role="menuitem" onClick={() => setMode(xi, timed ? 'reps' : 'time')}>{timed ? 'Contar por repetições' : 'Contar por tempo (prancha, isometria)'}</button>}
+                      {!cardio && !timed && <button role="menuitem" onClick={() => setMode(xi, side ? 'reps' : 'side')}>{side ? 'Deixar de ser unilateral' : 'Unilateral (carga por lado)'}</button>}
                       <button role="menuitem" disabled={xi === 0} onClick={() => move(xi, -1)} aria-label={`Mover ${x.name} para cima`}>Mover para cima</button>
                       <button role="menuitem" disabled={last} onClick={() => move(xi, 1)} aria-label={`Mover ${x.name} para baixo`}>Mover para baixo</button>
                       {!last && <button role="menuitem" onClick={() => update((n) => { n.exercises[xi].superset = !x.superset; })}>{x.superset ? 'Desfazer superset' : 'Superset com o próximo'}</button>}
@@ -423,8 +502,8 @@ export default function Workout() {
               )}
 
               <div className="setgrid">
-                <div className={`setrow head${rir ? ' rir' : ''}`}>
-                  <span>Série</span><span>{cardio ? 'min' : unit}</span><span>{cardio ? 'km' : 'Reps'}</span>{rir ? <span title="Repetições em reserva: quantas ainda daria para fazer">RIR</span> : <span />}<span>Feita</span>
+                <div className={`setrow head${rir || timed ? ' rir' : ''}`}>
+                  <span>Série</span><span>{cardio ? 'min' : side ? `${unit}/lado` : unit}</span><span>{cardio ? 'km' : timed ? 'Seg' : side ? 'Reps/lado' : 'Reps'}</span>{rir ? <span title="Repetições em reserva: quantas ainda daria para fazer">RIR</span> : timed ? <span>Relógio</span> : <span />}<span>Feita</span>
                 </div>
                 {x.sets.map((s, si) => {
                   const prev = x.previous[si];
@@ -435,7 +514,7 @@ export default function Workout() {
                       onChange={(e) => update((n) => { n.exercises[xi].sets[si][k] = e.target.value; })} />
                   );
                   return (
-                    <SwipeRow key={si} className={`setrow${rir ? ' rir' : ''}${s.done ? ' done' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
+                    <SwipeRow key={si} className={`setrow${rir || timed ? ' rir' : ''}${s.done ? ' done' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
                       <div className="menu" style={{ justifySelf: 'center' }}>
                         <button className={`set-no ${s.type}`} aria-label={`Série ${si + 1}, ${SET_TYPES[s.type].label}. Opções`} aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>
                           {isRecord(s, x.best) ? '🏆' : (SET_TYPES[s.type].short ?? normalNo)}
@@ -444,18 +523,24 @@ export default function Workout() {
                           <div className="menu-list" role="menu" style={{ left: 0, right: 'auto' }} onClick={() => setMenu(null)}>
                             {TYPES.map((t) => <button key={t} role="menuitemradio" aria-checked={s.type === t} onClick={() => update((n) => { n.exercises[xi].sets[si].type = t; })}>{s.type === t ? '● ' : '○ '}{SET_TYPES[t].label}</button>)}
                             {prev && <button role="menuitem" onClick={() => update((n) => { Object.assign(n.exercises[xi].sets[si], cardio ? { minutes: prev.minutes, km: prev.km } : { weight: toDisplay(prev.weight), reps: prev.reps }); })}>Copiar da última vez</button>}
+                            <button role="menuitem" disabled={si === 0} onClick={() => update((n) => { n.exercises[xi].sets = moved(n.exercises[xi].sets, si, si - 1); })}>Mover série para cima</button>
+                            <button role="menuitem" disabled={si === x.sets.length - 1} onClick={() => update((n) => { n.exercises[xi].sets = moved(n.exercises[xi].sets, si, si + 1); })}>Mover série para baixo</button>
                             <button role="menuitem" className="danger" aria-label={`Excluir série ${si + 1}`} onClick={() => update((n) => { n.exercises[xi].sets.splice(si, 1); })}>Excluir série</button>
                           </div>
                         )}
                       </div>
                       {cardio ? field('minutes', 'Minutos', { inputMode: 'decimal', placeholder: shown(prev?.minutes) }) : field('weight', 'Carga', { inputMode: 'decimal', placeholder: shown(toDisplay(prev?.weight)) })}
-                      {cardio ? field('km', 'Quilômetros', { inputMode: 'decimal', placeholder: shown(prev?.km) }) : field('reps', 'Repetições', { inputMode: 'numeric', step: 1, placeholder: shown(prev?.reps) })}
+                      {cardio ? field('km', 'Quilômetros', { inputMode: 'decimal', placeholder: shown(prev?.km) }) : timed ? field('seconds', 'Segundos', { inputMode: 'numeric', step: 1, placeholder: shown(prev?.seconds) }) : field('reps', 'Repetições', { inputMode: 'numeric', step: 1, placeholder: shown(prev?.reps) })}
                       {rir ? (
                         <select className={`rir-btn${s.rir != null && s.rir !== '' ? ' set' : ''}`} value={shown(s.rir)} aria-label={`Repetições em reserva da série ${si + 1}`}
                           onChange={(e) => update((n) => { n.exercises[xi].sets[si].rir = e.target.value === '' ? null : Number(e.target.value); })}>
                           <option value="">–</option>{[0, 1, 2, 3, 4].map((r) => <option key={r} value={r}>{r}</option>)}<option value="5">5+</option>
                         </select>
-                      ) : <span />}
+                      ) : timed ? (() => {
+                        const running = clock && clock.xi === xi && clock.si === si;
+                        const label = running ? fmtSec(clock.target ? Math.max(0, clock.target - elapsed) : elapsed) : '▶';
+                        return <button type="button" className={`rir-btn clock-btn${running ? ' set run' : ''}`} disabled={s.done} aria-label={running ? `Parar o relógio da série ${si + 1}` : `Iniciar o relógio da série ${si + 1}`} onClick={() => (running ? stopClock(true) : startClock(xi, si))}>{label}</button>;
+                      })() : <span />}
                       <button className={`set-check${s.done ? ' pop' : ''}`} onClick={() => toggleDone(xi, si)} aria-pressed={s.done} aria-label={`Concluir série ${si + 1}`}>✓</button>
                     </SwipeRow>
                   );
@@ -474,12 +559,13 @@ export default function Workout() {
             {x.superset && !last && <p className="center small" style={{ color: 'var(--accent-strong)', fontWeight: 600 }}>⇅ superset: sem descanso até o próximo exercício</p>}
           </div>
         );
-      })}
+      }} />
 
       <button className="btn block" onClick={() => setPicker('add')}>+ Adicionar exercícios</button>
       <button className="btn ghost danger block" onClick={discard}>Descartar treino</button>
 
       {plates !== null && <PlateCalc initial={plates} onClose={() => setPlates(null)} />}
+      {history && <HistorySheet exercise={history} onClose={() => setHistory(null)} />}
       {sheet && <SheetModal entry={lib.find(sheet.name)} title={sheet.name} onClose={() => setSheet(null)} />}
       {pinning !== null && (
         <PinnedNote exercise={w.exercises[pinning]} onClose={() => setPinning(null)}

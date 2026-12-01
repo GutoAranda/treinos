@@ -22,7 +22,8 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
     const d = drag.current;
     const dy = clientY - d.startY + (window.scrollY - d.scrollY);
     const me = d.rects[d.from];
-    const center = me.top + me.height / 2 + dy;
+    // A posição de referência é a do dedo: com cartões altos, o item troca de lugar quando o dedo cruza o meio do vizinho.
+    const center = clientY + window.scrollY;
     let to = d.from;
     children().forEach((el, j) => {
       if (j === d.from) { el.style.transform = `translateY(${dy}px)`; return; }

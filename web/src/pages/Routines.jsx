@@ -3,6 +3,8 @@ import { api, startWorkout, useLoad } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, fmtDate, fmtRest } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
+import SortList, { moved } from '../components/Reorder.jsx';
+import { TEMPLATES } from '../data/templates.js';
 
 function WeekPlan({ routines }) {
   const { data: schedule, reload } = useLoad('/schedule');
@@ -52,11 +54,51 @@ function RoutineCard({ r, onError }) {
   );
 }
 
+/** Modelos prontos: cria as rotinas do modelo em uma pasta com o nome dele. */
+function Templates({ onDone, onError }) {
+  const [busy, setBusy] = useState('');
+  const use = async (t) => {
+    setBusy(t.id);
+    try {
+      const all = await api('/exercises');
+      const byName = new Map(all.map((e) => [e.name.toLowerCase(), e]));
+      const made = [];
+      for (const r of t.routines) {
+        const exercises = r.exercises.filter((x) => byName.has(x.exercise.toLowerCase()))
+          .map((x) => ({ exercise_id: byName.get(x.exercise.toLowerCase()).id, target_sets: x.target_sets, target_reps: x.target_reps, rest_seconds: x.rest_seconds, superset: false }));
+        made.push(await api('/routines', { method: 'POST', body: { name: r.name, notes: '', exercises } }));
+      }
+      const prefs = await api('/settings');
+      await api('/settings', { method: 'PUT', body: { routine_folders: { ...prefs.routine_folders, ...Object.fromEntries(made.map((r) => [r.id, t.name])) } } });
+      // Sem plano semanal ainda: os dias sugeridos pelo modelo entram como ponto de partida.
+      const schedule = await api('/schedule');
+      if (schedule.length === 0) await api('/schedule', { method: 'PUT', body: { days: Object.fromEntries(t.days.map((d, i) => [d, made[i % made.length].id])) } });
+      window.dispatchEvent(new Event('treinos:data'));
+      onDone(`Modelo "${t.name}" criado: ${made.length} rotinas na pasta de mesmo nome.`);
+    } catch (e) { onError(e.message); }
+    setBusy('');
+  };
+  return (
+    <div className="grid">
+      {TEMPLATES.map((t) => (
+        <div key={t.id} className="card stack tight">
+          <b>{t.name}</b>
+          <p className="muted small">{t.about}</p>
+          <p className="small">{t.routines.map((r) => `${r.name} (${r.exercises.length})`).join(' · ')}</p>
+          <div><button className="btn sm primary" disabled={!!busy} onClick={() => use(t)}>{busy === t.id ? 'Criando…' : 'Usar este modelo'}</button></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Routines() {
   const { data: routines, error } = useLoad('/routines');
   const { data: prefs } = useLoad('/settings');
   const [err, setErr] = useState('');
   const [closed, setClosed] = useState({});
+  const [models, setModels] = useState(false);
+  const [msg, setMsg] = useState('');
   // Agrupa por pasta; rotinas sem pasta ficam primeiro, sem cabeçalho.
   const folders = prefs?.routine_folders ?? {};
   const groups = new Map();
@@ -71,11 +113,19 @@ export function Routines() {
         <h1>Rotinas</h1>
         <div className="row">
           <a className="btn" href="#/exercicios">Exercícios</a>
+          <button className="btn" aria-expanded={models} onClick={() => setModels(!models)}>Modelos</button>
           <a className="btn primary" href="#/rotinas/nova">+ Nova</a>
         </div>
       </div>
       {(error || err) && <p className="error">{error?.message || err}</p>}
-      {routines?.length === 0 && <p className="empty">Crie sua primeira rotina (ex.: Treino A — Peito e tríceps) para iniciar treinos com um toque.</p>}
+      {msg && <p className="banner" role="status">{msg}</p>}
+      {(models || routines?.length === 0) && (
+        <>
+          <p className="section-title">Modelos prontos</p>
+          <Templates onDone={(m) => { setMsg(m); setModels(false); }} onError={setErr} />
+        </>
+      )}
+      {routines?.length === 0 && <p className="empty">Use um modelo acima ou crie sua rotina do zero em "+ Nova".</p>}
       {ordered.map(([folder, list]) => (
         <div key={folder} className="stack tight">
           {folder && (
@@ -109,11 +159,6 @@ export function RoutineEditor({ id }) {
   if (!r) return error ? <p className="error">{error}</p> : <Loading />;
 
   const setEx = (i, patch) => setR({ ...r, exercises: r.exercises.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-  const move = (i, d) => {
-    const list = [...r.exercises];
-    [list[i], list[i + d]] = [list[i + d], list[i]];
-    setR({ ...r, exercises: list });
-  };
   const setRoutineFolder = async (routineId, name) => {
     const next = { ...(await api('/settings')).routine_folders };
     if (name.trim()) next[routineId] = name.trim(); else delete next[routineId];
@@ -160,12 +205,11 @@ export function RoutineEditor({ id }) {
 
       <p className="section-title">Exercícios</p>
       {r.exercises.length === 0 && <p className="empty">Adicione os exercícios desta rotina.</p>}
-      {r.exercises.map((x, i) => (
-        <div key={`${x.exercise_id}-${i}`} className="card stack">
+      <SortList className="stack" items={r.exercises} keyOf={(x) => `${x.exercise_id}-${r.exercises.indexOf(x)}`} label="exercício" onMove={(from, to) => setR({ ...r, exercises: moved(r.exercises, from, to) })} renderItem={(x, i, handle) => (
+        <div className="card stack">
           <div className="row between">
+            {r.exercises.length > 1 && handle}
             <div className="grow"><b className="truncate" style={{ display: 'block' }}>{x.name}</b><span className="muted small">{x.muscle_group}</span></div>
-            <button type="button" className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Mover para cima">↑</button>
-            <button type="button" className="icon-btn" disabled={i === r.exercises.length - 1} onClick={() => move(i, 1)} aria-label="Mover para baixo">↓</button>
             <button type="button" className="icon-btn" onClick={() => setR({ ...r, exercises: r.exercises.filter((_, j) => j !== i) })} aria-label="Remover exercício">✕</button>
           </div>
           <div className="row">
@@ -185,7 +229,7 @@ export function RoutineEditor({ id }) {
             <label className="row small"><input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={!!x.superset} onChange={(e) => setEx(i, { superset: e.target.checked })} /> Superset com o próximo (sem descanso entre eles)</label>
           )}
         </div>
-      ))}
+      )} />
       <button type="button" className="btn block" onClick={() => setPicker(true)}>+ Adicionar exercícios</button>
 
       {error && <p className="error">{error}</p>}

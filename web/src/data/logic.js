@@ -66,6 +66,8 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
       notes: str(x.notes, 500),
       target_reps: str(x.target_reps, 20),
       superset: !!x.superset,
+      // Como as séries são contadas: 'time' (segundos, ex.: prancha) ou 'side' (carga e repetições por lado).
+      ...(['time', 'side', 'reps'].includes(x.mode) ? { mode: x.mode } : {}),
       // Nome do exercício original, quando este entrou como substituto (equipamento ocupado).
       ...(str(x.replaced, 80) ? { replaced: str(x.replaced, 80) } : {}),
       sets: sets.map((s) => {
@@ -79,6 +81,8 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
         const km = num(s.km, 0, 1000);
         if (minutes !== null) set.minutes = minutes;
         if (km !== null) set.km = km;
+        const seconds = num(s.seconds, 0, 36000);
+        if (seconds !== null) set.seconds = Math.round(seconds);
         return set;
       }),
     });
@@ -88,6 +92,8 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
 
 const doneSets = (x) => x.sets.filter((s) => s.done);
 const setVolume = (s) => (s.type === 'warmup' ? 0 : (s.weight ?? 0) * (s.reps ?? 0));
+// Exercício unilateral: a carga e as repetições são por lado, então o volume conta em dobro.
+const sides = (x) => (x.mode === 'side' ? 2 : 1);
 
 /** Séries concluídas do treino finalizado mais recente (exceto excludeId) que contém o exercício. */
 export function previousSets(exerciseId, finishedDesc, excludeId) {
@@ -164,6 +170,8 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  exercise_modes: {}, // { [id do exercício]: 'time' | 'side' | 'reps' }
+  cycle: null, // { preset, start: segunda-feira da 1ª semana }
   profile: { name: '', birth: '', figure: 'male' }, // figure: desenho do mapa muscular
   todo_recurring: [], // [{ id, text, days: [0..6], last: 'AAAA-MM-DD' }]
   todo_order: [], // ids das pendências na ordem escolhida
@@ -221,19 +229,23 @@ export function summarize(w, exById) {
   return {
     id: w.id, name: w.name, routine_id: w.routine_id, notes: w.notes, started_at: w.started_at, finished_at: w.finished_at,
     duration_seconds: Math.max(0, Math.round((new Date(w.finished_at) - new Date(w.started_at)) / 1000)),
-    volume: sets.reduce((a, s) => a + setVolume(s), 0),
+    volume: w.exercises.reduce((a, x) => a + sides(x) * doneSets(x).reduce((b, s) => b + setVolume(s), 0), 0),
     sets_count: sets.length,
     exercise_names: w.exercises.map((x) => exById.get(x.exercise_id)?.name ?? 'Exercício removido'),
   };
 }
 
+export const REP_MARKS = [1, 3, 5, 8, 10, 12];
+
 /** Histórico por treino e recordes pessoais de um exercício. */
 export function exerciseStats(exerciseId, finishedDesc) {
   const history = [];
   for (const w of [...finishedDesc].reverse()) {
-    const sets = w.exercises.filter((x) => x.exercise_id === exerciseId).flatMap(doneSets);
+    const mine = w.exercises.filter((x) => x.exercise_id === exerciseId);
+    const sets = mine.flatMap(doneSets);
     if (!sets.length) continue;
-    const h = { workout_id: w.id, workout_name: w.name, date: w.started_at, sets: [], best_weight: 0, best_1rm: 0, volume: 0, max_reps: 0, km: 0, minutes: 0 };
+    const mult = mine.some((x) => x.mode === 'side') ? 2 : 1;
+    const h = { workout_id: w.id, workout_name: w.name, date: w.started_at, sets: [], best_weight: 0, best_1rm: 0, volume: 0, max_reps: 0, km: 0, minutes: 0, seconds: 0 };
     for (const s of sets) {
       const { done, ...shown } = s;
       h.sets.push(shown);
@@ -242,7 +254,8 @@ export function exerciseStats(exerciseId, finishedDesc) {
       if (s.type === 'warmup') continue;
       const weight = s.weight ?? 0;
       const reps = s.reps ?? 0;
-      h.volume += weight * reps;
+      h.volume += weight * reps * mult;
+      h.seconds = Math.max(h.seconds, s.seconds ?? 0);
       h.best_weight = Math.max(h.best_weight, weight);
       h.max_reps = Math.max(h.max_reps, reps);
       if (weight > 0 && reps > 0) h.best_1rm = Math.max(h.best_1rm, epley(weight, reps));
@@ -250,7 +263,13 @@ export function exerciseStats(exerciseId, finishedDesc) {
     history.push(h);
   }
   const best = (key) => history.reduce((acc, h) => (h[key] > (acc?.value ?? 0) ? { value: h[key], date: h.date } : acc), null);
-  return { history, records: { weight: best('best_weight'), one_rm: best('best_1rm'), volume: best('volume'), reps: best('max_reps'), km: best('km'), minutes: best('minutes') } };
+  // Recordes por faixa: a maior carga já feita com pelo menos N repetições.
+  const rep_records = REP_MARKS.map((n) => {
+    let top = null;
+    for (const h of history) for (const x of h.sets) if (x.type !== 'warmup' && (x.reps ?? 0) >= n && (x.weight ?? 0) > (top?.weight ?? 0)) top = { reps: n, weight: x.weight, done_reps: x.reps, date: h.date };
+    return top;
+  }).filter(Boolean);
+  return { history, rep_records, records: { weight: best('best_weight'), one_rm: best('best_1rm'), volume: best('volume'), reps: best('max_reps'), km: best('km'), minutes: best('minutes'), seconds: best('seconds') } };
 }
 
 /** Séries concluídas (sem aquecimento) por grupo muscular desde uma data. */
@@ -467,4 +486,44 @@ export function parseSleepCsv(text) {
 export function cleanNights(list) {
   return (Array.isArray(list) ? list : []).filter((n) => isDate(n.date) && num(n.hours, 0, 24) > 0)
     .map((n) => ({ date: n.date, hours: num(n.hours, 0, 24), bed_time: isTime(n.bed_time) ? n.bed_time : null, wake_time: isTime(n.wake_time) ? n.wake_time : null }));
+}
+
+/** Ciclos de treino prontos: cada semana tem um nome, uma orientação de esforço e, na última, o deload. */
+export const CYCLES = {
+  '3+1': { name: '4 semanas: 3 de carga e 1 de deload', weeks: [
+    { name: 'Base', note: 'Pare com cerca de 3 repetições de reserva. Técnica e amplitude.' },
+    { name: 'Carga', note: 'Pare com cerca de 2 repetições de reserva. Suba carga ou repetições.' },
+    { name: 'Pico', note: 'Pare com 1 repetição de reserva. É a semana mais pesada.' },
+    { name: 'Deload', note: 'Metade das séries e carga cerca de 10% menor.', deload: true },
+  ] },
+  '5+1': { name: '6 semanas: 5 de carga e 1 de deload', weeks: [
+    { name: 'Base', note: 'Pare com cerca de 3 repetições de reserva.' },
+    { name: 'Base 2', note: 'Mesmo esforço, uma repetição a mais por série onde der.' },
+    { name: 'Carga', note: 'Pare com cerca de 2 repetições de reserva.' },
+    { name: 'Carga 2', note: 'Mesmo esforço, um pouco mais de carga.' },
+    { name: 'Pico', note: 'Pare com 1 repetição de reserva. É a semana mais pesada.' },
+    { name: 'Deload', note: 'Metade das séries e carga cerca de 10% menor.', deload: true },
+  ] },
+  '7+1': { name: '8 semanas: 7 de carga e 1 de deload', weeks: [
+    { name: 'Base', note: 'Pare com cerca de 3 repetições de reserva.' },
+    { name: 'Base 2', note: 'Mesmo esforço, uma repetição a mais por série onde der.' },
+    { name: 'Carga', note: 'Pare com cerca de 2 repetições de reserva.' },
+    { name: 'Carga 2', note: 'Mesmo esforço, um pouco mais de carga.' },
+    { name: 'Carga 3', note: 'Mantenha a progressão; observe o cansaço acumulado.' },
+    { name: 'Pico', note: 'Pare com 1 repetição de reserva.' },
+    { name: 'Pico 2', note: 'Última semana pesada antes de descansar.' },
+    { name: 'Deload', note: 'Metade das séries e carga cerca de 10% menor.', deload: true },
+  ] },
+};
+
+/** Em que semana do ciclo a data cai. O ciclo recomeça sozinho ao terminar. Nulo se não há ciclo. */
+export function cycleStatus(cycle, today = new Date()) {
+  const def = cycle && CYCLES[cycle.preset];
+  if (!def || !cycle.start) return null;
+  const start = new Date(`${cycle.start}T00:00:00`);
+  const now = new Date(`${weekKey(today)}T00:00:00`);
+  const passed = Math.round((now - start) / (7 * 86400000));
+  if (passed < 0) return null;
+  const index = passed % def.weeks.length;
+  return { preset: cycle.preset, name: def.name, index, total: def.weeks.length, week: def.weeks[index], round: Math.floor(passed / def.weeks.length) + 1 };
 }

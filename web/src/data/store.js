@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES,
 } from './logic.js';
 
 const today = () => {
@@ -53,8 +53,12 @@ export function createStore(db) {
   };
   /** Situação do deload; quando a semana de descarga termina, registra-a como a última. */
   const deload = async () => {
-    const st = deloadStatus((await settings()).deload, await finished());
+    const prefs = await settings();
+    const st = deloadStatus(prefs.deload, await finished());
     if (st.rolled) await saveSettings({ deload: st.rolled });
+    // Com um ciclo de treino em uso, quem decide a semana de deload é o ciclo.
+    const cycle = cycleStatus(prefs.cycle);
+    if (cycle) return { ...st, active: st.active || !!cycle.week.deload, due: false, cycle };
     return st;
   };
 
@@ -65,7 +69,8 @@ export function createStore(db) {
     h.deload = !w.finished_at && (await deload()).active && weekKey(w.started_at) === weekKey(new Date());
     const warmed = new Set();
     h.exercises.forEach((x) => {
-      x.suggestion = suggestProgression(x.previous, x.target_reps, { deload: h.deload });
+      x.mode = x.mode ?? prefs.exercise_modes?.[x.exercise_id] ?? null;
+      x.suggestion = x.mode === 'time' ? null : suggestProgression(x.previous, x.target_reps, { deload: h.deload });
       x.pinned = prefs.exercise_notes[x.exercise_id] ?? null;
       // Aquecimento sugerido só no primeiro exercício de cada grupo muscular (não em cardio).
       const first = !warmed.has(x.muscle_group);
@@ -364,7 +369,13 @@ export function createStore(db) {
     ['GET', 'training', async () => {
       const prefs = await settings();
       const { rolled, ...status } = await deload();
-      return { deload: status, volume: weeklyVolume(await finished(), await exMap(), prefs.volume_targets), targets: prefs.volume_targets };
+      return { deload: status, cycle: status.cycle ?? null, volume: weeklyVolume(await finished(), await exMap(), prefs.volume_targets), targets: prefs.volume_targets };
+    }],
+    // Ciclo de treino: começa na semana atual; preset vazio encerra o ciclo.
+    ['POST', 'training/cycle', async ({ body }) => {
+      const preset = CYCLES[body.preset] ? body.preset : null;
+      await saveSettings({ cycle: preset ? { preset, start: weekKey(new Date()) } : null });
+      return null;
     }],
     // start: faz a descarga nesta semana; snooze: adia para a próxima; stop: cancela a descarga em curso.
     ['POST', 'training/deload', async ({ body }) => {

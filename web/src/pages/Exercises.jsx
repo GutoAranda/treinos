@@ -84,7 +84,22 @@ const STRENGTH = {
   best_1rm: ['1RM estimado', () => ` ${getUnit()}`, toDisplay],
   best_weight: ['Carga máxima', () => ` ${getUnit()}`, toDisplay],
   volume: ['Volume', () => ` ${getUnit()}`, toDisplay],
+  max_reps: ['Repetições', () => ' reps', (v) => v],
+  seconds: ['Tempo', () => ' s', (v) => v],
 };
+
+/** Compara as últimas 4 semanas com as 4 anteriores: melhor 1RM estimado e volume médio por treino. */
+function trend(history, now = Date.now()) {
+  const week = 7 * 86400000;
+  const span = (from, to) => history.filter((h) => { const t = new Date(h.date).getTime(); return t > now - from * week && t <= now - to * week; });
+  const recent = span(4, 0), before = span(8, 4);
+  if (!recent.length || !before.length) return null;
+  const top = (list, k) => Math.max(...list.map((h) => h[k]));
+  const mean = (list, k) => list.reduce((a, h) => a + h[k], 0) / list.length;
+  const change = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
+  return { one_rm: change(top(recent, 'best_1rm'), top(before, 'best_1rm')), volume: change(mean(recent, 'volume'), mean(before, 'volume')), sessions: [recent.length, before.length] };
+}
+const signedPct = (v) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%`);
 const CARDIO = {
   km: ['Distância', () => ' km', (v) => v],
   minutes: ['Tempo', () => ' min', (v) => v],
@@ -100,11 +115,13 @@ export function ExerciseDetail({ id }) {
   if (error) return <p className="error">{error.message}</p>;
   if (!data) return <Loading />;
 
-  const { exercise: e, history, records } = data;
+  const { exercise: e, history, records, rep_records: repRecords = [] } = data;
+  const tr = trend(history);
   const note = prefs?.exercise_notes?.[e.id];
   const entry = lib?.find(e.name);
   const cardio = isCardio(e);
-  const METRICS = cardio ? CARDIO : STRENGTH;
+  // Só oferece as métricas que têm algum dado neste exercício.
+  const METRICS = cardio ? CARDIO : Object.fromEntries(Object.entries(STRENGTH).filter(([k]) => ['best_1rm', 'best_weight'].includes(k) || history.some((h) => h[k] > 0)));
   const metric = picked in METRICS ? picked : Object.keys(METRICS)[0];
   const rec = (r, fmt) => (r ? <><b>{fmt(r.value)}</b><span>{fmtDate(r.date, { day: 'numeric', month: 'short', year: '2-digit' })}</span></> : <><b>—</b><span>sem registro</span></>);
   const remove = async () => {
@@ -148,6 +165,25 @@ export function ExerciseDetail({ id }) {
           <div className="stat"><span>1RM estimado</span>{rec(records.one_rm, fmtKg)}</div>
           <div className="stat"><span>Maior volume no treino</span>{rec(records.volume, fmtKg)}</div>
           <div className="stat"><span>Mais repetições</span>{rec(records.reps, (v) => `${v} reps`)}</div>
+        </div>
+      )}
+
+      {!cardio && repRecords.length > 0 && (
+        <>
+          <p className="section-title">Recordes por faixa de repetições</p>
+          <div className="card stack tight">
+            <div className="rep-records">
+              {repRecords.map((r) => <div key={r.reps}><b>{fmtKg(r.weight)}</b><span>{r.reps === 1 ? '1 repetição' : `${r.reps} repetições`}</span></div>)}
+            </div>
+            <p className="muted small">Maior carga já feita com pelo menos esse número de repetições.</p>
+          </div>
+        </>
+      )}
+      {!cardio && records.seconds && <div className="stat"><span>Maior tempo em uma série</span>{rec(records.seconds, (v) => `${v} s`)}</div>}
+      {tr && (
+        <div className="stats two">
+          <div className="stat"><b>{signedPct(tr.one_rm)}</b><span>1RM estimado: últimas 4 semanas contra as 4 anteriores</span></div>
+          <div className="stat"><b>{signedPct(tr.volume)}</b><span>volume médio por treino ({tr.sessions[0]} contra {tr.sessions[1]} treinos)</span></div>
         </div>
       )}
 

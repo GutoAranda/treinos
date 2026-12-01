@@ -81,6 +81,7 @@ export const fmtSet = (s) => {
   if (s.minutes != null || s.km != null) {
     return [s.km != null && `${fmtNum(s.km)} km`, s.minutes != null && `${fmtNum(s.minutes)} min`].filter(Boolean).join(' · ');
   }
+  if (s.seconds != null) return [s.weight ? fmtKg(s.weight) : null, `${s.seconds} s`].filter(Boolean).join(' × ');
   const w = s.weight ? fmtKg(s.weight) : null;
   const r = s.reps != null ? `${s.reps}` : null;
   if (w && r) return `${w} × ${r}`;

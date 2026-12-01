@@ -62,6 +62,11 @@ export default function Home() {
               <button className={`btn${todayPlan && !doneToday ? ' ghost' : ' primary'}`} onClick={() => start(null)}>Treino livre</button>
             </div>
           </section>
+          {training?.cycle && (
+            <div className="banner">
+              <b>Semana {training.cycle.index + 1} de {training.cycle.total} · {training.cycle.week.name}.</b> {training.cycle.week.note}
+            </div>
+          )}
           {training?.deload.due && (
             <section className="card stack tight">
               <h2>Hora de uma semana de deload</h2>
@@ -72,7 +77,7 @@ export default function Home() {
               </div>
             </section>
           )}
-          {training?.deload.active && (
+          {training?.deload.active && !training.cycle && (
             <div className="banner row between">
               <span><b>Semana de deload.</b> Metade das séries, carga cerca de 10% menor.</span>
               <button className="btn sm" onClick={() => deload('stop')}>Cancelar</button>

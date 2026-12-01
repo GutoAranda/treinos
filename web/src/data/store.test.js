@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from './store.js';
 import { createFakeDb } from './fake-db.js';
-import { adherence, deloadStatus, epley, medicationChange, nightsFromSegments, num, parseAppleSleep, parseSleepCsv, sleepBetween, suggestProgression, warmupSets, weekKey } from './logic.js';
+import { adherence, cycleStatus, deloadStatus, epley, medicationChange, nightsFromSegments, num, parseAppleSleep, parseSleepCsv, sleepBetween, suggestProgression, warmupSets, weekKey } from './logic.js';
 
 const seed = () => ({
   exercises: [
@@ -422,4 +422,28 @@ test('check-in da manhã, checkout da noite e pendências', async () => {
   assert.deepEqual((await api('/todos')).map((t) => t.id), [tomorrow.id]);
   const backup = await api('/backup');
   assert.deepEqual([backup.tables.todos.length, backup.tables.day_logs.length], [1, 1]);
+});
+
+test('séries por tempo, exercício unilateral, recordes por faixa e ciclo de treino', async () => {
+  const api = createStore(createFakeDb(seed()));
+  await logWorkout(api, [
+    { exercise_id: 1, mode: 'side', sets: [set(20, 10), set(22, 8)] },
+    { exercise_id: 2, mode: 'time', sets: [{ type: 'normal', weight: null, reps: null, seconds: 45, done: true }] },
+  ]);
+  const [w] = await api('/workouts');
+  assert.equal(w.volume, (20 * 10 + 22 * 8) * 2, 'unilateral conta os dois lados');
+  const full = await api(`/workouts/${w.id}`);
+  assert.deepEqual([full.exercises[0].mode, full.exercises[1].mode, full.exercises[1].sets[0].seconds], ['side', 'time', 45]);
+  const stats = await api('/exercises/1/stats');
+  assert.deepEqual(stats.rep_records.map((r) => [r.reps, r.weight]), [[1, 22], [3, 22], [5, 22], [8, 22], [10, 20]]);
+  assert.equal((await api('/exercises/2/stats')).records.seconds.value, 45);
+
+  assert.equal((await api('/training')).cycle, null);
+  await api('/training/cycle', POST({ preset: '3+1' }));
+  const t = await api('/training');
+  assert.deepEqual([t.cycle.index, t.cycle.total, t.cycle.week.name, t.deload.active, t.deload.due], [0, 4, 'Base', false, false]);
+  assert.equal(cycleStatus({ preset: '3+1', start: '2026-11-02' }, new Date('2026-11-25T12:00:00')).week.deload, true, '4ª semana é deload');
+  assert.equal(cycleStatus({ preset: '3+1', start: '2026-11-02' }, new Date('2026-12-01T12:00:00')).index, 0, 'o ciclo recomeça');
+  await api('/training/cycle', POST({ preset: '' }));
+  assert.equal((await api('/training')).cycle, null);
 });

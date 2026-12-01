@@ -15,6 +15,8 @@ const WEEK_METRICS = {
 };
 const BODY_METRICS = { weight_kg: ['Peso', ' kg'], body_fat: ['Gordura', ' %'], waist_cm: ['Cintura', ' cm'] };
 
+import Photos from '../components/Photos.jsx';
+
 export function Measurements() {
   const { data: list, reload } = useLoad('/measurements');
   const [metric, setMetric] = useState('weight_kg');
@@ -57,6 +59,7 @@ export function Measurements() {
         </div>
       )}
       </div>
+      <div className="stack">
       <form className="card stack" onSubmit={submit}>
         <h2>Registrar medidas</h2>
         <label className="field">Data<input type="date" value={form.date} onChange={set('date')} required /></label>
@@ -68,6 +71,8 @@ export function Measurements() {
         {error && <p className="error small">{error}</p>}
         <button className="btn primary">Salvar medidas</button>
       </form>
+      <Photos />
+      </div>
     </>
   );
 }
