@@ -4,9 +4,9 @@
 
 // supabase/functions/notify/logic.js
 var WINDOW = 4;
-var toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-var isDue = (nowMin, hhmm, offset = 0) => {
-  const diff = nowMin - (toMin(hhmm) + offset);
+var toMin = (hhmm2) => Number(hhmm2.slice(0, 2)) * 60 + Number(hhmm2.slice(3, 5));
+var isDue = (nowMin, hhmm2, offset = 0) => {
+  const diff = nowMin - (toMin(hhmm2) + offset);
   return diff >= 0 && diff <= WINDOW;
 };
 var plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -32,6 +32,19 @@ function plan(settings, now) {
     weekly: !!settings.weekly && now.weekday === 0 && isDue(now.minutes, settings.weekly_time)
   };
 }
+var hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+var dueAt = (nowMin, min) => nowMin - min >= 0 && nowMin - min <= WINDOW;
+function agendaDue(prefs, now) {
+  const blocks = [];
+  for (const [id, p] of Object.entries(prefs?.todo_plan ?? {})) {
+    if (p?.date === now.date && p.remind != null && Number.isFinite(p.start) && dueAt(now.minutes, p.start - p.remind)) blocks.push({ id, start: p.start });
+  }
+  const today = prefs?.workout_today?.date === now.date ? prefs.workout_today : null;
+  const def = prefs?.workout_default ?? {};
+  const w = today ? today.skip ? null : { start: today.start, remind: today.remind ?? null } : /^\d\d:\d\d$/.test(def.time ?? "") ? { start: toMin(def.time), remind: def.remind ?? null } : null;
+  const workout = w && w.remind != null && Number.isFinite(w.start) && dueAt(now.minutes, w.start - w.remind) ? { start: w.start } : null;
+  return { blocks, workout, ownsWorkout: !!w };
+}
 var medLabel = (m) => `${m.name}${m.dose ? ` ${m.dose}` : ""}`;
 function collect(settings, now, data) {
   const out = [];
@@ -56,7 +69,13 @@ function collect(settings, now, data) {
     const missing = [!data.mood && "registro de humor e sono", pending > 0 && plural(pending, "h\xE1bito", "h\xE1bitos")].filter(Boolean);
     if (missing.length) out.push({ key: `daily|${now.date}`, title: "Fechamento do dia", body: `Falta: ${missing.join(" e ")}.`, url: "#/saude", tag: "daily" });
   }
-  if (due.workout && data.routineToday && !data.trainedToday) {
+  for (const b of data.agenda ?? []) {
+    out.push({ key: `agenda|${now.date}|${b.id}|${b.start}`, title: b.text, body: b.start > now.minutes ? `Come\xE7a \xE0s ${hhmm(b.start)}.` : "Agora.", url: "#/agenda", tag: `agenda-${b.id}` });
+  }
+  if (data.workoutAt && data.routineToday && !data.trainedToday) {
+    out.push({ key: `workout|${now.date}`, title: "Treino de hoje", body: `${data.routineToday} \xB7 ${data.workoutAt.start > now.minutes ? `\xE0s ${hhmm(data.workoutAt.start)}` : "agora"}`, url: "#/rotinas", tag: "workout" });
+  }
+  if (due.workout && !data.ownsWorkout && data.routineToday && !data.trainedToday) {
     out.push({ key: `workout|${now.date}`, title: "Treino de hoje", body: data.routineToday, url: "#/", tag: "workout" });
   }
   if (due.weekly && data.week) {
@@ -91,6 +110,7 @@ async function run({ db, send, now = /* @__PURE__ */ new Date() }) {
   for (const s of subs) byUser.set(s.user_id, [...byUser.get(s.user_id) ?? [], s]);
   if (byUser.size === 0) return summary;
   const settingsRows = await db.select("notification_settings", "select=*");
+  const prefRows = await db.select("user_settings", "select=user_id,data").catch(() => []);
   for (const [userId, userSubs] of byUser) {
     const settings = settingsRows.find((r) => r.user_id === userId);
     if (!settings) continue;
@@ -110,7 +130,14 @@ async function run({ db, send, now = /* @__PURE__ */ new Date() }) {
     }
     const workoutsSince = (days) => db.select("workouts", `select=started_at,finished_at&${u}&started_at=gte.${addDays(local.date, -days - 1)}T00:00:00Z`);
     const dayOf = (iso) => localNow(new Date(iso), settings.timezone).date;
-    if (due.workout) {
+    const own = agendaDue(prefRows.find((r) => r.user_id === userId)?.data, local);
+    data.ownsWorkout = own.ownsWorkout;
+    if (own.blocks.length) {
+      const rows = await db.select("todos", `select=id,text,done&${u}&id=in.(${own.blocks.map((b) => b.id).join(",")})`).catch(() => []);
+      data.agenda = own.blocks.map((b) => ({ ...b, text: rows.find((t) => String(t.id) === String(b.id) && !t.done)?.text })).filter((b) => b.text);
+    }
+    if (own.workout) data.workoutAt = own.workout;
+    if (due.workout || own.workout) {
       const [plan_] = await db.select("schedule", `select=routine_id&${u}&weekday=eq.${local.weekday}`);
       const [routine] = plan_ ? await db.select("routines", `select=name&id=eq.${plan_.routine_id}`) : [];
       data.routineToday = routine?.name ?? null;

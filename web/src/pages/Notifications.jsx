@@ -38,6 +38,7 @@ export default function Notifications() {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [diag, setDiag] = useState(null);
   const [lastSent, setLastSent] = useState(undefined); // undefined = não foi possível consultar
   // Chave pública do app (pode ficar no código): com ela, qualquer pessoa ativa os avisos com um toque.
   const appKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || null;
@@ -111,6 +112,38 @@ export default function Notifications() {
     } catch (err) { fail(err); }
   };
 
+  /** Confere, elo por elo, o caminho de um aviso até este aparelho e diz onde ele para. */
+  const diagnose = async () => {
+    setBusy(true);
+    const out = [];
+    const add = (ok, title, fix = '') => out.push({ ok, title, fix });
+    try {
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      if (ios) add(standalone, standalone ? 'Aberto pelo ícone da tela de início' : 'Aberto pelo Safari, não pelo ícone', 'No iPhone os avisos só funcionam no app instalado: toque em Compartilhar → Adicionar à Tela de Início, abra pelo ícone e ative as notificações por lá.');
+      add(supported, supported ? 'Este navegador aceita notificações' : 'Este navegador não aceita notificações', ios ? 'Precisa de iOS 16.4 ou mais novo, com o app aberto pelo ícone da tela de início.' : 'Use um navegador atual.');
+      const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+      add(perm === 'granted', perm === 'granted' ? 'Permissão concedida' : perm === 'denied' ? 'Permissão negada' : 'Permissão ainda não pedida', perm === 'denied' ? 'Em Ajustes do iPhone → Notificações → Treinos, permita as notificações.' : 'Toque em "Ativar neste aparelho".');
+      const reg = await registration();
+      const sub = await reg?.pushManager?.getSubscription();
+      add(!!sub, sub ? 'Este aparelho está inscrito para receber avisos' : 'Este aparelho não está inscrito', 'Toque em "Ativar neste aparelho", aqui dentro do app instalado. A inscrição feita no Safari não vale para o ícone.');
+      if (sub) {
+        const key = appKey ?? settings?.vapid_public_key;
+        const used = sub.options?.applicationServerKey ? b64url(sub.options.applicationServerKey) : null;
+        if (key && used) add(used === key, used === key ? 'A inscrição usa a chave atual do app' : 'A inscrição foi feita com uma chave antiga', 'Toque em "Desativar aqui" e depois em "Ativar neste aparelho".');
+        const row = await supabase.from('push_subscriptions').select('endpoint').eq('endpoint', sub.endpoint).maybeSingle();
+        add(!!row.data, row.data ? 'O servidor conhece este aparelho' : 'O servidor não tem este aparelho registrado', 'Toque em "Desativar aqui" e depois em "Ativar neste aparelho", com internet.');
+      }
+      add(!!settings, settings ? `Preferências salvas (fuso ${settings.timezone})` : 'Preferências de notificação ainda não salvas', 'Ative as notificações neste aparelho.');
+      const log = await supabase.from('notification_log').select('sent_at').order('sent_at', { ascending: false }).limit(1);
+      if (log.error) add(false, 'Não foi possível consultar os envios do servidor', 'Rode o arquivo supabase/2026-12-03-atividade.sql no SQL Editor.');
+      else if (log.data?.[0]) add(true, `O servidor já enviou avisos; o último em ${new Date(log.data[0].sent_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`);
+      else add(false, 'O servidor nunca enviou um aviso a esta conta', 'Ou ainda não chegou a hora de nenhum lembrete, ou a função e o agendamento no Supabase não estão completos (segredos, função "notify" e o agendamento a cada minuto).');
+    } catch (err) { add(false, 'O diagnóstico parou no meio', err?.message ?? String(err)); }
+    setDiag(out);
+    setBusy(false);
+  };
+
   const disable = async () => {
     setBusy(true);
     const sub = await (await registration())?.pushManager.getSubscription();
@@ -166,7 +199,15 @@ export default function Notifications() {
             ? <div className="row between"><span className="small">Ativas neste aparelho.</span><button className="btn sm" onClick={disable} disabled={busy}>Desativar aqui</button></div>
             : <button className="btn primary" onClick={enable} disabled={busy}>{busy ? 'Ativando…' : 'Ativar neste aparelho'}</button>)}
           {msg && <p className="small" role="status" style={{ color: 'var(--accent)' }}>{msg}</p>}
-          {supported && <div><button className="btn sm" onClick={test} disabled={busy}>Testar neste aparelho</button></div>}
+          <div className="row wrap">
+            {supported && <button className="btn sm" onClick={test} disabled={busy}>Testar neste aparelho</button>}
+            <button className="btn sm" onClick={diagnose} disabled={busy}>Por que não chega?</button>
+          </div>
+          {diag && (
+            <ul className="diag" aria-label="Diagnóstico das notificações">
+              {diag.map((d, i) => <li key={i} className={d.ok ? 'ok' : 'bad'}><b>{d.ok ? '✓' : '✕'} {d.title}</b>{!d.ok && d.fix && <span>{d.fix}</span>}</li>)}
+            </ul>
+          )}
           {lastSent !== undefined && (
             <p className="small muted">{lastSent
               ? `Último aviso enviado pelo servidor: ${new Date(lastSent).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.`

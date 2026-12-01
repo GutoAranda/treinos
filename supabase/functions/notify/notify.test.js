@@ -203,3 +203,24 @@ test('execução: fechamento do dia, treino e resumo consultam só o necessário
     'Treino de hoje: Treino A',
   ]);
 });
+
+test('lembretes definidos no app: agenda do dia e treino com horário do check-in', async () => {
+  const { agendaDue, collect: collect2 } = await import('./logic.js');
+  const now = { date: '2026-12-01', minutes: 12 * 60 + 15, weekday: 2 };
+  const prefs = {
+    todo_plan: { 7: { date: '2026-12-01', start: 12 * 60 + 30, dur: 30, remind: 15 }, 8: { date: '2026-12-01', start: 12 * 60 + 30, dur: 30, remind: null }, 9: { date: '2026-11-30', start: 12 * 60 + 30, remind: 15 } },
+    workout_default: { time: '18:00', remind: 15 },
+    workout_today: { date: '2026-12-01', start: 12 * 60 + 30, dur: 60, remind: 15 },
+  };
+  const due = agendaDue(prefs, now);
+  assert.deepEqual(due, { blocks: [{ id: '7', start: 750 }], workout: { start: 750 }, ownsWorkout: true });
+  assert.deepEqual(agendaDue(prefs, { ...now, minutes: 12 * 60 + 25 }).blocks, [], 'fora da janela: não repete');
+  assert.equal(agendaDue({ ...prefs, workout_today: { date: '2026-12-01', skip: true } }, now).workout, null, 'hoje sem treino');
+  assert.deepEqual(agendaDue({ workout_default: { time: '12:30', remind: 15 } }, now).workout, { start: 750 }, 'sem check-in, vale o padrão');
+  assert.deepEqual(agendaDue({}, now), { blocks: [], workout: null, ownsWorkout: false });
+
+  const settings = { dose: false, late: false, daily: false, workout: true, workout_time: '12:15', weekly: false };
+  const out = collect2(settings, now, { agenda: [{ id: '7', start: 750, text: 'Ligar para o contador' }], workoutAt: due.workout, ownsWorkout: true, routineToday: 'B · Pernas', trainedToday: false });
+  assert.deepEqual(out.map((n) => [n.title, n.body]), [['Ligar para o contador', 'Começa às 12:30.'], ['Treino de hoje', 'B · Pernas · às 12:30']], 'um aviso por coisa; o aviso fixo de treino não duplica');
+  assert.equal(collect2(settings, now, { ownsWorkout: false, routineToday: 'B', trainedToday: false }).length, 1, 'sem horário no app, vale o aviso fixo');
+});

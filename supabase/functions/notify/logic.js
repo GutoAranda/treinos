@@ -36,6 +36,28 @@ export function plan(settings, now) {
   };
 }
 
+const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const dueAt = (nowMin, min) => nowMin - min >= 0 && nowMin - min <= WINDOW;
+
+/**
+ * Lembretes definidos no próprio app (preferências da conta) que vencem neste minuto:
+ * blocos da agenda do dia com lembrete e o treino de hoje (horário do check-in ou o padrão dos Ajustes).
+ * Devolve só o que vence agora, para o envio consultar o resto (texto da pendência, rotina do dia).
+ */
+export function agendaDue(prefs, now) {
+  const blocks = [];
+  for (const [id, p] of Object.entries(prefs?.todo_plan ?? {})) {
+    if (p?.date === now.date && p.remind != null && Number.isFinite(p.start) && dueAt(now.minutes, p.start - p.remind)) blocks.push({ id, start: p.start });
+  }
+  const today = prefs?.workout_today?.date === now.date ? prefs.workout_today : null;
+  const def = prefs?.workout_default ?? {};
+  const w = today ? (today.skip ? null : { start: today.start, remind: today.remind ?? null })
+    : (/^\d\d:\d\d$/.test(def.time ?? '') ? { start: toMin(def.time), remind: def.remind ?? null } : null);
+  const workout = w && w.remind != null && Number.isFinite(w.start) && dueAt(now.minutes, w.start - w.remind) ? { start: w.start } : null;
+  // Com horário de treino definido no app, o aviso fixo "Treino do dia" das notificações não é usado (evita dois avisos).
+  return { blocks, workout, ownsWorkout: !!w };
+}
+
 const medLabel = (m) => `${m.name}${m.dose ? ` ${m.dose}` : ''}`;
 
 /**
@@ -66,7 +88,13 @@ export function collect(settings, now, data) {
     const missing = [!data.mood && 'registro de humor e sono', pending > 0 && plural(pending, 'hábito', 'hábitos')].filter(Boolean);
     if (missing.length) out.push({ key: `daily|${now.date}`, title: 'Fechamento do dia', body: `Falta: ${missing.join(' e ')}.`, url: '#/saude', tag: 'daily' });
   }
-  if (due.workout && data.routineToday && !data.trainedToday) {
+  for (const b of data.agenda ?? []) {
+    out.push({ key: `agenda|${now.date}|${b.id}|${b.start}`, title: b.text, body: b.start > now.minutes ? `Começa às ${hhmm(b.start)}.` : 'Agora.', url: '#/agenda', tag: `agenda-${b.id}` });
+  }
+  if (data.workoutAt && data.routineToday && !data.trainedToday) {
+    out.push({ key: `workout|${now.date}`, title: 'Treino de hoje', body: `${data.routineToday} · ${data.workoutAt.start > now.minutes ? `às ${hhmm(data.workoutAt.start)}` : 'agora'}`, url: '#/rotinas', tag: 'workout' });
+  }
+  if (due.workout && !data.ownsWorkout && data.routineToday && !data.trainedToday) {
     out.push({ key: `workout|${now.date}`, title: 'Treino de hoje', body: data.routineToday, url: '#/', tag: 'workout' });
   }
   if (due.weekly && data.week) {

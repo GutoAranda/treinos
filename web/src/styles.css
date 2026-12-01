@@ -833,3 +833,9 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .agenda-block.workout { background: var(--accent); border-left-color: var(--accent-strong); }
 .agenda-block.workout .agenda-body, .agenda-block.workout .agenda-body span, .agenda-block.workout .agenda-grip, .agenda-block.workout .agenda-check { color: var(--accent-ink); }
 .agenda-block.workout .agenda-resize::after { background: color-mix(in srgb, var(--accent-ink) 60%, transparent); }
+
+.diag { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.diag li { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 12px; background: var(--surface-2); font-size: 0.88rem; }
+.diag li.bad { background: var(--warn-soft); }
+.diag li.ok b { color: var(--accent-strong); }
+.diag li span { font-size: 0.82rem; color: var(--muted); }

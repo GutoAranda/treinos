@@ -1,5 +1,5 @@
 // Uma execução do agendador: para cada usuário com notificações ativas, calcula o que é devido e envia.
-import { addDays, collect, doseCounts, localNow, plan } from './logic.js';
+import { addDays, agendaDue, collect, doseCounts, localNow, plan } from './logic.js';
 
 /**
  * @param db   { select(table, query) -> linhas, insertOnce(table, row) -> true se inseriu, remove(table, query) }
@@ -12,6 +12,8 @@ export async function run({ db, send, now = new Date() }) {
   for (const s of subs) byUser.set(s.user_id, [...(byUser.get(s.user_id) ?? []), s]);
   if (byUser.size === 0) return summary;
   const settingsRows = await db.select('notification_settings', 'select=*');
+  // Preferências da conta: agenda do dia e horário do treino (definidos no app). Se a tabela não existir, segue sem elas.
+  const prefRows = await db.select('user_settings', 'select=user_id,data').catch(() => []);
 
   for (const [userId, userSubs] of byUser) {
     const settings = settingsRows.find((r) => r.user_id === userId);
@@ -33,7 +35,14 @@ export async function run({ db, send, now = new Date() }) {
     // Treinos são gravados em UTC: busca uma margem e confere o dia no fuso do usuário.
     const workoutsSince = (days) => db.select('workouts', `select=started_at,finished_at&${u}&started_at=gte.${addDays(local.date, -days - 1)}T00:00:00Z`);
     const dayOf = (iso) => localNow(new Date(iso), settings.timezone).date;
-    if (due.workout) {
+    const own = agendaDue(prefRows.find((r) => r.user_id === userId)?.data, local);
+    data.ownsWorkout = own.ownsWorkout;
+    if (own.blocks.length) {
+      const rows = await db.select('todos', `select=id,text,done&${u}&id=in.(${own.blocks.map((b) => b.id).join(',')})`).catch(() => []);
+      data.agenda = own.blocks.map((b) => ({ ...b, text: rows.find((t) => String(t.id) === String(b.id) && !t.done)?.text })).filter((b) => b.text);
+    }
+    if (own.workout) data.workoutAt = own.workout;
+    if (due.workout || own.workout) {
       const [plan_] = await db.select('schedule', `select=routine_id&${u}&weekday=eq.${local.weekday}`);
       const [routine] = plan_ ? await db.select('routines', `select=name&id=eq.${plan_.routine_id}`) : [];
       data.routineToday = routine?.name ?? null;
