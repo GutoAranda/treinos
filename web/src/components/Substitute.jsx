@@ -10,7 +10,7 @@ const MECHANIC = { compound: 'composto', isolation: 'isolado' };
  * Substituir um exercício no meio do treino (equipamento ocupado, dor, falta de aparelho).
  * Mostra os mais parecidos primeiro e deixa filtrar pelo equipamento que está livre.
  */
-export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPick, onSearch, onClose }) {
+export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPick, onSearch, onClose, context = 'workout' }) {
   const { data: mine } = useLoad('/exercises');
   const { data: prefs } = useLoad('/settings');
   const [equipment, setEquipment] = useState('');

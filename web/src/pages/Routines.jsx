@@ -6,7 +6,9 @@ import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
 import { BodyFigure } from '../components/BodyMap.jsx';
-import { routineFocus, useLibrary } from '../library.js';
+import { imageUrl, routineFocus, useLibrary } from '../library.js';
+import Substitute from '../components/Substitute.jsx';
+import { SheetModal } from '../components/Library.jsx';
 import { workoutBlock } from '../data/today.js';
 import { hhmm } from '../data/plan.js';
 import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
@@ -238,7 +240,10 @@ export function Routines() {
 
 export function RoutineEditor({ id }) {
   const [r, setR] = useState(id ? null : { name: '', notes: '', exercises: [] });
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState(false); // false | true (adicionar) | índice (busca livre para substituir)
+  const [swapping, setSwapping] = useState(null); // índice do exercício sendo substituído
+  const [sheet, setSheet] = useState(null); // exercício cuja ficha está aberta
+  const lib = useLibrary();
   const [shared, setShared] = useState('');
   const [error, setError] = useState('');
 
@@ -249,6 +254,8 @@ export function RoutineEditor({ id }) {
   useEffect(() => { api('/settings').then((p) => { setFolders(p.routine_folders); if (id) setFolder(p.routine_folders[id] ?? ''); }).catch(() => {}); }, [id]);
   if (!r) return error ? <p className="error">{error}</p> : <Loading />;
 
+  // Troca o exercício da posição i, mantendo séries, repetições, descanso e superset já definidos.
+  const replaceAt = (i, e) => setR((cur) => ({ ...cur, exercises: cur.exercises.map((x, j) => (j === i ? { ...x, exercise_id: e.id, name: e.name, muscle_group: e.muscle_group } : x)) }));
   const setEx = (i, patch) => setR({ ...r, exercises: r.exercises.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const setRoutineFolder = async (routineId, name) => {
     const next = { ...(await api('/settings')).routine_folders };
@@ -280,7 +287,7 @@ export function RoutineEditor({ id }) {
     <>
     <form className="stack" onSubmit={save}>
       <div>
-        <a className="back" href="#/rotinas">← Rotinas</a>
+        <a className="back" href="#/rotinas">← Treino</a>
         <h1>{id ? 'Editar rotina' : 'Nova rotina'}</h1>
       </div>
       <label className="field">Nome
@@ -301,8 +308,15 @@ export function RoutineEditor({ id }) {
         <div className="card stack">
           <div className="row between">
             {r.exercises.length > 1 && handle}
-            <div className="grow"><b className="truncate" style={{ display: 'block' }}>{x.name}</b><span className="muted small">{x.muscle_group}</span></div>
-            <button type="button" className="icon-btn" onClick={() => setR({ ...r, exercises: r.exercises.filter((_, j) => j !== i) })} aria-label="Remover exercício">✕</button>
+            {lib?.find(x.name)
+              ? <button type="button" className="ex-thumb" onClick={() => setSheet(x)} aria-label={`Ver a execução de ${x.name}`}><img src={imageUrl(lib.find(x.name).id, 0)} alt="" loading="lazy" /></button>
+              : <span className="ex-thumb none" aria-hidden="true" />}
+            <div className="grow" style={{ minWidth: 0 }}><b className="truncate" style={{ display: 'block' }}>{x.name}</b><span className="muted small">{x.muscle_group}</span></div>
+            <button type="button" className="icon-btn" onClick={() => setR({ ...r, exercises: r.exercises.filter((_, j) => j !== i) })} aria-label={`Remover ${x.name}`}>✕</button>
+          </div>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {lib?.find(x.name) && <button type="button" className="btn sm" onClick={() => setSheet(x)}>Ver execução</button>}
+            <button type="button" className="btn sm" onClick={() => setSwapping(i)}>Substituir</button>
           </div>
           <div className="row">
             <label className="field grow">Séries
@@ -330,7 +344,20 @@ export function RoutineEditor({ id }) {
       {id && <button type="button" className="btn ghost danger block" onClick={remove}>Excluir rotina</button>}
     </form>
 
-      {picker && (
+      {sheet && lib && <SheetModal entry={lib.find(sheet.name)} title={sheet.name} onClose={() => setSheet(null)} />}
+      {swapping !== null && r.exercises[swapping] && (
+        <Substitute exercise={r.exercises[swapping]} lib={lib} hasRoutine={false} context="routine"
+          inWorkout={r.exercises.map((x) => x.name)}
+          onClose={() => setSwapping(null)}
+          onSearch={() => { setPicker(swapping); setSwapping(null); }}
+          onPick={async (e) => { replaceAt(swapping, e); setSwapping(null); }} />
+      )}
+      {typeof picker === 'number' && r.exercises[picker] && (
+        <ExercisePicker single title={`Substituir ${r.exercises[picker].name}`} group={r.exercises[picker].muscle_group}
+          onClose={() => setPicker(false)}
+          onAdd={([e]) => { replaceAt(picker, e); setPicker(false); }} />
+      )}
+      {picker === true && (
         <ExercisePicker
           onClose={() => setPicker(false)}
           onAdd={(list) => {
@@ -382,7 +409,7 @@ export function RoutineImport({ code }) {
   };
   return (
     <div className="stack">
-      <a className="back" href="#/rotinas">← Rotinas</a>
+      <a className="back" href="#/rotinas">← Treino</a>
       <h1>Rotina compartilhada</h1>
       {invalid && <p className="error" role="alert">{invalid}</p>}
       {routine && (

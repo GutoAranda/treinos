@@ -863,3 +863,7 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .agenda-legend i.k-now { background: var(--accent); }
 .agenda-legend i.k-late { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
 .agenda-legend i.k-done { background: var(--surface-3); }
+
+/* Editor de rotina: miniatura do exercício */
+.ex-thumb { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; border: 0; padding: 0; background: var(--surface-2); flex: none; display: block; }
+.ex-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
