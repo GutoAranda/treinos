@@ -239,7 +239,7 @@ test('backup: exporta tudo e restaura em uma conta vazia sem duplicar', async ()
   const api2 = createStore(other);
   await rejects(api2('/backup/restore', POST({ foo: 1 })), 400);
   const count = await api2('/backup/restore', POST(backup));
-  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0, day_logs: 1, todos: 0 });
+  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0, day_logs: 1, activity_logs: 0, todos: 0 });
 
   const [w] = await api2('/workouts');
   assert.deepEqual(w.exercise_names, ['Meu exercício', 'Rosca direta'], 'exercícios religados pelo nome');
@@ -446,4 +446,13 @@ test('séries por tempo, exercício unilateral, recordes por faixa e ciclo de tr
   assert.equal(cycleStatus({ preset: '3+1', start: '2026-11-02' }, new Date('2026-12-01T12:00:00')).index, 0, 'o ciclo recomeça');
   await api('/training/cycle', POST({ preset: '' }));
   assert.equal((await api('/training')).cycle, null);
+});
+
+test('importação de atividade: grava por dia e não troca um peso registrado à mão', async () => {
+  const api = createStore(createFakeDb(seed()));
+  await api('/measurements', POST({ date: '2026-11-29', weight_kg: 81 }));
+  const r = await api('/activity/import', POST({ source: 'Apple Saúde', days: [{ date: '2026-11-29', steps: 7000.4, avg_hr: 70 }, { date: '2026-11-30', resting_hr: 55 }, { date: '2026-11-28' }], weights: [{ date: '2026-11-29', weight_kg: 79 }, { date: '2026-11-30', weight_kg: 80 }] }));
+  assert.deepEqual(r, { days: 2, weights: 1 });
+  assert.deepEqual((await api('/activity')).map((a) => [a.date, a.steps, a.resting_hr]), [['2026-11-29', 7000, null], ['2026-11-30', null, 55]]);
+  assert.deepEqual((await api('/measurements')).map((m) => [m.date, m.weight_kg]), [['2026-11-29', 81], ['2026-11-30', 80]]);
 });

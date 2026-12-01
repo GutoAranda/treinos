@@ -402,6 +402,29 @@ export function createStore(db) {
       const dates = [...byDate.keys()].sort();
       return { nights: byDate.size, from: dates[0], to: dates.at(-1) };
     }],
+    // ---------- Passos e frequência cardíaca importados ----------
+    ['GET', 'activity', () => run(db.from('activity_logs').select('*').order('date'))],
+    ['POST', 'activity/import', async ({ body }) => {
+      const source = str(body.source, 40);
+      const days = (Array.isArray(body.days) ? body.days : []).map((d) => {
+        const steps = num(d.steps, 0, 200000);
+        return { date: cleanDate(d.date), steps: steps === null ? null : Math.round(steps), resting_hr: num(d.resting_hr, 20, 250), avg_hr: num(d.avg_hr, 20, 250), source };
+      }).filter((d) => d.steps !== null || d.resting_hr !== null || d.avg_hr !== null);
+      const byDate = new Map(days.map((d) => [d.date, d]));
+      if (byDate.size) await run(db.from('activity_logs').upsert([...byDate.values()], { onConflict: 'user_id,date' }));
+      // Peso: só entra nos dias em que a pessoa ainda não registrou um peso à mão.
+      const have = new Map((await run(db.from('measurements').select('*').order('date'))).map((m) => [m.date, m]));
+      let weights = 0;
+      for (const w of Array.isArray(body.weights) ? body.weights : []) {
+        const kg = num(w.weight_kg, 0, 500);
+        const date = cleanDate(w.date);
+        const cur = have.get(date);
+        if (kg === null || cur?.weight_kg != null) continue;
+        await run(db.from('measurements').upsert({ date, weight_kg: kg, body_fat: cur?.body_fat ?? null, waist_cm: cur?.waist_cm ?? null }, { onConflict: 'user_id,date' }));
+        weights += 1;
+      }
+      return { days: byDate.size, weights };
+    }],
     ['DELETE', 'sleep', async () => { for (const r of await run(db.from('sleep_logs').select('*'))) await run(db.from('sleep_logs').delete().eq('id', r.id)); return null; }],
 
     // ---------- Backup ----------
@@ -423,6 +446,7 @@ export function createStore(db) {
           habit_logs: await all('habit_logs', 'date'),
           sleep_logs: await all('sleep_logs', 'date'),
           day_logs: await all('day_logs', 'date'),
+          activity_logs: await all('activity_logs', 'date'),
           todos: (await all('todos', 'created_at')).filter((t) => !t.done),
           user_settings: await run(db.from('user_settings').select('*')),
         },
@@ -479,6 +503,7 @@ export function createStore(db) {
 
       await upsert('sleep_logs', (t.sleep_logs ?? []).map(strip), 'user_id,date');
       await upsert('day_logs', (t.day_logs ?? []).map(strip), 'user_id,date');
+      await upsert('activity_logs', (t.activity_logs ?? []).map(strip), 'user_id,date');
       const haveTodos = new Set((await run(db.from('todos').select('*').order('created_at'))).map((x) => `${x.date}|${x.text}`));
       await insertAll('todos', (t.todos ?? []).map(strip).filter((x) => !x.done && !haveTodos.has(`${x.date}|${x.text}`)).map((x) => ({ date: x.date, text: x.text, done: false })));
       // Preferências guardam ids de exercício e de rotina, que mudam de conta para conta: são religadas aqui.

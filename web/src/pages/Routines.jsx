@@ -5,6 +5,8 @@ import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, fmtDate, fmtRest } from '../ut
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
+import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
+import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
 
 function WeekPlan({ routines }) {
   const { data: schedule, reload } = useLoad('/schedule');
@@ -35,7 +37,7 @@ const estimate = (r) => {
   return { sets, minutes };
 };
 
-function RoutineCard({ r, onError }) {
+function RoutineCard({ r, onError, onShared }) {
   return (
     <div className="card stack">
       <div className="row between top">
@@ -46,7 +48,10 @@ function RoutineCard({ r, onError }) {
             {r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
           </p>
         </div>
-        <a className="btn sm" href={`#/rotinas/${r.id}`}>Editar</a>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="btn sm ghost" onClick={() => shareRoutine(r.id).then((m) => m && onShared?.(m)).catch((e) => onError(e.message))} aria-label={`Compartilhar a rotina ${r.name}`}>Compartilhar</button>
+          <a className="btn sm" href={`#/rotinas/${r.id}`}>Editar</a>
+        </div>
       </div>
       <p className="muted small">{r.exercises.map((x) => x.name).join(' · ') || 'Sem exercícios'}</p>
       <button className="btn primary block" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))}>Iniciar treino</button>
@@ -133,7 +138,7 @@ export function Routines() {
               <span aria-hidden="true">{closed[folder] ? '▸' : '▾'}</span> {folder} · {list.length}
             </button>
           )}
-          {!closed[folder] && <div className="grid">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} />)}</div>}
+          {!closed[folder] && <div className="grid">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} onShared={setMsg} />)}</div>}
         </div>
       ))}
       {routines?.length > 0 && (
@@ -248,5 +253,70 @@ export function RoutineEditor({ id }) {
         />
       )}
     </>
+  );
+}
+
+/** Gera o link da rotina e o entrega pelo compartilhamento do aparelho (ou copia). Devolve a mensagem a mostrar. */
+export async function shareRoutine(id) {
+  const [routine, all] = await Promise.all([api(`/routines/${id}`), api('/exercises')]);
+  const url = routineLink(encodeRoutine(routine, new Map(all.map((e) => [e.id, e]))));
+  if (navigator.share) {
+    try { await navigator.share({ title: `Rotina: ${routine.name}`, text: `Rotina de treino "${routine.name}"`, url }); return 'Link compartilhado.'; } catch (e) { if (e?.name === 'AbortError') return ''; }
+  }
+  await navigator.clipboard.writeText(url);
+  return 'Link da rotina copiado. Quem abrir vê a rotina e pode adicioná-la às próprias.';
+}
+
+/** Tela aberta por um link de rotina: prévia e botão para adicionar. Nada é gravado antes do botão. */
+export function RoutineImport({ code }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  let routine = null;
+  let invalid = '';
+  try { routine = decodeRoutine(code ?? ''); } catch (e) { invalid = e.message; }
+  const add = async () => {
+    setBusy(true);
+    try {
+      const all = await api('/exercises');
+      const byName = new Map(all.map((e) => [e.name.toLowerCase(), e]));
+      const exercises = [];
+      for (const x of routine.exercises) {
+        let ex = byName.get(x.name.toLowerCase());
+        // Exercício que a pessoa ainda não tem entra como exercício próprio dela.
+        if (!ex) {
+          ex = await api('/exercises', { method: 'POST', body: { name: x.name, muscle_group: MUSCLE_GROUPS.includes(x.muscle_group) ? x.muscle_group : 'Outro', equipment: EQUIPMENT.includes(x.equipment) ? x.equipment : 'Outro' } });
+          byName.set(x.name.toLowerCase(), ex);
+        }
+        exercises.push({ exercise_id: ex.id, target_sets: x.target_sets, target_reps: x.target_reps, rest_seconds: x.rest_seconds, superset: x.superset });
+      }
+      const saved = await api('/routines', { method: 'POST', body: { name: routine.name, notes: routine.notes, exercises } });
+      window.location.hash = `#/rotinas/${saved.id}`;
+    } catch (e) { setError(e.message); setBusy(false); }
+  };
+  return (
+    <div className="stack">
+      <a className="back" href="#/rotinas">← Rotinas</a>
+      <h1>Rotina compartilhada</h1>
+      {invalid && <p className="error" role="alert">{invalid}</p>}
+      {routine && (
+        <>
+          <section className="card stack">
+            <h2>{routine.name}</h2>
+            {routine.notes && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{routine.notes}</p>}
+            <div className="list">
+              {routine.exercises.map((x, i) => (
+                <div key={i} className="list-item">
+                  <span className="grow"><b>{x.name}</b><span className="muted small" style={{ display: 'block' }}>{x.muscle_group}{x.superset ? ' · superset com o próximo' : ''}</span></span>
+                  <span className="muted small tabnum">{x.target_sets} × {x.target_reps || '—'}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+          <p className="muted small">Você recebeu esta rotina por link. Ela só entra na sua conta se você tocar no botão; exercícios que você ainda não tem são criados como seus.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn primary block" onClick={add} disabled={busy || routine.exercises.length === 0}>{busy ? 'Adicionando…' : 'Adicionar às minhas rotinas'}</button>
+        </>
+      )}
+    </div>
   );
 }

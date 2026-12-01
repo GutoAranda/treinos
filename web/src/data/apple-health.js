@@ -1,6 +1,6 @@
 // Leitura do arquivo de exportação do Apple Saúde (export.zip ou export.xml) direto no navegador,
 // em fluxo: o arquivo pode ter centenas de MB e nunca é carregado inteiro na memória nem enviado a lugar algum.
-import { nightsFromSegments, parseAppleSleep } from './logic.js';
+import { activityAggregator, nightsFromSegments, parseAppleSleep } from './logic.js';
 
 const u16 = (v, o) => v.getUint16(o, true);
 const u32 = (v, o) => v.getUint32(o, true);
@@ -54,13 +54,14 @@ async function xmlStreamFromZip(file) {
 }
 
 /**
- * Extrai as noites de sono de um export do Apple Saúde.
+ * Lê um export do Apple Saúde: noites de sono, passos, frequência cardíaca e peso.
  * @param since só considera registros a partir desta data (AAAA-MM-DD), para não trazer anos de histórico.
  */
-export async function readAppleSleep(file, { since = '', onProgress = () => {} } = {}) {
+export async function readAppleHealth(file, { since = '', onProgress = () => {} } = {}) {
   const stream = /\.zip$/i.test(file.name) ? await xmlStreamFromZip(file) : file.stream();
   const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
   const segments = [];
+  const activity = activityAggregator();
   let carry = '';
   let read = 0;
   for (;;) {
@@ -71,9 +72,14 @@ export async function readAppleSleep(file, { since = '', onProgress = () => {} }
     // Só processa até o fim da última marcação completa; o resto fica para o próximo pedaço.
     const cut = text.lastIndexOf('>') + 1;
     carry = text.slice(cut);
-    if (text.includes('SleepAnalysis')) segments.push(...parseAppleSleep(text.slice(0, cut)));
+    const chunk = text.slice(0, cut);
+    if (chunk.includes('SleepAnalysis')) segments.push(...parseAppleSleep(chunk));
+    if (/StepCount|HeartRate|BodyMass/.test(chunk)) activity.add(chunk);
     onProgress(read);
   }
   const from = since ? new Date(`${since}T00:00:00`) : null;
-  return nightsFromSegments(from ? segments.filter((s) => s.end >= from) : segments);
+  return { nights: nightsFromSegments(from ? segments.filter((x) => x.end >= from) : segments), ...activity.result(since) };
 }
+
+/** Só as noites de sono (mantido para quem já usava). */
+export const readAppleSleep = async (file, opts) => (await readAppleHealth(file, opts)).nights;

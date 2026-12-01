@@ -3,7 +3,7 @@ import { api, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
 import { supabase } from './supabase.js';
 import Login, { Setup } from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
-import { Routines, RoutineEditor } from './pages/Routines.jsx';
+import { Routines, RoutineEditor, RoutineImport } from './pages/Routines.jsx';
 import Workout from './pages/Workout.jsx';
 import { History, WorkoutDetail } from './pages/History.jsx';
 import { Exercises, ExerciseDetail, LibraryEntry } from './pages/Exercises.jsx';
@@ -135,6 +135,7 @@ export default function App() {
 
   let view;
   if (page === 'treino') view = <Workout />;
+  else if (page === 'rotinas' && arg === 'importar') view = <RoutineImport code={sub} />;
   else if (page === 'rotinas') view = arg ? <RoutineEditor key={arg} id={arg === 'nova' ? null : arg} /> : <Routines />;
   else if (page === 'historico' && arg && sub === 'editar') view = <EditWorkout key={arg} id={arg} />;
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;

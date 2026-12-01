@@ -170,6 +170,8 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  measure_every: 14, // dias entre lembretes de medidas e fotos (0 desliga)
+  measure_snooze: null, // até quando o lembrete foi adiado (AAAA-MM-DD)
   exercise_modes: {}, // { [id do exercício]: 'time' | 'side' | 'reps' }
   cycle: null, // { preset, start: segunda-feira da 1ª semana }
   profile: { name: '', birth: '', figure: 'male' }, // figure: desenho do mapa muscular
@@ -526,4 +528,46 @@ export function cycleStatus(cycle, today = new Date()) {
   if (passed < 0) return null;
   const index = passed % def.weeks.length;
   return { preset: cycle.preset, name: def.name, index, total: def.weeks.length, week: def.weeks[index], round: Math.floor(passed / def.weeks.length) + 1 };
+}
+
+/**
+ * Acumula passos, frequência cardíaca e peso de um export do Apple Saúde, pedaço a pedaço
+ * (o arquivo pode ter centenas de megabytes; nada além dos totais por dia fica na memória).
+ * O dia é o que está escrito no registro, no fuso em que foi medido.
+ */
+export function activityAggregator() {
+  const steps = new Map(); // dia → fonte → passos
+  const hr = new Map(); // dia → { sum, n }
+  const rhr = new Map();
+  const weights = new Map();
+  const attr = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
+  return {
+    add(xml) {
+      for (const m of xml.matchAll(/<Record\b[^>]*type="HKQuantityTypeIdentifier(StepCount|HeartRate|RestingHeartRate|BodyMass)"[^>]*>/g)) {
+        const value = Number(attr(m[0], 'value'));
+        const day = (attr(m[0], 'startDate') ?? '').slice(0, 10);
+        if (!Number.isFinite(value) || !/^\d{4}-\d\d-\d\d$/.test(day)) continue;
+        if (m[1] === 'StepCount') {
+          const by = steps.get(day) ?? steps.set(day, new Map()).get(day);
+          const src = attr(m[0], 'sourceName') ?? '';
+          by.set(src, (by.get(src) ?? 0) + value);
+        } else if (m[1] === 'BodyMass') {
+          weights.set(day, /lb/i.test(attr(m[0], 'unit') ?? '') ? value * 0.45359237 : value);
+        } else {
+          const map = m[1] === 'HeartRate' ? hr : rhr;
+          const cur = map.get(day) ?? { sum: 0, n: 0 };
+          map.set(day, { sum: cur.sum + value, n: cur.n + 1 });
+        }
+      }
+    },
+    /** Dias a partir de `since`. Com mais de uma fonte de passos no dia (celular e relógio), vale a maior, para não somar em dobro. */
+    result(since = '') {
+      const mean = (x) => (x ? Math.round((x.sum / x.n) * 10) / 10 : null);
+      const dates = [...new Set([...steps.keys(), ...hr.keys(), ...rhr.keys()])].filter((d) => d >= since).sort();
+      return {
+        days: dates.map((date) => ({ date, steps: steps.has(date) ? Math.round(Math.max(...steps.get(date).values())) : null, resting_hr: mean(rhr.get(date)), avg_hr: mean(hr.get(date)) })),
+        weights: [...weights].filter(([d]) => d >= since).sort().map(([date, kg]) => ({ date, weight_kg: Math.round(kg * 10) / 10 })),
+      };
+    },
+  };
 }

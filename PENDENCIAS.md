@@ -84,3 +84,11 @@ Lista levantada em 01/12/2026. Os números são os da lista original; os que fal
 - 42. Histórico de alterações com desfazer e resolução de conflito entre aparelhos.
 - 43. Teste em aparelho real e com leitor de tela.
 - 44. Revisão das traduções da biblioteca de exercícios.
+
+## Sobras do pacote de 25 recursos (01/12/2026)
+
+- **Notificações (1)**: a tela ganhou teste no aparelho e indicador do último envio do servidor, mas a instalação do servidor continua manual (segredos, função e agendamento no Supabase). Para ativar com um toque para qualquer pessoa, colocar a chave pública em `web/.env` como `VITE_VAPID_PUBLIC_KEY`. Faltam avisos novos na função: check-in da manhã e lembrete de medidas e fotos.
+- **VeryFit (19 e 20)**: a importação é pelo export do Apple Saúde (a pulseira sincroniza com ele). Não há leitura automática: um site não acessa o Apple Saúde nem o app da pulseira. Automático exige app nativo.
+- **Perfil de treinador (36)**: só o compartilhamento de rotina por link foi feito. Treinador vendo dados de alunos exige contas ligadas, consentimento explícito do aluno, regras de acesso no banco e revisão de LGPD com o encarregado de privacidade.
+- **Fotos de progresso (14)**: ficam só no aparelho. Sincronizar exige armazenamento de arquivos no Supabase e decisão sobre guardar imagens sensíveis no servidor.
+- **Séries arrastáveis (6)**: exercícios se reordenam arrastando; séries, pelo menu da série (o arrasto lateral da fileira já é o gesto de repetir).

@@ -16,6 +16,7 @@ const WEEK_METRICS = {
 const BODY_METRICS = { weight_kg: ['Peso', ' kg'], body_fat: ['Gordura', ' %'], waist_cm: ['Cintura', ' cm'] };
 
 import Photos from '../components/Photos.jsx';
+import { MeasureReminderSetting } from '../components/MeasureReminder.jsx';
 
 export function Measurements() {
   const { data: list, reload } = useLoad('/measurements');
@@ -71,6 +72,7 @@ export function Measurements() {
         {error && <p className="error small">{error}</p>}
         <button className="btn primary">Salvar medidas</button>
       </form>
+      <div className="card"><MeasureReminderSetting /></div>
       <Photos />
       </div>
     </>

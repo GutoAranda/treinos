@@ -55,3 +55,16 @@ test('Apple Saúde: encontra e descompacta o XML dentro do zip', async () => {
   await assert.rejects(readAppleSleep(file('fotos.zip', zip([['a.txt', 'oi']]))), /Não encontrei/);
   await assert.rejects(readAppleSleep(file('quebrado.zip', Buffer.from('isto não é um zip'))), /inválido/);
 });
+
+test('passos, frequência cardíaca e peso do export: totais por dia, sem somar duas fontes', async () => {
+  const { activityAggregator } = await import('./logic.js');
+  const agg = activityAggregator();
+  const rec = (type, date, value, extra = '') => `<Record type="HKQuantityTypeIdentifier${type}" sourceName="x" ${extra} startDate="${date} 08:00:00 -0300" endDate="${date} 08:10:00 -0300" value="${value}"/>`;
+  // dois pedaços, como no arquivo lido em partes
+  agg.add([rec('StepCount', '2026-11-29', 3000, 'sourceName="iPhone"'), rec('StepCount', '2026-11-29', 2500, 'sourceName="iPhone"'), rec('StepCount', '2026-11-29', 7000, 'sourceName="VeryFit"')].join('\n').replace(/sourceName="x" /g, ''));
+  agg.add([rec('HeartRate', '2026-11-29', 60), rec('HeartRate', '2026-11-29', 80), rec('RestingHeartRate', '2026-11-30', 55), rec('BodyMass', '2026-11-30', 176.37, 'unit="lb"'), rec('BodyMass', '2026-10-01', 82, 'unit="kg"'), rec('StepCount', '2026-10-01', 100)].join('\n'));
+  const r = agg.result('2026-11-01');
+  assert.deepEqual(r.days, [{ date: '2026-11-29', steps: 7000, resting_hr: null, avg_hr: 70 }, { date: '2026-11-30', steps: null, resting_hr: 55, avg_hr: null }]);
+  assert.deepEqual(r.weights, [{ date: '2026-11-30', weight_kg: 80 }]);
+  assert.equal(agg.result().days.length, 3, 'sem data inicial, traz tudo');
+});

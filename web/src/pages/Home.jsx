@@ -3,6 +3,7 @@ import { api, startWorkout, useLoad } from '../api.js';
 import Checkin from '../components/Checkin.jsx';
 import { HabitsToday, MedsToday } from '../components/Health.jsx';
 import { TodosToday } from '../components/Todos.jsx';
+import MeasureReminder from '../components/MeasureReminder.jsx';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -109,6 +110,7 @@ export default function Home() {
             </a>
           )}
           <TodosToday />
+          <MeasureReminder />
           <MedsToday hideWhenEmpty />
           <HabitsToday hideWhenEmpty />
         </div>

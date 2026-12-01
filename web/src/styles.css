@@ -575,7 +575,7 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .tiles b { display: block; font: 700 1.3rem/1.15 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .tiles small { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .tiles span { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-.timeline, .legend { --sleep: color-mix(in srgb, var(--text) 42%, var(--surface)); }
+.timeline, .legend { --sleep: color-mix(in srgb, var(--text) 42%, var(--surface)); --steps: color-mix(in srgb, var(--accent) 55%, var(--down)); }
 .timeline .band { fill: var(--text); font-weight: 700; font-size: 10px; }
 .timeline .grid.strong { stroke: var(--surface-3); }
 .timeline .sel { fill: var(--surface-2); }

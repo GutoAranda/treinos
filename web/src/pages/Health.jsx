@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import Checkin, { moodColor, moodOf, moodTitle, PRODUCTIVITY, WAKE } from '../components/Checkin.jsx';
 import { ENERGY, HabitsToday, MedsToday, mergeSleep } from '../components/Health.jsx';
-import { readAppleSleep } from '../data/apple-health.js';
+import { readAppleHealth } from '../data/apple-health.js';
 import { nightsFromSegments, parseAppleSleep, parseSleepCsv } from '../data/logic.js';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
 import { Patterns, Signals, SleepSchedule } from '../components/HealthInsights.jsx';
@@ -67,6 +67,7 @@ function Overview({ version, onOpen }) {
   const { data: workouts } = useLoad('/workouts');
   const { data: sleep } = useLoad('/sleep', [version]);
   const { data: dayLogs } = useLoad('/days', [version]);
+  const { data: activity } = useLoad('/activity', [version]);
   const merged = useMemo(() => mergeSleep(entries, sleep), [entries, sleep]);
   const inPeriod = merged.filter((m) => m.date >= days[0]);
   const moods = inPeriod.filter((m) => !m.sleepOnly);
@@ -80,6 +81,8 @@ function Overview({ version, onOpen }) {
   const log = (dayLogs ?? []).find((d) => d.date === selected);
   const dayAdh = hasMeds && logs ? adherence(meds, logs, selected, selected) : null;
   const trained = (workouts ?? []).filter((w) => dateKey(w.started_at) === selected);
+  const act = (activity ?? []).find((a) => a.date === selected);
+  const actPeriod = (activity ?? []).filter((a) => a.date >= days[0] && a.steps != null);
   const changes = (events ?? []).filter((e) => e.date === selected);
   const facts = [
     m?.sleep_hours != null && `${fmtHours(m.sleep_hours)} h de sono${m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}`,
@@ -90,6 +93,8 @@ function Overview({ version, onOpen }) {
     log?.productivity != null && `produtividade ${lower(PRODUCTIVITY, log.productivity)}`,
     m?.alcohol && 'álcool/substâncias',
     dayAdh?.expected > 0 && `medicação ${dayAdh.done}/${dayAdh.expected}`,
+    act?.steps != null && `${act.steps.toLocaleString('pt-BR')} passos`,
+    (act?.resting_hr ?? act?.avg_hr) != null && (act.resting_hr != null ? `FC de repouso ${Math.round(act.resting_hr)} bpm` : `FC média ${Math.round(act.avg_hr)} bpm`),
     ...trained.map((w) => `treino: ${w.name}`),
   ].filter(Boolean);
 
@@ -107,13 +112,14 @@ function Overview({ version, onOpen }) {
         <div><b>{moods.length ? stable : '–'}</b><span>dias de humor estável</span></div>
         <div><b>{nights.length ? `${fmtHours(Math.round((nights.reduce((a, n) => a + Number(n.sleep_hours), 0) / nights.length) * 10) / 10)} h` : '–'}</b><span>sono médio</span></div>
         {hasMeds && <div><b>{adh?.percent != null ? `${adh.percent}%` : '–'}</b><span>das doses tomadas</span></div>}
+        {actPeriod.length > 0 && <div><b>{Math.round(actPeriod.reduce((x, a) => x + a.steps, 0) / actPeriod.length).toLocaleString('pt-BR')}</b><span>passos por dia, em média</span></div>}
       </div>
 
       {entries && inPeriod.length === 0
         ? <p className="empty">Sem registros neste período. Os dias aparecem aqui conforme você faz o check-in e o checkout.</p>
         : (
           <>
-            <MoodChart days={days} entries={merged} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} dayLogs={dayLogs ?? []} selected={selected} onSelect={setPicked} />
+            <MoodChart days={days} entries={merged} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} dayLogs={dayLogs ?? []} activity={activity ?? []} selected={selected} onSelect={setPicked} />
             <div className="day-detail" aria-live="polite">
               <div className="row" style={{ gap: 12, alignItems: 'stretch' }}>
                 {m && !m.sleepOnly && <i className="mood-chip" style={{ background: moodBar(m), height: 'auto' }} />}
@@ -128,7 +134,7 @@ function Overview({ version, onOpen }) {
               <button className="btn sm" onClick={() => onOpen(selected)}>Abrir este dia</button>
             </div>
             <p className="muted small">Toque em um dia do gráfico para ver o detalhe.</p>
-            <ChartLegend meds={hasMeds} levels={(dayLogs ?? []).some((d) => d.date >= days[0] && (d.wake_feeling != null || d.productivity != null))} />
+            <ChartLegend meds={hasMeds} steps={actPeriod.length > 0} levels={(dayLogs ?? []).some((d) => d.date >= days[0] && (d.wake_feeling != null || d.productivity != null))} />
           </>
         )}
       <a className="btn block" href="#/saude/relatorio">Relatório para a consulta</a>
@@ -432,18 +438,27 @@ function SleepImport({ onChange }) {
       const since = range ? dateKey(addDays(new Date(), -range)) : '';
       let nights;
       let source = 'Apple Saúde';
+      let extra = { days: [], weights: [] };
       if (/\.(zip|xml)$/i.test(file.name)) {
-        nights = await readAppleSleep(file, { since, onProgress: (n) => setBusy(`Lendo o arquivo… ${Math.round(n / 1e6)} MB`) });
+        const all = await readAppleHealth(file, { since, onProgress: (n) => setBusy(`Lendo o arquivo… ${Math.round(n / 1e6)} MB`) });
+        nights = all.nights;
+        extra = { days: all.days, weights: all.weights };
       } else {
         const text = await file.text();
         source = 'Arquivo';
         nights = /<Record/.test(text) ? nightsFromSegments(parseAppleSleep(text)) : parseSleepCsv(text);
         if (since) nights = nights.filter((n) => n.date >= since);
       }
-      if (!nights.length) throw new Error('Não encontrei registros de sono neste arquivo para o período escolhido.');
-      const r = await api('/sleep/import', { method: 'POST', body: { nights, source } });
+      if (!nights.length && !extra.days.length && !extra.weights.length) throw new Error('Não encontrei sono, passos, frequência cardíaca nem peso neste arquivo para o período escolhido.');
       const br = (d) => new Date(noon(d)).toLocaleDateString('pt-BR');
-      setMsg({ ok: true, text: `${r.nights} noite(s) importada(s), de ${br(r.from)} a ${br(r.to)}.` });
+      const parts = [];
+      if (nights.length) { const r = await api('/sleep/import', { method: 'POST', body: { nights, source } }); parts.push(`${r.nights} noite(s) de sono, de ${br(r.from)} a ${br(r.to)}`); }
+      if (extra.days.length || extra.weights.length) {
+        const r = await api('/activity/import', { method: 'POST', body: { ...extra, source } });
+        if (r.days) parts.push(`${r.days} dia(s) de passos e frequência cardíaca`);
+        if (r.weights) parts.push(`${r.weights} peso(s)`);
+      }
+      setMsg({ ok: true, text: `Importado: ${parts.join('; ')}.` });
       reload();
       onChange();
     } catch (x) { setMsg({ ok: false, text: x.message }); }
@@ -451,8 +466,8 @@ function SleepImport({ onChange }) {
   };
   return (
     <div className="stack tight">
-      <div className="row between"><b>Importar sono do relógio ou celular</b>{sleep?.length > 0 && <span className="tag">{sleep.length} noites</span>}</div>
-      <p className="muted small">Traga o sono já medido, em vez de digitar. As noites importadas entram no gráfico e já vêm preenchidas no check-in da manhã. O arquivo é lido neste aparelho e não é enviado a lugar nenhum.</p>
+      <div className="row between"><b>Importar do relógio ou celular</b>{sleep?.length > 0 && <span className="tag">{sleep.length} noites</span>}</div>
+      <p className="muted small">Traga sono, passos, frequência cardíaca e peso já medidos, em vez de digitar. O sono entra no gráfico e já vem preenchido no check-in da manhã. O arquivo é lido neste aparelho; só os totais por dia são guardados.</p>
       <div className="row wrap">
         <select className="select-inline" value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Período a importar">
           <option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option><option value={365}>Último ano</option><option value={0}>Tudo</option>
@@ -466,6 +481,7 @@ function SleepImport({ onChange }) {
       <details className="small muted">
         <summary style={{ cursor: 'pointer' }}>Como gerar o arquivo</summary>
         <p style={{ marginTop: 6 }}><b>iPhone / Apple Watch:</b> app Saúde → sua foto no canto → "Exportar Todos os Dados de Saúde". Escolha aqui o arquivo .zip gerado (pode ser grande; a leitura leva de segundos a alguns minutos).</p>
+        <p style={{ marginTop: 6 }}><b>VeryFit e outras pulseiras:</b> no app da pulseira, ligue a sincronização com o Apple Saúde. Depois exporte pelo app Saúde, como acima. Confira antes, no app Saúde, se os dados da pulseira estão chegando: essa sincronização às vezes falha ou atrasa.</p>
         <p style={{ marginTop: 6 }}><b>Outros aparelhos:</b> um arquivo .csv com as colunas <code>data;deitou;acordou;horas</code>, uma noite por linha (ex.: <code>30/11/2026;23:30;07:00;7,5</code>).</p>
       </details>
     </div>
@@ -477,7 +493,7 @@ function DataTools({ version, onChange }) {
   const { data: entries } = useLoad('/mood', [version]);
   return (
     <details className="card fold">
-      <summary><h2>Importar e exportar</h2><span className="muted small">sono, planilha</span></summary>
+      <summary><h2>Importar e exportar</h2><span className="muted small">relógio, planilha</span></summary>
       <div className="stack" style={{ marginTop: 14 }}>
         <SleepImport onChange={onChange} />
         <hr />
