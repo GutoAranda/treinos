@@ -56,8 +56,10 @@ export default function Notifications() {
       setSettings(data);
       setSubscribed(!!(await (await registration())?.pushManager.getSubscription()));
       // Último aviso que o servidor enviou a esta conta (se o banco permitir a consulta).
-      const log = await supabase.from('notification_log').select('sent_at').order('sent_at', { ascending: false }).limit(1);
-      if (!log.error) setLastSent(log.data?.[0]?.sent_at ?? null);
+      try {
+        const log = await supabase.from('notification_log').select('sent_at').order('sent_at', { ascending: false }).limit(1);
+        if (!log.error) setLastSent(log.data?.[0]?.sent_at ?? null);
+      } catch { /* sem acesso ao registro de envios: o indicador só não aparece */ }
     })();
   }, []);
 
