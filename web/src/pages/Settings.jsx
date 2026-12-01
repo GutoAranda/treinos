@@ -21,9 +21,7 @@ function Profile() {
   };
   const age = profile.birth ? Math.floor((Date.now() - new Date(`${profile.birth}T12:00`).getTime()) / (365.25 * 86400000)) : null;
   return (
-    <>
-      <p className="section-title">Perfil</p>
-      <div className="card stack">
+    <Section title="Perfil" hint={profile.name || 'nome, nascimento, figura'}>
         <div className="row wrap">
           <label className="field grow" style={{ minWidth: 180 }}>Como quer ser chamado
             <input value={profile.name} maxLength={40} onChange={(e) => setForm({ ...profile, name: e.target.value })} onBlur={(e) => save({ name: e.target.value })} placeholder="Seu nome ou apelido" autoComplete="given-name" />
@@ -41,14 +39,18 @@ function Profile() {
             ))}
           </div>
         </div>
-        <p className="muted small">A unidade de carga (kg ou lb) e o tema ficam mais abaixo, porque valem só para este aparelho.</p>
-      </div>
-    </>
+    </Section>
   );
 }
 
-function Section({ title, children }) {
-  return <section className="card stack"><h2>{title}</h2>{children}</section>;
+/** Um grupo de ajustes: fechado mostra só o nome e um resumo; aberto, as opções. */
+function Section({ title, hint, children, open = false }) {
+  return (
+    <details className="card fold" open={open}>
+      <summary><h2>{title}</h2>{hint && <span className="muted small">{hint}</span>}</summary>
+      <div className="stack" style={{ marginTop: 14 }}>{children}</div>
+    </details>
+  );
 }
 
 /** Preferências de treino: deload, repetições em reserva e aviso de fim de descanso. */
@@ -66,7 +68,7 @@ function Training() {
     save({ rest_alert: e.target.checked });
   };
   return (
-    <Section title="Como o app conduz o treino">
+    <Section title="Treino e rotina do dia" hint="ciclo, deload, RIR, horário do checkout">
       <label className="field">Ciclo de treino
         <select value={prefs.cycle?.preset ?? ''} onChange={(e) => api('/training/cycle', { method: 'POST', body: { preset: e.target.value } }).then(reload)}>
           <option value="">Sem ciclo (o app só sugere o deload)</option>
@@ -164,14 +166,14 @@ export default function Settings({ onLogout }) {
   return (
     <>
       <div>
-        <a className="back" href="#/">← Início</a>
+        <a className="back" href="#/">← Hoje</a>
         <h1>Ajustes</h1>
       </div>
 
-      <p className="section-title">Treino</p>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
+      <div className="stack tight" style={{ maxWidth: 720 }}>
+      <Profile />
       <Training />
-      <Section title="Unidade de carga">
+      <Section title="Unidade de carga" hint={getUnit()}>
         <div className="scale" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }} role="radiogroup" aria-label="Unidade de carga">
           {['kg', 'lb'].map((u) => (
             <button key={u} role="radio" aria-checked={getUnit() === u} className={getUnit() === u ? 'on' : ''} onClick={() => { setUnit(u); window.location.reload(); }}>{u === 'kg' ? 'Quilos (kg)' : 'Libras (lb)'}</button>
@@ -179,12 +181,7 @@ export default function Settings({ onLogout }) {
         </div>
         <p className="muted small">Vale para cargas de treino. O peso corporal continua em kg.</p>
       </Section>
-      </div>
-
-      <Profile />
-      <p className="section-title">Aparelho e conta</p>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
-      <Section title="Aparência">
+      <Section title="Aparência" hint="tema claro ou escuro">
         <div className="scale" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }} role="radiogroup" aria-label="Tema">
           {[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([value, label]) => (
             <button key={value} role="radio" aria-checked={theme === value} className={theme === value ? 'on' : ''} onClick={() => { setTheme(value); setThemeState(value); }}>{label}</button>
@@ -192,7 +189,7 @@ export default function Settings({ onLogout }) {
         </div>
         <p className="muted small">"Sistema" acompanha o modo claro ou escuro do aparelho. A escolha vale para este aparelho.</p>
       </Section>
-      <Section title="Sincronização">
+      <Section title="Sincronização" hint={status.pending ? `${status.pending} aguardando envio` : "em dia"}>
         <p className="muted small">
           Tudo é gravado primeiro neste aparelho e enviado ao servidor em segundo plano; o app funciona igual com ou sem internet.
         </p>
@@ -211,13 +208,13 @@ export default function Settings({ onLogout }) {
         {note('sync')}
       </Section>
 
-      <Notifications />
+      <details className="fold-plain"><summary className="card fold-head"><h2>Notificações</h2><span className="muted small">lembretes no celular</span></summary><Notifications /></details>
 
-      <Section title="Instalar como app">
+      <Section title="Instalar como app" hint="tela de início do celular">
         <p className="muted small">No celular, abra o menu do navegador e escolha "Adicionar à tela de início" (iPhone: botão Compartilhar). O app passa a abrir em tela cheia e funciona sem internet.</p>
       </Section>
 
-      <Section title="Backup">
+      <Section title="Backup" hint="baixar ou restaurar">
         <p className="muted small">O arquivo reúne treinos, rotinas, humor, medicações, hábitos e medidas. Restaurar não apaga nada.</p>
         <div className="row">
           <button className="btn grow" onClick={exportBackup} disabled={!!busy}>{busy === 'export' ? 'Gerando…' : 'Baixar backup'}</button>

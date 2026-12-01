@@ -9,7 +9,7 @@ import { Patterns, Signals, SleepSchedule } from '../components/HealthInsights.j
 import { habitStatus, stockLeft } from '../data/health-insights.js';
 import { adherence } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
-import { addDays, dateKey, fmtHours } from '../util.js';
+import { addDays, dateKey, fmtHours, startOfWeek } from '../util.js';
 import { ask } from '../components/Dialog.jsx';
 
 const noon = (date) => `${date}T12:00`;
@@ -347,27 +347,33 @@ function Medications({ version, bump }) {
           <button className="btn ghost danger sm" onClick={() => remove(m)}>Excluir esta medicação</button>
         </div>
       ) : (
-        <div key={m.id} className="card stack" style={{ opacity: m.active ? 1 : 0.6 }}>
-          <div>
-            <b>{m.name}</b>{m.dose ? <span className="muted"> · {m.dose}</span> : null} {!m.active && <span className="tag">pausada</span>}
-            <p className="muted small tabnum">{m.as_needed ? 'Se necessário' : m.times.join(' · ')}</p>
-          </div>
+        <details key={m.id} className="card fold" style={{ opacity: m.active ? 1 : 0.6 }}>
+          <summary>
+            <span className="grow" style={{ minWidth: 0 }}>
+              <b>{m.name}</b>{m.dose ? <span className="muted"> · {m.dose}</span> : null} {!m.active && <span className="tag">pausada</span>}
+              <span className="muted small tabnum" style={{ display: 'block' }}>{m.as_needed ? 'Se necessário' : m.times.join(' · ')}{(() => { const st = stockLeft(m, prefs?.med_stock?.[m.id], allLogs ?? []); return st?.days != null ? ` · estoque para ${st.days} ${st.days === 1 ? 'dia' : 'dias'}` : ''; })()}</span>
+            </span>
+          </summary>
+          <div className="stack" style={{ marginTop: 12 }}>
           <Stock med={m} stock={prefs?.med_stock?.[m.id]} logs={allLogs ?? []} onSave={saveStock} />
           <div className="row">
             <button className="btn sm" onClick={() => setEditing(m.id)}>Editar</button>
             <button className="btn sm" onClick={() => toggle(m)}>{m.active ? 'Pausar' : 'Retomar'}</button>
           </div>
-        </div>
+          </div>
+        </details>
       )))}
       </div>
       <div className="stack">
-      <MedicationHistory version={version} onChange={bump} />
+      <details className="fold-plain"><summary className="card fold-head"><h2>Histórico de mudanças</h2><span className="muted small">doses, pausas, inícios</span></summary><MedicationHistory version={version} onChange={bump} /></details>
       {scheduled && (
-        <div className="card flat stack">
-          <h2>Alarmes pelo calendário</h2>
+        <details className="card fold">
+          <summary><h2>Alarmes pelo calendário</h2><span className="muted small">avisar com o app fechado</span></summary>
+          <div className="stack" style={{ marginTop: 12 }}>
           <p className="muted small">Baixe um arquivo de calendário com um alarme diário para cada horário e abra-o no celular: o próprio calendário do aparelho passa a avisar, mesmo com o app fechado. Se os horários mudarem, apague os eventos antigos e baixe de novo.</p>
           <button className="btn" onClick={() => exportIcs(meds)}>Baixar lembretes (.ics)</button>
-        </div>
+          </div>
+        </details>
       )}
       </div>
     </>
@@ -378,6 +384,7 @@ function Habits({ version, bump }) {
   const { data: habits, error } = useLoad('/habits', [version]);
   const { data: logs } = useLoad(`/habit-logs?since=${dateKey(addDays(new Date(), -120))}`, [version]);
   const { data: prefs, reload: reloadPrefs } = useLoad('/settings', [version]);
+  const weekDays = Array.from({ length: 7 }, (_, i) => dateKey(addDays(startOfWeek(new Date()), i)));
   const setGoal = async (id, goal) => { await api('/settings', { method: 'PUT', body: { habit_goals: { ...(prefs?.habit_goals ?? {}), [id]: goal } } }); reloadPrefs(); bump(); };
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
@@ -401,6 +408,7 @@ function Habits({ version, bump }) {
             <div className="row between">
               <span className="grow" style={{ minWidth: 0 }}>
                 <b className="truncate" style={{ display: 'block' }}>{h.name}</b>
+                <span className="habit-week" aria-hidden="true">{weekDays.map((d) => <i key={d} className={(logs ?? []).some((l) => l.habit_id === h.id && l.date === d) ? 'on' : d === dateKey(new Date()) ? 'today' : ''} />)}</span>
                 <span className="muted small">
                   {goal >= 7 ? `${st.week} de 7 dias nesta semana` : `${st.week} de ${goal} nesta semana${st.met ? ' · meta cumprida' : ''}`}
                   {st.streak > 1 ? ` · ${st.streak} ${st.unit === 'dia' ? 'dias seguidos' : 'semanas seguidas'}` : ''}{h.active ? '' : ' · pausado'}
@@ -515,7 +523,8 @@ export default function Health({ tab = '' }) {
   const [date, setDate] = useState(dateKey(new Date()));
   const bump = () => setVersion((v) => v + 1);
   const current = TABS.some(([t]) => t === tab) ? tab : '';
-  const openDay = (d) => { setDate(d); document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const [part, setPart] = useState('hoje');
+  const openDay = (d) => { setDate(d); setPart('hoje'); setTimeout(() => document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
   return (
     <>
       <header className="stack tight">
@@ -526,23 +535,34 @@ export default function Health({ tab = '' }) {
       </header>
 
       {current === '' && (
-        <div className="cols side health">
-          <div className="stack h-day">
-            <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
+        <div className="stack" style={{ maxWidth: 760 }}>
+          <div className="seg sm" role="tablist" aria-label="Partes do diário" style={{ alignSelf: 'flex-start' }}>
+            {[['hoje', 'Hoje'], ['tendencias', 'Tendências'], ['padroes', 'Padrões']].map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={part === k} className={part === k ? 'on' : ''} onClick={() => setPart(k)}>{label}</button>)}
           </div>
-          <div className="stack h-main">
-            <Signals version={version} />
-            <Overview version={version} onOpen={openDay} />
-            <SleepSchedule version={version} />
-            <Patterns version={version} />
-            <Records version={version} onChange={bump} onPick={openDay} />
-            <DataTools version={version} onChange={bump} />
-          </div>
+          {part === 'hoje' && (
+            <>
+              <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
+              <Records version={version} onChange={bump} onPick={openDay} />
+            </>
+          )}
+          {part === 'tendencias' && (
+            <>
+              <Overview version={version} onOpen={openDay} />
+              <SleepSchedule version={version} />
+              <DataTools version={version} onChange={bump} />
+            </>
+          )}
+          {part === 'padroes' && (
+            <>
+              <Signals version={version} />
+              <Patterns version={version} />
+            </>
+          )}
         </div>
       )}
-      {current === 'medicacoes' && <div className="cols even"><Medications version={version} bump={bump} /></div>}
+      {current === 'medicacoes' && <div className="stack" style={{ maxWidth: 720 }}><Medications version={version} bump={bump} /></div>}
       {current === 'habitos' && <div className="stack" style={{ maxWidth: 640 }}><Habits version={version} bump={bump} /></div>}
-      {current === 'medidas' && <div className="cols even"><Measurements /></div>}
+      {current === 'medidas' && <div className="stack" style={{ maxWidth: 720 }}><Measurements /></div>}
 
       {current === '' && <p className="muted small center" style={{ marginTop: 8 }}>
         Este registro apoia o acompanhamento com seu médico e não substitui avaliação profissional. Em crise, ligue 188 (CVV, 24h) ou 192 (SAMU).

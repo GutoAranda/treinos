@@ -23,6 +23,7 @@ export function Measurements() {
   const [metric, setMetric] = useState('weight_kg');
   const [form, setForm] = useState({ date: dateKey(new Date()), weight_kg: '', body_fat: '', waist_cm: '' });
   const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const submit = async (e) => {
     e.preventDefault();
@@ -30,6 +31,7 @@ export function Measurements() {
       await api('/measurements', { method: 'POST', body: form });
       setForm({ ...form, weight_kg: '', body_fat: '', waist_cm: '' });
       setError('');
+      setAdding(false);
       reload();
     } catch (err) { setError(err.message); }
   };
@@ -61,8 +63,10 @@ export function Measurements() {
       )}
       </div>
       <div className="stack">
+      {!adding && <button className="btn primary block" onClick={() => setAdding(true)}>Registrar medidas</button>}
+      {adding && (
       <form className="card stack" onSubmit={submit}>
-        <h2>Registrar medidas</h2>
+        <div className="row between"><h2>Registrar medidas</h2><button type="button" className="icon-btn" onClick={() => setAdding(false)} aria-label="Fechar">✕</button></div>
         <label className="field">Data<input type="date" value={form.date} onChange={set('date')} required /></label>
         <div className="row">
           <label className="field grow">Peso (kg)<input type="number" step="any" min="0" inputMode="decimal" value={form.weight_kg} onChange={set('weight_kg')} /></label>
@@ -72,7 +76,8 @@ export function Measurements() {
         {error && <p className="error small">{error}</p>}
         <button className="btn primary">Salvar medidas</button>
       </form>
-      <div className="card"><MeasureReminderSetting /></div>
+      )}
+      <details className="card fold"><summary><h2>Lembrete</h2><span className="muted small">medidas e fotos</span></summary><div style={{ marginTop: 14 }}><MeasureReminderSetting /></div></details>
       <Photos />
       </div>
     </>
