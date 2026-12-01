@@ -527,3 +527,21 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .folder { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 6px 0; font: 600 0.78rem/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); min-height: 44px; }
 
 .linklike { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; font: inherit; }
+
+/* Check-in da manhã e checkout da noite, lado a lado no cartão do dia */
+.halves { display: flex; flex-direction: column; gap: 10px; }
+.halves.out-first { flex-direction: column-reverse; }
+.half { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--surface-2); }
+.half.focus { background: var(--accent-soft); }
+.half .btn:not(.block) { align-self: flex-start; }
+.half:not(.focus) .btn { background: var(--surface); }
+
+/* Pendências */
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.todo-list li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); min-width: 0; }
+.todo-list li:last-child { border-bottom: 0; }
+.todo-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 2px; border: 0; background: none; text-align: left; color: inherit; font: inherit; overflow-wrap: anywhere; }
+.todo-list li.done .grow { color: var(--muted); text-decoration: line-through; }
+.todo-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.todo-add input { flex: 1; min-width: 0; }
+.flow-body .todo-add input { background: var(--surface); box-shadow: var(--shadow); font-size: 1.05rem; }

@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume,
+  weeklyVolume, cleanCheckin, cleanTodoText,
 } from './logic.js';
 
 const today = () => {
@@ -44,6 +44,12 @@ export function createStore(db) {
     const next = { ...(await settings()), ...patch };
     await run(db.from('user_settings').upsert({ data: next }, { onConflict: 'user_id' }));
     return next;
+  };
+  /** Respostas do dia fora do registro de humor (como acordou, produtividade): uma linha por data. */
+  const saveDay = async (date, patch) => {
+    const [cur] = await run(db.from('day_logs').select('*').eq('date', date));
+    const base = { date, wake_feeling: cur?.wake_feeling ?? null, productivity: cur?.productivity ?? null, checkin_at: cur?.checkin_at ?? null, checkout_at: cur?.checkout_at ?? null };
+    return run(db.from('day_logs').upsert({ ...base, ...patch }, { onConflict: 'user_id,date' }).select().single());
   };
   /** Situação do deload; quando a semana de descarga termina, registra-a como a última. */
   const deload = async () => {
@@ -260,7 +266,43 @@ export function createStore(db) {
 
     // ---------- Humor ----------
     ['GET', 'mood', () => run(db.from('mood_entries').select('*').order('date'))],
-    ['POST', 'mood', ({ body }) => run(db.from('mood_entries').upsert(cleanMood(body), { onConflict: 'user_id,date' }).select().single())],
+    // Checkout da noite: o registro de humor do dia, mais a produtividade.
+    ['POST', 'mood', async ({ body }) => {
+      const entry = await run(db.from('mood_entries').upsert(cleanMood(body), { onConflict: 'user_id,date' }).select().single());
+      const p = num(body.productivity, -2, 2);
+      await saveDay(entry.date, { productivity: p === null ? null : Math.round(p), checkout_at: new Date().toISOString() });
+      return entry;
+    }],
+    // Check-in da manhã: sono da noite e como acordou.
+    ['GET', 'days', () => run(db.from('day_logs').select('*').order('date'))],
+    ['POST', 'checkin', async ({ body }) => {
+      const c = cleanCheckin(body);
+      if (c.sleep_hours != null) {
+        await run(db.from('sleep_logs').upsert({ date: c.date, hours: c.sleep_hours, bed_time: c.bed_time, wake_time: c.wake_time, source: 'manual' }, { onConflict: 'user_id,date' }));
+        // Se o dia já tem registro de humor, o sono dele acompanha o que foi informado agora.
+        const [mood] = await run(db.from('mood_entries').select('*').eq('date', c.date));
+        if (mood) await run(db.from('mood_entries').update({ sleep_hours: c.sleep_hours, bed_time: c.bed_time, wake_time: c.wake_time }).eq('id', mood.id).select().single());
+      }
+      return saveDay(c.date, { wake_feeling: c.wake_feeling, checkin_at: new Date().toISOString() });
+    }],
+
+    // ---------- Pendências ----------
+    // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem no dia seguinte.
+    ['GET', 'todos', async () => {
+      const rows = await run(db.from('todos').select('*').order('created_at'));
+      const stale = rows.filter((t) => t.done && t.date < today());
+      for (const t of stale) await run(db.from('todos').delete().eq('id', t.id));
+      return rows.filter((t) => !stale.includes(t));
+    }],
+    ['POST', 'todos', ({ body }) => run(db.from('todos').insert({ text: cleanTodoText(body.text), date: cleanDate(body.date ?? today()), done: false }).select().single())],
+    ['PUT', 'todos/:id', async ({ id, body }) => {
+      const patch = {};
+      if ('done' in body) { patch.done = !!body.done; if (patch.done) patch.date = today(); }
+      if ('text' in body) patch.text = cleanTodoText(body.text);
+      if ('date' in body) patch.date = cleanDate(body.date);
+      return run(db.from('todos').update(patch).eq('id', id).select().single());
+    }],
+    ['DELETE', 'todos/:id', simpleDelete('todos')],
     ['DELETE', 'mood/:id', simpleDelete('mood_entries')],
 
     // ---------- Medicações ----------
@@ -357,6 +399,8 @@ export function createStore(db) {
           habits: await all('habits', 'name'),
           habit_logs: await all('habit_logs', 'date'),
           sleep_logs: await all('sleep_logs', 'date'),
+          day_logs: await all('day_logs', 'date'),
+          todos: (await all('todos', 'created_at')).filter((t) => !t.done),
           user_settings: await run(db.from('user_settings').select('*')),
         },
       };
@@ -411,6 +455,9 @@ export function createStore(db) {
       await upsert('habit_logs', (t.habit_logs ?? []).filter((l) => habitId.has(l.habit_id)).map((l) => ({ habit_id: habitId.get(l.habit_id), date: l.date })), 'user_id,habit_id,date');
 
       await upsert('sleep_logs', (t.sleep_logs ?? []).map(strip), 'user_id,date');
+      await upsert('day_logs', (t.day_logs ?? []).map(strip), 'user_id,date');
+      const haveTodos = new Set((await run(db.from('todos').select('*').order('created_at'))).map((x) => `${x.date}|${x.text}`));
+      await insertAll('todos', (t.todos ?? []).map(strip).filter((x) => !x.done && !haveTodos.has(`${x.date}|${x.text}`)).map((x) => ({ date: x.date, text: x.text, done: false })));
       // Preferências guardam ids de exercício e de rotina, que mudam de conta para conta: são religadas aqui.
       const prefs = t.user_settings?.[0]?.data;
       if (prefs) {

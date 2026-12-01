@@ -164,6 +164,7 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  checkout_hour: 17, // a partir desta hora a tela inicial oferece o checkout
   substitutes: {}, // { [id do exercício]: [ids de fichas já usadas como substituto] }
 };
 export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) } });
@@ -304,6 +305,24 @@ export function cleanMood(body) {
   out.energy = energy === null ? null : Math.round(energy);
   out.alcohol = !!body.alcohol;
   out.note = str(body.note, 1000);
+  return out;
+}
+
+/** Check-in da manhã: sono da noite (opcional) e como acordou (opcional). */
+export function cleanCheckin(body) {
+  const bed_time = isTime(body.bed_time) ? body.bed_time : null;
+  const wake_time = isTime(body.wake_time) ? body.wake_time : null;
+  const feeling = num(body.wake_feeling, -2, 2);
+  return {
+    date: cleanDate(body.date), bed_time, wake_time,
+    sleep_hours: num(body.sleep_hours, 0, 24) ?? sleepBetween(bed_time, wake_time),
+    wake_feeling: feeling === null ? null : Math.round(feeling),
+  };
+}
+
+export function cleanTodoText(text) {
+  const out = str(text, 200);
+  if (!out) throw new AppError(400, 'Escreva a pendência.');
   return out;
 }
 

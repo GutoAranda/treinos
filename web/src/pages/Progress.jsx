@@ -162,7 +162,7 @@ function HealthSummary() {
     <section className="card stack tight">
       <div className="card-title"><h2>Saúde · 30 dias</h2><a className="btn sm" href="#/saude/relatorio">Relatório</a></div>
       <div className="stats">
-        <div className="stat"><b>{days.filter((m) => !m.sleepOnly).length}</b><span>check-ins</span></div>
+        <div className="stat"><b>{days.filter((m) => !m.sleepOnly).length}</b><span>dias registrados</span></div>
         <div className="stat"><b>{slept.length ? `${fmtHours(Math.round((slept.reduce((a, m) => a + Number(m.sleep_hours), 0) / slept.length) * 10) / 10)} h` : '—'}</b><span>sono médio</span></div>
         <div className="stat"><b>{adh.percent == null ? '—' : `${adh.percent}%`}</b><span>doses tomadas</span></div>
       </div>

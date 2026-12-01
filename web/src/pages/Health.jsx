@@ -314,7 +314,7 @@ function SleepImport({ onChange }) {
   return (
     <section className="card stack">
       <div className="card-title"><h2>Sono do relógio ou celular</h2>{sleep?.length > 0 && <span className="tag">{sleep.length} noites</span>}</div>
-      <p className="muted small">Traga o sono já medido, em vez de digitar. As noites importadas entram no gráfico e já vêm preenchidas no check-in. O arquivo é lido neste aparelho e não é enviado a lugar nenhum.</p>
+      <p className="muted small">Traga o sono já medido, em vez de digitar. As noites importadas entram no gráfico e já vêm preenchidas no check-in da manhã. O arquivo é lido neste aparelho e não é enviado a lugar nenhum.</p>
       <div className="row wrap">
         <select className="select-inline" value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Período a importar">
           <option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option><option value={365}>Último ano</option><option value={0}>Tudo</option>

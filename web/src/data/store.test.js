@@ -239,7 +239,7 @@ test('backup: exporta tudo e restaura em uma conta vazia sem duplicar', async ()
   const api2 = createStore(other);
   await rejects(api2('/backup/restore', POST({ foo: 1 })), 400);
   const count = await api2('/backup/restore', POST(backup));
-  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0 });
+  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0, day_logs: 1, todos: 0 });
 
   const [w] = await api2('/workouts');
   assert.deepEqual(w.exercise_names, ['Meu exercício', 'Rosca direta'], 'exercícios religados pelo nome');
@@ -381,4 +381,45 @@ test('plano de treino: atualiza rotinas de mesmo nome e completa preferências s
   assert.deepEqual(prefs.volume_targets, { Peito: 20, Costas: 14 });
   assert.equal(prefs.routine_folders[old.id], 'Hipertrofia');
   assert.deepEqual((await api('/schedule')).map((s) => [s.weekday, s.routine_name]), [[1, 'Treino A']]);
+});
+
+test('check-in da manhã, checkout da noite e pendências', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const d = new Date();
+  const day = (off) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + off); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const today = day(0);
+
+  // manhã: sono vai para o registro de sono; "como acordou" fica no registro do dia
+  const morning = await api('/checkin', POST({ date: today, bed_time: '23:30', wake_time: '07:00', wake_feeling: 1 }));
+  assert.equal(morning.wake_feeling, 1);
+  assert.ok(morning.checkin_at);
+  assert.deepEqual((await api('/sleep')).map((n) => [n.date, n.hours, n.source]), [[today, 7.5, 'manual']]);
+  assert.equal((await api('/mood')).length, 0, 'o check-in não cria registro de humor');
+
+  // noite: humor e produtividade; o que foi respondido de manhã é preservado
+  await api('/mood', POST({ date: today, depression: 0, elevation: 1, irritability: 0, anxiety: 1, productivity: 2 }));
+  const [log] = await api('/days');
+  assert.deepEqual([log.wake_feeling, log.productivity, !!log.checkin_at, !!log.checkout_at], [1, 2, true, true]);
+
+  // refazer o check-in com outro sono atualiza também o registro de humor do dia
+  await api('/checkin', POST({ date: today, sleep_hours: 6, wake_feeling: -1 }));
+  assert.equal((await api('/mood'))[0].sleep_hours, 6);
+  assert.deepEqual([(await api('/days'))[0].wake_feeling, (await api('/days'))[0].productivity], [-1, 2]);
+  // check-in sem informar sono não apaga o sono já registrado
+  await api('/checkin', POST({ date: today, wake_feeling: 0 }));
+  assert.equal((await api('/sleep'))[0].hours, 6);
+
+  // pendências
+  await rejects(api('/todos', POST({ text: '  ' })), 400);
+  const old = await api('/todos', POST({ text: 'Resolvida ontem', date: day(-1) }));
+  const kept = await api('/todos', POST({ text: 'Ligar para o contador', date: day(-1) }));
+  const tomorrow = await api('/todos', POST({ text: 'Reunião das 10h', date: day(1) }));
+  await api(`/todos/${old.id}`, PUT({ done: true }));
+  assert.equal((await api('/todos')).find((t) => t.id === old.id).date, today, 'resolvida hoje: continua visível hoje');
+  await api(`/todos/${old.id}`, PUT({ date: day(-1) })); // simula a virada do dia
+  assert.deepEqual((await api('/todos')).map((t) => t.text), ['Ligar para o contador', 'Reunião das 10h'], 'resolvida em dia anterior some; a aberta continua');
+  await api(`/todos/${kept.id}`, DEL);
+  assert.deepEqual((await api('/todos')).map((t) => t.id), [tomorrow.id]);
+  const backup = await api('/backup');
+  assert.deepEqual([backup.tables.todos.length, backup.tables.day_logs.length], [1, 1]);
 });

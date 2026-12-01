@@ -33,6 +33,12 @@ function Training() {
       </label>
       <label className="row"><input type="checkbox" checked={prefs.track_rir} onChange={(e) => save({ track_rir: e.target.checked })} /> <span>Registrar repetições em reserva (RIR) por série<span className="muted small" style={{ display: 'block' }}>Usado para sugerir aumento de carga quando sobra folga.</span></span></label>
       <label className="row"><input type="checkbox" checked={prefs.rest_alert} onChange={restAlert} /> <span>Avisar o fim do descanso com o app em segundo plano<span className="muted small" style={{ display: 'block' }}>Notificação quando a tela está bloqueada ou em outro app. Funciona melhor no Android; no iPhone, só com o app instalado na tela de início.</span></span></label>
+      <label className="field">Oferecer o checkout da noite a partir de
+        <select value={prefs.checkout_hour ?? 17} onChange={(e) => save({ checkout_hour: Number(e.target.value) })}>
+          {[12, 14, 15, 16, 17, 18, 19, 20, 21, 22].map((h) => <option key={h} value={h}>{h}h</option>)}
+        </select>
+        <span className="muted small">Antes desse horário, a tela inicial destaca o check-in da manhã.</span>
+      </label>
       {msg && <p className="error small" role="alert">{msg}</p>}
     </Section>
   );

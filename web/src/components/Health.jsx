@@ -33,7 +33,7 @@ export function Scale({ label, hint, value, onChange, levels = SEVERITY, optiona
   );
 }
 
-export const moodSummary = (m) => (m.sleepOnly ? `Sono: ${fmtHours(m.sleep_hours)} h (importado)` : moodLine(m));
+export const moodSummary = (m) => (m.sleepOnly ? `Sono: ${fmtHours(m.sleep_hours)} h` : moodLine(m));
 const moodLine = (m) => [
   `Depressão: ${LEVELS[m.depression].toLowerCase()}`,
   `Elevação: ${LEVELS[m.elevation].toLowerCase()}`,

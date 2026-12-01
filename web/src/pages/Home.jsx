@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import Checkin from '../components/Checkin.jsx';
 import { HabitsToday, MedsToday } from '../components/Health.jsx';
+import { TodosToday } from '../components/Todos.jsx';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -94,6 +95,7 @@ export default function Home() {
 
         <div className="stack h-side">
           <Checkin />
+          <TodosToday />
           <MedsToday hideWhenEmpty />
           <HabitsToday hideWhenEmpty />
         </div>

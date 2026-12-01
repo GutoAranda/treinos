@@ -107,7 +107,7 @@ test('dois aparelhos: o que um faz aparece no outro', async () => {
   await a.api('/mood', mood('2026-11-30', { depression: 1 }));
   await a.local.sync();
   await b.local.sync();
-  assert.deepEqual(b.events.at(-1).sort(), ['mood_entries', 'routines']);
+  assert.deepEqual(b.events.at(-1).sort(), ['day_logs', 'mood_entries', 'routines']);
   assert.equal((await b.api('/routines'))[0].name, 'Treino A');
 
   // exclusão e edição feitas em B chegam a A
