@@ -599,3 +599,14 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .half.done.open { padding-bottom: 12px; }
 .half-head { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 0; text-align: left; color: inherit; font: inherit; min-height: 44px; }
 .half-head .check { width: 22px; height: 22px; font-size: 12px; }
+
+/* Sinais de atenção e padrões observados */
+.signals, .patterns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.signals li { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border-left: 4px solid var(--muted); font-size: 0.9rem; }
+.signals li.warn { border-left-color: var(--warn); }
+.signals li.alert { border-left-color: var(--danger); background: var(--danger-soft, var(--surface-2)); }
+.signals li span { color: var(--muted); font-size: 0.85rem; }
+.patterns li { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; line-height: 1.45; }
+.patterns li:last-child { border-bottom: 0; }
+.legend .scale-key { display: inline-flex; gap: 2px; }
+.legend .scale-key i { width: 8px; height: 10px; border-radius: 2px; }

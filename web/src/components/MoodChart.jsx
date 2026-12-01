@@ -2,7 +2,9 @@ import { adherence } from '../data/logic.js';
 import { dateKey, fmtShort } from '../util.js';
 
 const noon = (date) => `${date}T12:00`;
-const W = 340, L = 62, R = 6;
+const W = 340, L = 74, R = 6;
+// Escala de −2 a +2 (como acordou, produtividade): do alerta ao verde, passando pelo neutro.
+export const LEVEL_COLORS = ['var(--warn)', 'color-mix(in srgb, var(--warn) 45%, var(--surface-3))', 'var(--surface-3)', 'color-mix(in srgb, var(--accent) 50%, var(--surface-3))', 'var(--accent)'];
 const SHORT_NIGHT = 6;
 
 /**
@@ -10,11 +12,14 @@ const SHORT_NIGHT = 6;
  * humor (elevação para cima, depressão para baixo), horas de sono, medicação e treino.
  * Com onSelect, tocar em um dia o destaca; o detalhe é mostrado por quem usa o gráfico.
  */
-export default function MoodChart({ days, entries = [], meds = [], logs = [], workouts = [], events = [], selected = null, onSelect }) {
+export default function MoodChart({ days, entries = [], meds = [], logs = [], workouts = [], events = [], dayLogs = [], selected = null, onSelect }) {
   const byDate = new Map(entries.map((m) => [m.date, m]));
   const trained = new Set(workouts.map((w) => dateKey(w.started_at)));
   const hasMeds = meds.some((m) => !m.as_needed);
   const changes = new Set(events.map((e) => e.date));
+  const logByDate = new Map(dayLogs.filter((d) => days.includes(d.date)).map((d) => [d.date, d]));
+  const hasWake = [...logByDate.values()].some((d) => d.wake_feeling != null);
+  const hasProd = [...logByDate.values()].some((d) => d.productivity != null);
   const n = days.length;
   const slot = (W - L - R) / n;
   const bw = Math.min(14, Math.max(1.6, slot * 0.68));
@@ -26,11 +31,14 @@ export default function MoodChart({ days, entries = [], meds = [], logs = [], wo
   const mood = { top: 24, mid: 24 + 3 * unit, bottom: 24 + 6 * unit };
   const sleep = { top: mood.bottom + 34, h: 44, max: 12 };
   let y = sleep.top + sleep.h + 22;
+  const wakeRow = hasWake ? y : null; if (hasWake) y += 18;
+  const prodRow = hasProd ? y : null; if (hasProd) y += 20;
   const medRow = hasMeds ? y : null; if (hasMeds) y += 20;
   const gymRow = y; y += 16;
   const H = y + 14;
   const sleepY = (hours) => sleep.top + sleep.h * (1 - Math.min(sleep.max, hours) / sleep.max);
   const dot = Math.min(3.6, Math.max(1.4, slot * 0.34));
+  const sq = 9;
 
   const title = (text, yy) => <text className="band" x={0} y={yy + 3.5}>{text}</text>;
   const tick = (text, yy) => <text x={L - 5} y={yy + 3.5} textAnchor="end">{text}</text>;
@@ -52,6 +60,8 @@ export default function MoodChart({ days, entries = [], meds = [], logs = [], wo
       <line className="grid" x1={L} x2={W - R} y1={sleepY(8)} y2={sleepY(8)} strokeDasharray="2 3" />
       {tick('8 h', sleepY(8))}{tick('0', sleep.top + sleep.h)}
 
+      {wakeRow != null && title('Acordou', wakeRow)}
+      {prodRow != null && title('Produtividade', prodRow)}
       {medRow != null && title('Medicação', medRow)}
       {title('Treino', gymRow)}
 
@@ -66,6 +76,8 @@ export default function MoodChart({ days, entries = [], meds = [], logs = [], wo
             {m && m.depression > 0 && <rect x={x(i)} y={mood.mid} width={bw} height={m.depression * unit} rx={Math.min(2, bw / 2)} fill="var(--down)" />}
             {m && !m.sleepOnly && m.elevation === 0 && m.depression === 0 && <circle cx={cx(i)} cy={mood.mid} r={Math.min(2.4, dot)} fill="var(--accent)" />}
             {hours != null && <rect x={x(i)} y={sleepY(hours)} width={bw} height={Math.max(1, sleep.top + sleep.h - sleepY(hours))} rx={Math.min(2, bw / 2)} fill={hours < SHORT_NIGHT ? 'var(--warn)' : 'var(--sleep)'} />}
+            {wakeRow != null && logByDate.get(d)?.wake_feeling != null && <rect x={x(i)} y={wakeRow - sq / 2} width={bw} height={sq} rx={Math.min(2, bw / 2)} fill={LEVEL_COLORS[logByDate.get(d).wake_feeling + 2]} />}
+            {prodRow != null && logByDate.get(d)?.productivity != null && <rect x={x(i)} y={prodRow - sq / 2} width={bw} height={sq} rx={Math.min(2, bw / 2)} fill={LEVEL_COLORS[logByDate.get(d).productivity + 2]} />}
             {adh?.expected > 0 && (
               <circle cx={cx(i)} cy={medRow} r={dot} fill={adh.done === adh.expected ? 'var(--accent)' : adh.done > 0 ? 'var(--warn)' : 'none'} stroke={adh.done === 0 ? 'var(--muted)' : 'none'} strokeWidth="0.9" />
             )}
@@ -84,7 +96,7 @@ export default function MoodChart({ days, entries = [], meds = [], logs = [], wo
 }
 
 /** Legenda em itens separados, na mesma ordem das faixas do gráfico. */
-export function ChartLegend({ meds = true }) {
+export function ChartLegend({ meds = true, levels = false }) {
   const box = (color) => <i style={{ background: color }} />;
   const ring = (color, hollow) => <i className="round" style={hollow ? { boxShadow: `inset 0 0 0 1.5px ${color}` } : { background: color }} />;
   return (
@@ -98,6 +110,7 @@ export function ChartLegend({ meds = true }) {
       {meds && <li>{ring('var(--warn)')}parciais</li>}
       {meds && <li>{ring('var(--muted)', true)}nenhuma</li>}
       <li>{ring('var(--text)')}treino</li>
+      {levels && <li><span className="scale-key">{LEVEL_COLORS.map((c, i) => <i key={i} style={{ background: c }} />)}</span>acordou e produtividade: de pior a melhor</li>}
       <li><i className="dash" />mudança de medicação</li>
     </ul>
   );

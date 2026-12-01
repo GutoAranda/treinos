@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { dateKey, fmtHours } from '../util.js';
+import { addDays, dateKey, fmtHours } from '../util.js';
+import { habitStatus } from '../data/health-insights.js';
 
 export const LEVELS = ['Nenhum', 'Leve', 'Moderado', 'Grave'];
 export const SCALES = [
@@ -97,7 +98,8 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
 export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
   const today = dateKey(new Date());
   const { data: habits, error } = useLoad('/habits', [version]);
-  const { data: logs, reload } = useLoad(`/habit-logs?since=${today}`, [version]);
+  const { data: logs, reload } = useLoad(`/habit-logs?since=${dateKey(addDays(new Date(), -120))}`, [version]);
+  const { data: prefs } = useLoad('/settings', [version]);
   const [err, setErr] = useState('');
   const active = (habits ?? []).filter((h) => h.active);
   if (hideWhenEmpty && !error && active.length === 0) return null;
@@ -123,6 +125,7 @@ export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
             <button key={h.id} className="list-item" aria-pressed={!!log} disabled={!logs} onClick={() => toggle(h, log)}>
               <span className={`check${log ? ' on' : ''}`}>{log ? '✓' : ''}</span>
               <span className="grow truncate">{h.name}</span>
+              {(() => { const goal = prefs?.habit_goals?.[h.id] ?? 7; const st = habitStatus(h.id, logs ?? [], goal); return goal < 7 ? <span className={`tag tabnum${st.met ? ' ok' : ''}`}>{st.week}/{goal} na semana</span> : st.streak > 1 ? <span className="tag tabnum">{st.streak} dias</span> : null; })()}
             </button>
           );
         })}

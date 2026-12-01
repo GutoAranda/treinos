@@ -5,6 +5,8 @@ import { ENERGY, HabitsToday, MedsToday, mergeSleep } from '../components/Health
 import { readAppleSleep } from '../data/apple-health.js';
 import { nightsFromSegments, parseAppleSleep, parseSleepCsv } from '../data/logic.js';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
+import { Patterns, Signals, SleepSchedule } from '../components/HealthInsights.jsx';
+import { habitStatus, stockLeft } from '../data/health-insights.js';
 import { adherence } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
 import { addDays, dateKey, fmtHours } from '../util.js';
@@ -111,7 +113,7 @@ function Overview({ version, onOpen }) {
         ? <p className="empty">Sem registros neste período. Os dias aparecem aqui conforme você faz o check-in e o checkout.</p>
         : (
           <>
-            <MoodChart days={days} entries={merged} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} selected={selected} onSelect={setPicked} />
+            <MoodChart days={days} entries={merged} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} dayLogs={dayLogs ?? []} selected={selected} onSelect={setPicked} />
             <div className="day-detail" aria-live="polite">
               <div className="row" style={{ gap: 12, alignItems: 'stretch' }}>
                 {m && !m.sleepOnly && <i className="mood-chip" style={{ background: moodBar(m), height: 'auto' }} />}
@@ -126,7 +128,7 @@ function Overview({ version, onOpen }) {
               <button className="btn sm" onClick={() => onOpen(selected)}>Abrir este dia</button>
             </div>
             <p className="muted small">Toque em um dia do gráfico para ver o detalhe.</p>
-            <ChartLegend meds={hasMeds} />
+            <ChartLegend meds={hasMeds} levels={(dayLogs ?? []).some((d) => d.date >= days[0] && (d.wake_feeling != null || d.productivity != null))} />
           </>
         )}
       <a className="btn block" href="#/saude/relatorio">Relatório para a consulta</a>
@@ -257,6 +259,43 @@ function MedicationHistory({ version, onChange }) {
   );
 }
 
+/** Estoque de uma medicação: quanto resta e para quantos dias; a contagem é informada pela pessoa. */
+function Stock({ med, stock, logs, onSave }) {
+  const [form, setForm] = useState(null);
+  const left = stockLeft(med, stock, logs);
+  const submit = (e) => {
+    e.preventDefault();
+    const count = Number(String(form.count).replace(',', '.'));
+    const per = Number(String(form.per_dose).replace(',', '.')) || 1;
+    if (!(count >= 0)) return;
+    onSave(med.id, { count, per_dose: per, at: new Date().toISOString() });
+    setForm(null);
+  };
+  if (form) {
+    return (
+      <form className="stack tight" onSubmit={submit}>
+        <div className="row">
+          <label className="field grow">Quantas unidades você tem agora<input type="number" inputMode="decimal" step="any" min="0" value={form.count} onChange={(e) => setForm({ ...form, count: e.target.value })} required autoFocus /></label>
+          <label className="field" style={{ width: 120 }}>Por dose<input type="number" inputMode="decimal" step="any" min="0.25" value={form.per_dose} onChange={(e) => setForm({ ...form, per_dose: e.target.value })} /></label>
+        </div>
+        <div className="row">
+          <button type="button" className="btn sm" onClick={() => setForm(null)}>Cancelar</button>
+          {stock && <button type="button" className="btn sm ghost" onClick={() => { onSave(med.id, null); setForm(null); }}>Parar de controlar</button>}
+          <button className="btn sm primary">Salvar estoque</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className="row between" style={{ gap: 8 }}>
+      <span className="small" style={left?.low ? { color: 'var(--warn)', fontWeight: 600 } : undefined}>
+        {left ? `Estoque: ${String(left.left).replace('.', ',')} ${left.left === 1 ? 'unidade' : 'unidades'}${left.days != null ? ` · dá para ${left.days} ${left.days === 1 ? 'dia' : 'dias'}` : ''}` : <span className="muted">Estoque não controlado</span>}
+      </span>
+      <button className="btn sm ghost" onClick={() => setForm({ count: left ? left.left : '', per_dose: stock?.per_dose ?? 1 })}>{left ? 'Atualizar' : 'Controlar estoque'}</button>
+    </div>
+  );
+}
+
 function Medications({ version, bump }) {
   const today = dateKey(new Date());
   const weekAgo = dateKey(addDays(new Date(), -6));
@@ -264,6 +303,14 @@ function Medications({ version, bump }) {
   const { data: logs } = useLoad(`/medication-logs?since=${weekAgo}`, [version]);
   const [editing, setEditing] = useState(null); // null | 'new' | id
   const saved = () => { setEditing(null); bump(); };
+  const { data: prefs, reload: reloadPrefs } = useLoad('/settings', [version]);
+  const { data: allLogs } = useLoad(`/medication-logs?since=${dateKey(addDays(new Date(), -400))}`, [version]);
+  const saveStock = async (id, stock) => {
+    const next = { ...(prefs?.med_stock ?? {}) };
+    if (stock) next[id] = stock; else delete next[id];
+    await api('/settings', { method: 'PUT', body: { med_stock: next } });
+    reloadPrefs(); bump();
+  };
   const week = useMemo(() => (meds && logs ? adherence(meds, logs, weekAgo, today) : null), [meds, logs, weekAgo, today]);
   const scheduled = (meds ?? []).some((m) => m.active && !m.as_needed);
 
@@ -299,6 +346,7 @@ function Medications({ version, bump }) {
             <b>{m.name}</b>{m.dose ? <span className="muted"> · {m.dose}</span> : null} {!m.active && <span className="tag">pausada</span>}
             <p className="muted small tabnum">{m.as_needed ? 'Se necessário' : m.times.join(' · ')}</p>
           </div>
+          <Stock med={m} stock={prefs?.med_stock?.[m.id]} logs={allLogs ?? []} onSave={saveStock} />
           <div className="row">
             <button className="btn sm" onClick={() => setEditing(m.id)}>Editar</button>
             <button className="btn sm" onClick={() => toggle(m)}>{m.active ? 'Pausar' : 'Retomar'}</button>
@@ -321,9 +369,10 @@ function Medications({ version, bump }) {
 }
 
 function Habits({ version, bump }) {
-  const weekAgo = dateKey(addDays(new Date(), -6));
   const { data: habits, error } = useLoad('/habits', [version]);
-  const { data: logs } = useLoad(`/habit-logs?since=${weekAgo}`, [version]);
+  const { data: logs } = useLoad(`/habit-logs?since=${dateKey(addDays(new Date(), -120))}`, [version]);
+  const { data: prefs, reload: reloadPrefs } = useLoad('/settings', [version]);
+  const setGoal = async (id, goal) => { await api('/settings', { method: 'PUT', body: { habit_goals: { ...(prefs?.habit_goals ?? {}), [id]: goal } } }); reloadPrefs(); bump(); };
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   const add = async (e) => {
@@ -338,16 +387,31 @@ function Habits({ version, bump }) {
         <button className="btn">Adicionar</button>
       </form>
       {(error || err) && <p className="error small" role="alert">{error?.message || err}</p>}
-      {(habits ?? []).map((h) => (
-        <div key={h.id} className="card row between" style={{ opacity: h.active ? 1 : 0.6 }}>
-          <span className="grow">
-            <b className="truncate" style={{ display: 'block' }}>{h.name}</b>
-            <span className="muted small">{(logs ?? []).filter((l) => l.habit_id === h.id).length} de 7 dias{h.active ? '' : ' · pausado'}</span>
-          </span>
-          <button className="btn sm" onClick={async () => { await api(`/habits/${h.id}`, { method: 'PUT', body: { ...h, active: !h.active } }); bump(); }}>{h.active ? 'Pausar' : 'Retomar'}</button>
-          <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (await ask(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}>✕</button>
-        </div>
-      ))}
+      {(habits ?? []).map((h) => {
+        const goal = prefs?.habit_goals?.[h.id] ?? 7;
+        const st = habitStatus(h.id, logs ?? [], goal);
+        return (
+          <div key={h.id} className="card stack tight" style={{ opacity: h.active ? 1 : 0.6 }}>
+            <div className="row between">
+              <span className="grow" style={{ minWidth: 0 }}>
+                <b className="truncate" style={{ display: 'block' }}>{h.name}</b>
+                <span className="muted small">
+                  {goal >= 7 ? `${st.week} de 7 dias nesta semana` : `${st.week} de ${goal} nesta semana${st.met ? ' · meta cumprida' : ''}`}
+                  {st.streak > 1 ? ` · ${st.streak} ${st.unit === 'dia' ? 'dias seguidos' : 'semanas seguidas'}` : ''}{h.active ? '' : ' · pausado'}
+                </span>
+              </span>
+              <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (await ask(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}>✕</button>
+            </div>
+            <div className="row wrap">
+              <select className="select-inline" value={goal} onChange={(e) => setGoal(h.id, Number(e.target.value))} aria-label={`Meta de ${h.name}`}>
+                <option value={7}>Todo dia</option>
+                {[6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}× por semana</option>)}
+              </select>
+              <button className="btn sm" onClick={async () => { await api(`/habits/${h.id}`, { method: 'PUT', body: { ...h, active: !h.active } }); bump(); }}>{h.active ? 'Pausar' : 'Retomar'}</button>
+            </div>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -451,7 +515,10 @@ export default function Health({ tab = '' }) {
             <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
           </div>
           <div className="stack h-main">
+            <Signals version={version} />
             <Overview version={version} onOpen={openDay} />
+            <SleepSchedule version={version} />
+            <Patterns version={version} />
             <Records version={version} onChange={bump} onPick={openDay} />
             <DataTools version={version} onChange={bump} />
           </div>

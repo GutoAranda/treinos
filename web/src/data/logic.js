@@ -164,6 +164,8 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  med_stock: {}, // { [id da medicação]: { count, per_dose, at } }
+  habit_goals: {}, // { [id do hábito]: vezes por semana (7 = todo dia) }
   checkout_hour: 17, // a partir desta hora a tela inicial oferece o checkout
   substitutes: {}, // { [id do exercício]: [ids de fichas já usadas como substituto] }
 };
