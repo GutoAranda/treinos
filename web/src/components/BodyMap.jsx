@@ -12,7 +12,7 @@ const REGION = {
 export default function BodyMap({ load, unit = 'séries' }) {
   const max = Math.max(0, ...Object.values(load));
   const worked = Object.entries(load).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const tone = (v) => (!max || v <= 0 ? 'var(--body-muscle)' : `color-mix(in srgb, var(--accent) ${Math.round(30 + 70 * (v / max))}%, var(--body-muscle))`);
+  const tone = (v) => (!max || v <= 0 ? 'var(--body-muscle)' : `color-mix(in srgb, var(--heat) ${Math.round(30 + 70 * (v / max))}%, var(--body-muscle))`);
   const fill = (muscle) => tone(load[muscle] ?? 0);
   const fmt = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
   const part = ([slug, paths], key) => {
@@ -33,7 +33,7 @@ export default function BodyMap({ load, unit = 'séries' }) {
         <text x="1086" y="1415" textAnchor="middle">costas</text>
       </svg>
       {worked.length > 0
-        ? <div className="row wrap" style={{ gap: 6 }}>{worked.map(([m, v]) => <span key={m} className="tag" style={{ background: fill(m), color: v / max > 0.55 ? 'var(--accent-ink)' : 'var(--text)' }}>{MUSCLE_NAMES[m]} {fmt(v)}</span>)}</div>
+        ? <div className="row wrap" style={{ gap: 6 }}>{worked.map(([m, v]) => <span key={m} className="tag" style={{ background: fill(m), color: v / max > 0.55 ? 'var(--heat-ink)' : 'var(--text)' }}>{MUSCLE_NAMES[m]} {fmt(v)}</span>)}</div>
         : <p className="muted small center">Sem exercícios reconhecidos pela biblioteca.</p>}
     </div>
   );

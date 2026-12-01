@@ -15,6 +15,8 @@
   --accent: #0c7a5c;
   --accent-strong: #095c45;
   --accent-ink: #ffffff;
+  --heat: #d8432a; /* esforço muscular no mapa do corpo */
+  --heat-ink: #ffffff;
   --accent-soft: #dcf0e7;
   --danger: #c2372e;
   --danger-soft: #fbe6e3;
@@ -44,6 +46,8 @@
     --accent: #4fd6a5;
     --accent-strong: #7ae3bd;
     --accent-ink: #05271b;
+    --heat: #ff7352; /* esforço muscular no mapa do corpo */
+    --heat-ink: #2b0d05;
     --accent-soft: #163a2d;
     --danger: #ff7b70;
     --danger-soft: #3a1c19;
@@ -67,6 +71,8 @@
   --accent: #4fd6a5;
   --accent-strong: #7ae3bd;
   --accent-ink: #05271b;
+  --heat: #ff7352; /* esforço muscular no mapa do corpo */
+  --heat-ink: #2b0d05;
   --accent-soft: #163a2d;
   --danger: #ff7b70;
   --danger-soft: #3a1c19;
