@@ -594,3 +594,8 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .fold > summary::after { content: '+'; margin-left: auto; font-weight: 700; color: var(--muted); }
 .fold[open] > summary::after { content: '−'; }
 .fold hr { border: 0; border-top: 1px solid var(--border); margin: 0; width: 100%; }
+
+.half.done { padding: 4px 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+.half.done.open { padding-bottom: 12px; }
+.half-head { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 0; text-align: left; color: inherit; font: inherit; min-height: 44px; }
+.half-head .check { width: 22px; height: 22px; font-size: 12px; }

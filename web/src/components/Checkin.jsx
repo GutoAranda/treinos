@@ -261,6 +261,7 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
   const date = controlled ?? today;
   const { data: entries, error, reload } = useLoad('/mood');
   const [open, setOpen] = useState(null); // 'in' | 'out'
+  const [expanded, setExpanded] = useState(null); // metade concluída com os detalhes à mostra
   const ready = !!entries && !!days && !!sleepLogs;
   const entry = entries?.find((m) => m.date === date);
   const night = sleepLogs?.find((n) => n.date === date);
@@ -290,28 +291,40 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
     : (entry ? { ...entry, productivity: day?.productivity ?? null } : null);
   const saved = () => { setOpen(null); reload(); reloadDays(); onChange?.(); window.dispatchEvent(new Event('treinos:data')); };
 
-  const half = (mode, title, done, facts, lead, hint) => (
-    <div className={`half${focus === mode ? ' focus' : ''}`}>
-      <div className="row between">
-        <b>{title}</b>
-        {done && <span className="tag ok">Feito</span>}
-      </div>
-      {done ? (
-        <>
-          {lead}
-          {facts.length > 0 && <p className="muted small" data-cap="">{facts.join(' · ')}</p>}
-          <div><button className="btn sm" onClick={() => setOpen(mode)}>Editar</button></div>
-        </>
-      ) : (
-        <>
-          {(focus === mode || !isToday) && <p className="muted small">{hint}</p>}
-          <button className={`btn${focus === mode ? ' primary block' : ' sm'}`} onClick={() => setOpen(mode)} disabled={!ready}>
-            {mode === 'in' ? 'Fazer check-in' : 'Fazer checkout'}
+  // Na tela inicial, o checkout só aparece a partir do horário combinado (ou se já foi feito).
+  const home = !onDate;
+  const showOut = !home || evening || outDone;
+  const half = (mode, title, done, facts, lead, hint) => {
+    if (done) {
+      // Concluído: uma linha só; os detalhes e o "Editar" aparecem ao tocar.
+      const isOpen = expanded === mode;
+      return (
+        <div className={`half done${isOpen ? ' open' : ''}`}>
+          <button type="button" className="half-head" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : mode)}>
+            <span className="check on" aria-hidden="true">✓</span>
+            <b className="grow">{title}</b>
+            <span className="muted small">{isOpen ? 'Ocultar' : 'Ver'}</span>
           </button>
-        </>
-      )}
-    </div>
-  );
+          {isOpen && (
+            <>
+              {lead}
+              {facts.length > 0 && <p className="muted small" data-cap="">{facts.join(' · ')}</p>}
+              <div><button className="btn sm" onClick={() => setOpen(mode)}>Editar respostas</button></div>
+            </>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className={`half${focus === mode ? ' focus' : ''}`}>
+        <b>{title}</b>
+        {(focus === mode || !isToday) && <p className="muted small">{hint}</p>}
+        <button className={`btn${focus === mode ? ' primary block' : ' sm'}`} onClick={() => setOpen(mode)} disabled={!ready}>
+          {mode === 'in' ? 'Fazer check-in' : 'Fazer checkout'}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <section className="card stack" aria-label="Check-in e checkout do dia">
@@ -329,7 +342,7 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
 
       <div className={`halves${focus === 'out' ? ' out-first' : ''}`}>
         {half('in', 'Check-in da manhã', inDone, inFacts, null, 'Como você dormiu e acordou. Leva uns 20 segundos.')}
-        {half('out', 'Checkout da noite', outDone, outFacts, entry && (
+        {showOut && half('out', 'Checkout da noite', outDone, outFacts, entry && (
           <>
             <div className="row" style={{ gap: 12 }}>
               <i className="mood-chip" style={{ background: v === null ? 'linear-gradient(90deg, var(--down) 50%, var(--up) 50%)' : moodColor(v) }} />
