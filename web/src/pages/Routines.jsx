@@ -1,34 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
-import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, fmtDate, fmtRest } from '../util.js';
+import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtRest, startOfWeek } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
 import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
-
-function WeekPlan({ routines }) {
-  const { data: schedule, reload } = useLoad('/schedule');
-  const days = Object.fromEntries((schedule ?? []).map((s) => [s.weekday, s.routine_id]));
-  const change = async (dow, value) => {
-    await api('/schedule', { method: 'PUT', body: { days: { ...days, [dow]: value ? Number(value) : null } } });
-    reload();
-  };
-  return (
-    <div className="weekplan">
-      {WEEK_ORDER.map((dow) => (
-        <div key={dow} className={days[dow] ? '' : 'rest-day'}>
-          <span className="dow">{WEEKDAYS_LONG[dow]}</span>
-          <select value={days[dow] ?? ''} onChange={(e) => change(dow, e.target.value)} aria-label={`Rotina de ${WEEKDAYS_LONG[dow]}`}>
-            <option value="">Descanso</option>
-            {routines.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** Duração aproximada: cada série leva cerca de 40 s de execução mais o descanso. */
 const estimate = (r) => {
@@ -44,10 +22,10 @@ function RoutineCard({ r, onError }) {
       <a className="grow" href={`#/rotinas/${r.id}`} aria-label={`Abrir a rotina ${r.name}`}>
         <b>{r.name}</b>
         <span className="muted small">
-          {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · ~{estimate(r).minutes} min{r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
+          {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · ~{estimate(r).minutes} min
         </span>
       </a>
-      <button className="btn primary sm" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))} aria-label={`Iniciar treino ${r.name}`}>Iniciar</button>
+      <button className="btn sm" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))} aria-label={`Iniciar treino ${r.name}`}>Iniciar</button>
     </div>
   );
 }
@@ -90,9 +68,54 @@ function Templates({ onDone, onError }) {
   );
 }
 
+/** Semana de treino: o que está marcado para cada dia. Tocar em um dia troca a rotina dele. */
+function WeekStrip({ routines, schedule, doneKeys, onChanged }) {
+  const [editing, setEditing] = useState(null); // dia da semana em edição
+  const days = Object.fromEntries((schedule ?? []).map((s) => [s.weekday, s.routine_id]));
+  const monday = startOfWeek(new Date());
+  const today = new Date().getDay();
+  const short = (id) => { const r = routines.find((x) => x.id === id); return r ? r.name.split(/\s*[·—–-]\s*/)[0].slice(0, 9) : '–'; };
+  const change = async (dow, value) => {
+    await api('/schedule', { method: 'PUT', body: { days: { ...days, [dow]: value ? Number(value) : null } } });
+    setEditing(null); onChanged();
+  };
+  return (
+    <div className="stack tight">
+      <div className="weekstrip" role="group" aria-label="Plano da semana">
+        {WEEK_ORDER.map((dow, i) => {
+          const done = doneKeys.has(dateKey(addDays(monday, i)));
+          return (
+            <button key={dow} type="button" className={`${dow === today ? 'today' : ''}${days[dow] ? ' has' : ''}${editing === dow ? ' on' : ''}`} aria-pressed={editing === dow}
+              aria-label={`${WEEKDAYS_LONG[dow]}: ${days[dow] ? routines.find((r) => r.id === days[dow])?.name ?? 'rotina' : 'descanso'}${done ? ', treino feito' : ''}. Tocar para trocar.`} onClick={() => setEditing(editing === dow ? null : dow)}>
+              <span className="d">{WEEKDAYS_LONG[dow].slice(0, 3)}</span>
+              <span className="r">{short(days[dow])}</span>
+              <span className={`check${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
+            </button>
+          );
+        })}
+      </div>
+      {editing != null && (
+        <label className="field">{WEEKDAYS_LONG[editing]}
+          <select value={days[editing] ?? ''} onChange={(e) => change(editing, e.target.value)} autoFocus>
+            <option value="">Descanso</option>
+            {routines.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Aba Treino: o treino de hoje, a semana e as rotinas, nessa ordem.
+ * Histórico e biblioteca de exercícios são consultas e ficam como atalhos no fim.
+ */
 export function Routines() {
   const { data: routines, error } = useLoad('/routines');
   const { data: prefs } = useLoad('/settings');
+  const { data: schedule, reload: reloadSchedule } = useLoad('/schedule');
+  const { data: workouts } = useLoad('/workouts');
+  const { data: active } = useLoad('/workouts/active');
   const [err, setErr] = useState('');
   const [closed, setClosed] = useState({});
   const [models, setModels] = useState(false);
@@ -105,40 +128,64 @@ export function Routines() {
     groups.set(f, [...(groups.get(f) ?? []), r]);
   }
   const ordered = [...groups].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, 'pt')));
+  const doneKeys = new Set((workouts ?? []).map((w) => dateKey(w.started_at)));
+  const todayRoutine = (routines ?? []).find((r) => r.id === (schedule ?? []).find((x) => x.weekday === new Date().getDay())?.routine_id);
+  const trained = doneKeys.has(dateKey(new Date()));
+  const start = (id) => startWorkout(id).catch((e) => setErr(e.message));
+  const last = workouts?.[0];
   return (
     <>
-      <div className="page-head">
-        <h1>Rotinas</h1>
-        <div className="row">
-          <button className="btn" aria-expanded={models} onClick={() => setModels(!models)}>Modelos</button>
-          <a className="btn primary" href="#/rotinas/nova">+ Nova</a>
-        </div>
-      </div>
+      <h1>Treino</h1>
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {msg && <p className="banner" role="status">{msg}</p>}
-      {(models || routines?.length === 0) && (
-        <>
-          <p className="section-title">Modelos prontos</p>
-          <Templates onDone={(m) => { setMsg(m); setModels(false); }} onError={setErr} />
-        </>
-      )}
-      {routines?.length === 0 && <p className="empty">Use um modelo acima ou crie sua rotina do zero em "+ Nova".</p>}
-      {ordered.map(([folder, list]) => (
-        <div key={folder} className="stack tight">
-          {folder && (
-            <button className="folder" aria-expanded={!closed[folder]} onClick={() => setClosed({ ...closed, [folder]: !closed[folder] })}>
-              <span aria-hidden="true">{closed[folder] ? '▸' : '▾'}</span> {folder} · {list.length}
-            </button>
-          )}
-          {!closed[folder] && <div className="stack tight">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} />)}</div>}
+
+      <section className="card today-train" aria-label="Treino de hoje">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <p className="eyebrow">Hoje</p>
+          <h2 className="truncate">{active ? active.name : trained ? 'Treino concluído' : todayRoutine ? todayRoutine.name : 'Dia livre'}</h2>
+          <p className="muted small">{active ? 'Em andamento.' : trained ? 'Bom trabalho. Dá para fazer outro, se quiser.' : todayRoutine ? `${todayRoutine.exercises.length} exercícios · ~${estimate(todayRoutine).minutes} min` : 'Nada planejado para hoje.'}</p>
         </div>
-      ))}
+        {active ? <a className="btn primary" href="#/treino">Continuar</a>
+          : todayRoutine && !trained ? <button className="btn primary" onClick={() => start(todayRoutine.id)}>Iniciar</button>
+            : <button className="btn" onClick={() => start(null)}>Treino livre</button>}
+      </section>
+
       {routines?.length > 0 && (
-        <details className="card fold">
-          <summary><h2>Plano semanal</h2><span className="muted small">em que dias você treina o quê</span></summary>
-          <div style={{ marginTop: 14 }}><WeekPlan routines={routines} /></div>
-        </details>
+        <div className="stack tight">
+          <p className="section-title" style={{ marginTop: 0 }}>Sua semana</p>
+          <WeekStrip routines={routines} schedule={schedule} doneKeys={doneKeys} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />
+        </div>
       )}
+
+      <div className="stack tight">
+        <div className="row between">
+          <p className="section-title" style={{ margin: 0 }}>Rotinas</p>
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn sm" aria-expanded={models} onClick={() => setModels(!models)}>Modelos</button>
+            <a className="btn sm primary" href="#/rotinas/nova">+ Nova</a>
+          </div>
+        </div>
+        {(models || routines?.length === 0) && <Templates onDone={(m) => { setMsg(m); setModels(false); }} onError={setErr} />}
+        {routines?.length === 0 && <p className="empty">Use um modelo acima ou crie sua rotina do zero em "+ Nova".</p>}
+        {ordered.map(([folder, list]) => (
+          <div key={folder} className="stack tight">
+            {folder && (
+              <button className="folder" aria-expanded={!closed[folder]} onClick={() => setClosed({ ...closed, [folder]: !closed[folder] })}>
+                <span aria-hidden="true">{closed[folder] ? '▸' : '▾'}</span> {folder} · {list.length}
+              </button>
+            )}
+            {!closed[folder] && <div className="stack tight">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} />)}</div>}
+          </div>
+        ))}
+      </div>
+
+      <div className="stack tight">
+        <p className="section-title" style={{ marginTop: 0 }}>Consultar</p>
+        <div className="card link-rows">
+          <a href="#/historico"><span className="grow"><b>Histórico</b><span className="muted small">{workouts?.length ? `${workouts.length} treinos · último: ${fmtDate(last.started_at)}` : 'seus treinos concluídos'}</span></span><span aria-hidden="true">›</span></a>
+          <a href="#/exercicios"><span className="grow"><b>Exercícios</b><span className="muted small">biblioteca com fotos, recordes e evolução</span></span><span aria-hidden="true">›</span></a>
+        </div>
+      </div>
     </>
   );
 }

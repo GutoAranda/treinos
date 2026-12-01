@@ -7,7 +7,8 @@ import BodyMap from '../components/BodyMap.jsx';
 import { muscleLoad, useLibrary } from '../library.js';
 
 function MonthCalendar({ workouts, selected, onSelect }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; });
+  // Abre no mês do treino mais recente (um mês vazio não ajuda ninguém).
+  const [month, setMonth] = useState(() => { const d = workouts[0] ? new Date(workouts[0].started_at) : new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; });
   const done = new Set(workouts.map((w) => dateKey(w.started_at)));
   const first = startOfWeek(month);
   const cells = Array.from({ length: 42 }, (_, i) => addDays(first, i));
@@ -58,7 +59,7 @@ export function History() {
   }
   return (
     <>
-      <h1>Histórico</h1>
+      <div><a className="back" href="#/rotinas">← Treino</a><h1>Histórico</h1></div>
       <div className="cols side">
         <div className="stack" style={{ order: 2 }}>
           <div className="row">
@@ -68,9 +69,19 @@ export function History() {
           {workouts.length === 0 && <p className="empty">Seus treinos concluídos aparecem aqui.</p>}
           {workouts.length > 0 && shownList.length === 0 && <p className="empty">Nenhum treino encontrado com esse filtro.</p>}
           {groups.map((g) => (
-            <div key={g.label} className="stack">
+            <div key={g.label} className="stack tight">
               <p className="section-title" data-cap="">{g.label} · {g.items.length} treino{g.items.length === 1 ? '' : 's'}</p>
-              <div className="grid">{g.items.map((w) => <WorkoutCard key={w.id} w={w} />)}</div>
+              <div className="card link-rows">
+                {g.items.map((w) => (
+                  <a key={w.id} href={`#/historico/${w.id}`}>
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <b className="truncate" style={{ display: 'block' }}>{w.name}</b>
+                      <span className="muted small tabnum">{fmtDuration(w.duration_seconds)} · {fmtVolume(w.volume)} · {w.sets_count} séries</span>
+                    </span>
+                    <span className="muted small tabnum" style={{ whiteSpace: 'nowrap' }}>{new Date(w.started_at).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric' })}</span>
+                  </a>
+                ))}
+              </div>
             </div>
           ))}
         </div>

@@ -15,7 +15,7 @@ export function Exercises() {
   const [creating, setCreating] = useState(false);
   return (
     <>
-      <a className="back" href="#/rotinas">← Rotinas</a>
+      <a className="back" href="#/rotinas">← Treino</a>
       <div className="page-head">
         <h1>Exercícios</h1>
         <button className="btn primary" onClick={() => setCreating(true)}>+ Novo</button>

@@ -759,3 +759,20 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .record-photos { display: flex; gap: 4px; flex: none; }
 .record-photos .photo { width: 40px; border-radius: 8px; }
 .empty-photo { display: grid; place-items: center; color: var(--muted); font-size: 0.8rem; }
+
+/* Aba Treino: hoje, semana, rotinas, consultas */
+.card.today-train { display: flex; align-items: center; gap: 14px; background: var(--accent-soft); box-shadow: none; }
+.weekstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.weekstrip button { border: 0; background: var(--surface); border-radius: 14px; padding: 8px 2px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; box-shadow: var(--shadow); color: var(--muted); font: inherit; }
+.weekstrip .d { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.weekstrip .r { font-size: 0.7rem; font-weight: 600; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekstrip button:not(.has) .r { color: var(--muted); font-weight: 400; }
+.weekstrip .check { width: 16px; height: 16px; font-size: 9px; border-width: 1.5px; }
+.weekstrip .today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--text); }
+.weekstrip .on { background: var(--accent-soft); }
+.link-rows { padding: 4px 18px; }
+.link-rows a { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--border); }
+.link-rows a:last-child { border-bottom: 0; }
+.link-rows .grow { display: flex; flex-direction: column; min-width: 0; }
+.section-tabs { align-self: stretch; }
+.section-tabs a { flex: 1; text-align: center; }
