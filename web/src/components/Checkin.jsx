@@ -5,7 +5,7 @@ import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
 import { HabitsToday, MedsToday } from './Health.jsx';
-import { TodoAdd, TodoList, useTodos } from './Todos.jsx';
+import { TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
 
 const MOODS = [
   { v: 3, name: 'Elevação grave' },
@@ -94,7 +94,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'energy', title: 'Como esteve sua energia?', optional: true },
     { key: 'productivity', title: 'Como foi sua produtividade?', optional: true },
     { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
-    ...(isToday && hadOpen ? [{ key: 'leftover', title: 'O que ficou de hoje?', hint: 'Marque o que foi resolvido e descarte o que não importa mais. O que sobrar fica para amanhã.', optional: true }] : []),
+    ...(isToday && hadOpen ? [{ key: 'leftover', title: 'O que ficou de hoje?', hint: 'Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para amanhã.', optional: true }] : []),
     ...(isToday ? [{ key: 'tomorrow', title: 'O que fica para amanhã?', hint: 'Tire da cabeça. Amanhã cedo o app mostra de volta.', optional: true }] : []),
     ...(isToday && (hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: 'Medicações e hábitos de hoje.', optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
@@ -109,6 +109,16 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     productivity: a.productivity !== null, alcohol: a.alcohol !== null, note: !!a.note.trim(),
   };
 
+  // Sobras do dia: cada gesto vale na hora e pode ser desfeito (só o último).
+  const [undo, setUndo] = useState(null);
+  const swiped = async (type, todo) => {
+    try { await (type === 'done' ? todos.toggle(todo) : todos.remove(todo)); setUndo({ type, todo }); } catch (x) { setError(x.message); }
+  };
+  const undoSwipe = async () => {
+    const { type, todo } = undo;
+    setUndo(null);
+    try { await (type === 'done' ? todos.toggle({ ...todo, done: true }) : todos.restore(todo)); } catch (x) { setError(x.message); }
+  };
   const next = () => setI((n) => Math.min(n + 1, steps.length - 1));
   const change = (patch) => { setTouched(true); setA((cur) => ({ ...cur, ...patch })); };
   // Responder leva à próxima pergunta depois de um instante, para dar tempo de ver a escolha.
@@ -196,8 +206,15 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           )}
           {step.key === 'leftover' && (
             <>
-              {todos.open.length === 0 && <p className="empty">Tudo resolvido. Nada sobra para amanhã.</p>}
-              <TodoList items={[...todos.open, ...todos.doneToday]} onToggle={todos.toggle} onRemove={todos.remove} removeLabel="Descartar" />
+              <div className="swipe-legend" aria-hidden="true"><span>← eliminar</span><span>concluir →</span></div>
+              <TodoSwipeList items={todos.open} onDone={(t) => swiped('done', t)} onRemove={(t) => swiped('remove', t)} />
+              {todos.open.length === 0 && <p className="empty">Nada sobra para amanhã.</p>}
+              {undo && (
+                <p className="swipe-undo" role="status">
+                  <span className="grow truncate">{undo.type === 'done' ? 'Concluída' : 'Eliminada'}: {undo.todo.text}</span>
+                  <button type="button" className="btn sm" onClick={undoSwipe}>Desfazer</button>
+                </p>
+              )}
             </>
           )}
           {step.key === 'tomorrow' && (

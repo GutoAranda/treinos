@@ -545,3 +545,22 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .todo-add { display: flex; flex-wrap: wrap; gap: 8px; }
 .todo-add input { flex: 1; min-width: 0; }
 .flow-body .todo-add input { background: var(--surface); box-shadow: var(--shadow); font-size: 1.05rem; }
+
+/* Sobras do dia: arrastar para concluir (direita) ou eliminar (esquerda) */
+.swipe-legend { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; color: var(--muted); padding: 0 4px; }
+.swipe-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.swipe { position: relative; border-radius: 16px; overflow: hidden; touch-action: pan-y; user-select: none; background: var(--surface-2); transition: opacity 0.2s, max-height 0.25s 0.15s, margin 0.25s 0.15s; max-height: 240px; }
+.swipe[data-side='done'] { background: var(--accent-soft); }
+.swipe[data-side='remove'] { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); }
+.swipe.armed[data-side='done'] { background: var(--accent); }
+.swipe.armed[data-side='remove'] { background: var(--danger); }
+.swipe-bg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 18px; font-weight: 700; font-size: 0.9rem; opacity: 0; }
+.swipe-bg.done { left: 0; color: var(--accent-strong); }
+.swipe-bg.remove { right: 0; color: var(--danger); }
+.swipe[data-side='done'] .swipe-bg.done, .swipe[data-side='remove'] .swipe-bg.remove { opacity: 1; }
+.swipe.armed .swipe-bg.done { color: var(--accent-ink); }
+.swipe.armed .swipe-bg.remove { color: #fff; }
+.swipe-fg { position: relative; background: var(--surface); box-shadow: var(--shadow); border-radius: 16px; padding: 16px; font-size: 1.05rem; overflow-wrap: anywhere; cursor: grab; }
+.swipe.leaving { opacity: 0; max-height: 0; margin-top: -8px; }
+.swipe-undo { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 8px 8px 8px 14px; font-size: 0.875rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .swipe, .swipe-fg { transition: none !important; } }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { addDays, dateKey } from '../util.js';
 
@@ -25,6 +25,7 @@ export function useTodos() {
     add: (text, forTomorrow = false) => run(() => api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } })),
     toggle: (t) => run(() => api(`/todos/${t.id}`, { method: 'PUT', body: { done: !t.done } })),
     remove: (t) => run(() => api(`/todos/${t.id}`, { method: 'DELETE' })),
+    restore: (t) => run(() => api('/todos', { method: 'POST', body: { text: t.text, date: t.date } })),
   };
 }
 
@@ -66,6 +67,65 @@ export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover' })
       ))}
     </ul>
   );
+}
+
+/** Um item que se arrasta: para a direita conclui, para a esquerda elimina. Rolagem vertical segue normal. */
+function SwipeTodo({ todo, onDone, onRemove }) {
+  const row = useRef(null);
+  const fg = useRef(null);
+  const g = useRef(null);
+  const set = (dx, animate) => {
+    if (!fg.current) return;
+    fg.current.style.transition = animate ? 'transform 0.2s ease-out' : 'none';
+    fg.current.style.transform = dx ? `translateX(${dx}px)` : '';
+    row.current.dataset.side = dx > 0 ? 'done' : dx < 0 ? 'remove' : '';
+  };
+  const reset = () => { g.current = null; set(0, true); row.current?.classList.remove('armed'); };
+  const down = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, dx: 0, width: row.current.offsetWidth };
+  };
+  const move = (e) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { g.current = null; return; }
+      if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      s.on = true;
+      try { row.current.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
+    }
+    s.dx = dx;
+    set(dx, false);
+    const armed = Math.abs(dx) >= s.width * 0.35;
+    if (armed !== row.current.classList.contains('armed')) { row.current.classList.toggle('armed', armed); if (armed) navigator.vibrate?.(8); }
+  };
+  const up = (e) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    if (!s.on || Math.abs(s.dx) < s.width * 0.35) { reset(); return; }
+    g.current = null;
+    const right = s.dx > 0;
+    set(right ? s.width : -s.width, true); // sai da tela para o lado do gesto
+    row.current.classList.add('leaving');
+    setTimeout(() => (right ? onDone(todo) : onRemove(todo)), 220);
+  };
+  // Sem gesto (teclado ou leitor de tela): as mesmas duas ações pelas teclas.
+  const key = (e) => { if (e.key === 'Enter') onDone(todo); else if (e.key === 'Delete' || e.key === 'Backspace') onRemove(todo); };
+  return (
+    <li ref={row} className="swipe" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>
+      <span className="swipe-bg done" aria-hidden="true">✓ Concluir</span>
+      <span className="swipe-bg remove" aria-hidden="true">Eliminar ✕</span>
+      <div ref={fg} className="swipe-fg" tabIndex={0} onKeyDown={key} aria-label={`${todo.text}. Arraste para a direita para concluir, para a esquerda para eliminar. No teclado: Enter conclui, Delete elimina.`}>{todo.text}</div>
+    </li>
+  );
+}
+
+/** Sobras do dia: cada item sai por gesto; o que ficar parado vai para amanhã. */
+export function TodoSwipeList({ items, onDone, onRemove }) {
+  if (!items.length) return null;
+  return <ul className="swipe-list">{items.map((t) => <SwipeTodo key={t.id} todo={t} onDone={onDone} onRemove={onRemove} />)}</ul>;
 }
 
 /** Cartão da tela inicial: o que ficou para hoje e, depois do checkout, o que já está guardado para amanhã. */
