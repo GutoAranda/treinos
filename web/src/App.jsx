@@ -13,6 +13,7 @@ import EditWorkout from './pages/EditWorkout.jsx';
 import Report from './pages/Report.jsx';
 import Week from './pages/Week.jsx';
 import Agenda from './pages/Agenda.jsx';
+import Todos from './pages/Todos.jsx';
 import PlanReminders from './components/PlanReminders.jsx';
 import Settings from './pages/Settings.jsx';
 import { ConfirmHost, ask } from './components/Dialog.jsx';
@@ -28,11 +29,16 @@ const ICONS = {
 };
 const TABS = [
   ['', 'Hoje', 'home'],
-  ['rotinas', 'Rotinas', 'routines'],
-  ['historico', 'Histórico', 'history'],
+  ['rotinas', 'Treino', 'exercises'],
   ['saude', 'Saúde', 'health'],
-  ['progresso', 'Progresso', 'progress'],
+  ['progresso', 'Evolução', 'progress'],
 ];
+// Abas internas de cada seção: aparecem no topo das telas de lista, não nas de detalhe.
+const SECTIONS = {
+  rotinas: [['rotinas', 'Rotinas'], ['historico', 'Histórico'], ['exercicios', 'Exercícios']],
+  progresso: [['progresso', 'Progresso'], ['semana', 'Semana'], ['saude/relatorio', 'Relatório']],
+  '': [['pendencias', 'Lista'], ['agenda', 'Agenda']],
+};
 
 const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
 
@@ -147,10 +153,18 @@ export default function App() {
   else if (page === 'progresso') view = <Progress />;
   else if (page === 'semana') view = <Week />;
   else if (page === 'agenda') view = <Agenda />;
+  else if (page === 'pendencias') view = <Todos />;
   else if (page === 'ajustes') view = <Settings onLogout={logout} />;
   else view = <Home />;
 
-  const tab = page === 'exercicios' || page === 'biblioteca' ? 'rotinas' : page === 'ajustes' ? null : page === 'semana' ? 'progresso' : page === 'agenda' ? '' : (page ?? '');
+  const report = page === 'saude' && arg === 'relatorio';
+  const tab = ['rotinas', 'historico', 'exercicios', 'biblioteca'].includes(page) ? 'rotinas'
+    : page === 'ajustes' ? null
+      : ['progresso', 'semana'].includes(page) || report ? 'progresso'
+        : ['agenda', 'pendencias'].includes(page) ? '' : (page ?? '');
+  // As abas internas só aparecem nas telas de lista de cada seção.
+  const here = report ? 'saude/relatorio' : page;
+  const section = !arg || report ? (SECTIONS[tab ?? '_'] ?? []).some(([p]) => p === here) && SECTIONS[tab] : null;
   // Telas de registro e edição ficam em coluna estreita; as demais usam a largura toda.
   const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg);
   const syncLabel = sync.blocked ? 'Banco desatualizado' : sync.errors.length ? 'Falha no envio' : !online ? 'Sem internet' : sync.pending ? `Enviando ${sync.pending}…` : 'Sincronizado';
@@ -171,11 +185,16 @@ export default function App() {
               : <><b>Sem internet.</b> Tudo continua funcionando{sync.pending ? `; ${sync.pending} alteração(ões) serão enviadas quando a conexão voltar` : ''}.</>}
           </a>
         )}
-        {active && page !== 'treino' && (
+        {active && page !== 'treino' && page && (
           <a href="#/treino" className="card accent row between no-print">
             <span><b>Treino em andamento</b><br /><span className="small muted">{active.name}</span></span>
             <span className="btn primary sm">Continuar</span>
           </a>
+        )}
+        {section && (
+          <nav className="seg section-tabs no-print" aria-label="Seções">
+            {section.map(([p, label]) => <a key={p} href={`#/${p}`} className={here === p ? 'on' : ''} aria-current={here === p ? 'page' : undefined}>{label}</a>)}
+          </nav>
         )}
         {view}
       </main>

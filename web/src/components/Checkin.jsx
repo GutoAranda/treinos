@@ -252,7 +252,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
  * Hoje, o que está na vez (pela hora) aparece em destaque; o outro continua acessível.
  * Com onDate, permite navegar entre dias (usado na aba Saúde).
  */
-export default function Checkin({ date: controlled, onDate, onChange, version = 0 }) {
+export default function Checkin({ date: controlled, onDate, onChange, version = 0, flow = null, onClose }) {
   // `version` muda quando outra parte da tela altera os dados (ex.: importação de sono).
   const { data: sleepLogs } = useLoad('/sleep', [version]);
   const { data: days, reload: reloadDays } = useLoad('/days', [version]);
@@ -286,9 +286,9 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
   ].filter(Boolean) : [];
   // Destaque de hoje: de manhã o check-in; a partir do fim da tarde, o checkout.
   const focus = !isToday ? null : (evening ? (outDone ? null : 'out') : (inDone ? null : 'in'));
-  const initial = open === 'in'
+  const initialFor = (mode) => (mode === 'in'
     ? { ...EMPTY, sleep_hours: sleepHours, bed_time: night?.bed_time ?? entry?.bed_time ?? '', wake_time: night?.wake_time ?? entry?.wake_time ?? '', wake_feeling: day?.wake_feeling ?? null, sleepImported: !inDone && !!night && night.source !== 'manual' }
-    : (entry ? { ...entry, productivity: day?.productivity ?? null } : null);
+    : (entry ? { ...entry, productivity: day?.productivity ?? null } : null));
   const saved = () => { setOpen(null); reload(); reloadDays(); onChange?.(); window.dispatchEvent(new Event('treinos:data')); };
 
   // Na tela inicial, o checkout só aparece a partir do horário combinado (ou se já foi feito).
@@ -326,6 +326,9 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
     );
   };
 
+  // Só o fluxo, sem o cartão: usado pela tela Hoje, que abre o check-in ou o checkout pelo cartão "agora".
+  if (flow) return ready ? <Flow mode={flow} date={date} initial={initialFor(flow)} lastSleep={lastSleep} onClose={onClose} onSaved={() => { saved(); onClose?.(); }} /> : null;
+
   return (
     <section className="card stack" aria-label="Check-in e checkout do dia">
       <div className="card-title">
@@ -353,7 +356,7 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
         ), 'Como foi o dia e o que fica para amanhã. Leva cerca de um minuto.')}
       </div>
 
-      {open && <Flow mode={open} date={date} initial={initial} lastSleep={lastSleep} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open && <Flow mode={open} date={date} initial={initialFor(open)} lastSleep={lastSleep} onClose={() => setOpen(null)} onSaved={saved} />}
     </section>
   );
 }
