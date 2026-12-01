@@ -170,6 +170,8 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  workout_default: { time: '18:00', remind: 15 }, // horário e lembrete padrão do treino (remind nulo = sem lembrete; time vazio = sem horário)
+  workout_today: null, // { date, start, dur, remind, skip } definido no check-in
   measure_every: 14, // dias entre lembretes de medidas e fotos (0 desliga)
   measure_snooze: null, // até quando o lembrete foi adiado (AAAA-MM-DD)
   exercise_modes: {}, // { [id do exercício]: 'time' | 'side' | 'reps' }
@@ -185,7 +187,7 @@ export const SETTINGS_DEFAULTS = {
   checkout_hour: 17, // a partir desta hora a tela inicial oferece o checkout
   substitutes: {}, // { [id do exercício]: [ids de fichas já usadas como substituto] }
 };
-export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) } });
+export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) }, workout_default: { ...SETTINGS_DEFAULTS.workout_default, ...(data?.workout_default ?? {}) } });
 
 /**
  * Situação da semana de deload (descarga).

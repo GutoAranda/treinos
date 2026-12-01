@@ -114,3 +114,42 @@ export function suggestSubstitutes(lib, entry, { done = new Map(), exclude = new
   }
   return out.sort((a, b) => b.score - a.score || a.entry.name.localeCompare(b.entry.name, 'pt'));
 }
+
+// Músculos que o desenho só mostra de costas ou só de frente. Ombros, braços e panturrilhas aparecem nos dois lados
+// e o abdômen costuma ser acessório, então não decidem.
+const BACK_ONLY = ['lats', 'middle back', 'lower back', 'traps', 'glutes', 'hamstrings'];
+const FRONT_ONLY = ['chest', 'quadriceps', 'adductors'];
+const LOWER_BODY = ['glutes', 'hamstrings', 'quadriceps', 'adductors', 'abductors', 'calves'];
+const BACK_WORDS = /costas|dorsal|dorsais|gluteo|gluteos|posterior|posteriores|lombar/;
+const FRONT_WORDS = /peito|peitoral|quadriceps|adutor|adutores/;
+const total = (load, keys) => keys.reduce((a, k) => a + (load[k] ?? 0), 0);
+
+/**
+ * Como ilustrar uma rotina: séries planejadas por músculo (principais contam 1; secundários, meio)
+ * e o enquadramento da figura. O lado é decidido, nesta ordem, pelo que o nome da rotina declara como foco
+ * ("foco em peito", "costas e braços"), e depois pelos músculos PRINCIPAIS dos exercícios; a região
+ * (tronco ou pernas), por onde está a maior parte das séries.
+ */
+export function routineFocus(lib, routine) {
+  const load = {};
+  const primary = {};
+  for (const x of routine.exercises ?? []) {
+    const entry = lib?.find(x.name);
+    if (!entry) continue;
+    const sets = x.target_sets ?? 3;
+    for (const m of entry.primary) { load[m] = (load[m] ?? 0) + sets; primary[m] = (primary[m] ?? 0) + sets; }
+    for (const m of entry.secondary) load[m] = (load[m] ?? 0) + sets * 0.5;
+  }
+  const all = total(load, Object.keys(load));
+  if (!all) return { load, side: 'front', crop: null };
+  // "foco em X" vale mais do que o resto do nome; sem essa expressão, vale o nome inteiro.
+  const name = norm(routine.name);
+  const said = name.includes('foco em') ? name.slice(name.indexOf('foco em')) : name;
+  // Se o nome cita os dois lados, vale o que vem primeiro ("Glúteo, adutores…" tem o glúteo como foco).
+  const back = said.search(BACK_WORDS), front = said.search(FRONT_WORDS);
+  const side = back >= 0 && (front < 0 || back < front) ? 'back'
+    : front >= 0 ? 'front'
+      : total(primary, BACK_ONLY) > total(primary, FRONT_ONLY) ? 'back' : 'front';
+  const lower = total(load, LOWER_BODY);
+  return { load, side, crop: lower > all - lower ? 'low' : 'up' };
+}

@@ -5,8 +5,8 @@ import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmt
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
-import { BodyFigure, figureFocus } from '../components/BodyMap.jsx';
-import { useLibrary } from '../library.js';
+import { BodyFigure } from '../components/BodyMap.jsx';
+import { routineFocus, useLibrary } from '../library.js';
 import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
 
@@ -17,25 +17,13 @@ const estimate = (r) => {
   return { sets, minutes };
 };
 
-/** Séries planejadas por músculo em uma rotina (principais contam 1; secundários, meio). */
-function routineLoad(lib, r) {
-  const load = {};
-  for (const x of r.exercises) {
-    const entry = lib?.find(x.name);
-    if (!entry) continue;
-    for (const m of entry.primary) load[m] = (load[m] ?? 0) + x.target_sets;
-    for (const m of entry.secondary) load[m] = (load[m] ?? 0) + x.target_sets * 0.5;
-  }
-  return load;
-}
-
 /**
  * Rotina como cartão-pôster: a figura ampliada na região mais trabalhada, a sigla, o nome e o botão de iniciar.
  * Tocar no cartão abre a rotina.
  */
 function RoutineCard({ r, lib, today, onError }) {
-  const load = routineLoad(lib, r);
-  const focus = figureFocus(load);
+  const focus = routineFocus(lib, r);
+  const load = focus.load;
   // Sigla: a letra de "Treino A" ou de "A · Peito"; senão, a inicial do nome.
   const parts = r.name.split(/\s*[·—–]\s*/);
   const head = parts[0].replace(/^treino\s+/i, '').trim();

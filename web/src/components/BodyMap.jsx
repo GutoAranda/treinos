@@ -64,19 +64,6 @@ export default function BodyMap({ load, unit = 'séries' }) {
   );
 }
 
-// Músculos que só aparecem de costas ou só de frente no desenho; os demais (ombros, braços, panturrilhas) não decidem o lado.
-const BACK_SIDE = ['lats', 'middle back', 'lower back', 'traps', 'glutes', 'hamstrings'];
-const FRONT_SIDE = ['chest', 'abdominals', 'quadriceps', 'adductors'];
-const LOWER = ['glutes', 'hamstrings', 'quadriceps', 'adductors', 'abductors', 'calves'];
-const sum = (load, keys) => keys.reduce((a, k) => a + (load[k] ?? 0), 0);
-/** Enquadramento do recorte: o lado do corpo e a região (tronco ou pernas) que mais trabalham. */
-export function figureFocus(load) {
-  const total = sum(load, Object.keys(load));
-  if (!total) return { side: 'front', crop: null };
-  const lower = sum(load, LOWER);
-  return { side: sum(load, BACK_SIDE) > sum(load, FRONT_SIDE) ? 'back' : 'front', crop: lower > total - lower ? 'low' : 'up' };
-}
-
 /**
  * Figura única (frente ou costas), sem legenda, para servir de imagem de um cartão.
  * Com `crop`, amplia a região do tronco ('up') ou das pernas ('low').

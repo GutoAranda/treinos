@@ -21,3 +21,27 @@ test('próxima ação segue a ordem do dia', () => {
   assert.equal(kind({ now: at(18), inDone: true, outDone: true }), 'done');
   assert.equal(kind({ now: at(18), inDone: false, outDone: true }), 'done', 'à noite o check-in da manhã não é mais cobrado');
 });
+
+test('treino com horário é um compromisso: só vira a ação do momento na sua hora', async () => {
+  const { workoutBlock, routineMinutes } = await import('./today.js');
+  const routine = { id: 5, name: 'B · Pernas', exercises: [{ target_sets: 4, rest_seconds: 150 }, { target_sets: 3, rest_seconds: 120 }] };
+  assert.equal(routineMinutes(routine), 20);
+  const today = '2026-12-01';
+  const def = workoutBlock({ prefs: { workout_default: { time: '18:00', remind: 15 } }, routine, today });
+  assert.deepEqual([def.start, def.dur, def.remind, def.fromCheckin], [at(18), 15, 15, false].map((v, i) => (i === 1 ? 15 : v)));
+  const set = workoutBlock({ prefs: { workout_default: { time: '18:00', remind: 15 }, workout_today: { date: today, start: at(12), dur: 60, remind: 5 } }, routine, today });
+  assert.deepEqual([set.start, set.dur, set.remind, set.fromCheckin], [at(12), 60, 5, true]);
+  assert.equal(workoutBlock({ prefs: { workout_today: { date: today, skip: true } }, routine, today }), null, 'não treina hoje');
+  assert.equal(workoutBlock({ prefs: { workout_today: { date: '2026-11-30', start: at(7) }, workout_default: { time: '' } }, routine, today }), null, 'plano de ontem não vale; sem padrão, sem horário');
+  assert.equal(workoutBlock({ prefs: { workout_default: { time: '18:00' } }, routine, today, trained: true }), null);
+
+  const blocks = [{ id: 1, text: 'Relatório', start: at(11, 30), dur: 60 }];
+  const ctx = { inDone: true, blocks, todos: [{ id: 9, text: 'Comprar presente' }], plan: { routine_id: 5, name: 'B' }, workout: set };
+  assert.equal(nextAction({ ...ctx, now: at(9) }).kind, 'todo', 'de manhã o treino não se sobrepõe: aparece a pendência');
+  assert.equal(nextAction({ ...ctx, now: at(9) }).next, 'Depois: Relatório às 11:30');
+  assert.equal(nextAction({ ...ctx, now: at(11, 40) }).kind, 'block', 'compromisso em curso vem antes');
+  const w = nextAction({ ...ctx, now: at(11, 45), blocks: [] });
+  assert.deepEqual([w.kind, w.label, w.routine_id], ['workout', 'Às 12:00', 5]);
+  assert.equal(nextAction({ ...ctx, now: at(15), blocks: [] }).label, 'Treino das 12:00', 'atrasado continua valendo');
+  assert.equal(nextAction({ ...ctx, workout: null, skipped: true, now: at(15), blocks: [] }).kind, 'todo', 'dia sem treino: não insiste');
+});

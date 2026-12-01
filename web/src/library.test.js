@@ -75,3 +75,19 @@ test('o plano de treino pode ser aplicado: todo exercício tem ficha e os substi
     assert.deepEqual([...top].sort(), [...wanted].sort(), `preferidos primeiro em ${e.name}`);
   }
 });
+
+test('figura da rotina: lado e região seguem o foco real de cada rotina do plano', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { routineFocus } = await import('./library.js');
+  const lib = buildLibrary(JSON.parse(readFileSync(new URL('../public/lib/index.json', import.meta.url))));
+  const plan = JSON.parse(readFileSync(new URL('../../planos/hipertrofia-3x.json', import.meta.url)));
+  const names = new Map(plan.tables.exercises.map((e) => [e.id, e.name]));
+  const focus = (r) => { const f = routineFocus(lib, { ...r, exercises: r.exercises.map((x) => ({ ...x, name: names.get(x.exercise_id) })) }); return `${f.side}/${f.crop}`; };
+  assert.deepEqual(plan.tables.routines.map(focus), ['front/up', 'back/low', 'back/up'], 'A: peito de frente; B: glúteo de costas, pernas; C: costas');
+  // sem pista no nome, decide pelos músculos principais
+  const by = (name, list) => { const f = routineFocus(lib, { name, exercises: list.map((n) => ({ name: n, target_sets: 3 })) }); return `${f.side}/${f.crop}`; };
+  assert.equal(by('Treino 1', ['Supino reto', 'Supino inclinado com halteres', 'Puxada frontal']), 'front/up');
+  assert.equal(by('Treino 2', ['Puxada frontal', 'Remada curvada', 'Supino reto']), 'back/up');
+  assert.equal(by('Treino 3', ['Agachamento livre', 'Leg press', 'Rosca direta']), 'front/low');
+  assert.equal(by('Vazia', []), 'front/null');
+});
