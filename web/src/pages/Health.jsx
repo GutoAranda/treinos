@@ -55,7 +55,7 @@ function exportIcs(meds) {
 
 /** Resumo do período, linha do tempo e o detalhe do dia tocado no gráfico. */
 function Overview({ version, onOpen }) {
-  const [period, setPeriod] = useState(30);
+  const [period, setPeriod] = useState(7);
   const days = useMemo(() => lastDays(period), [period]);
   const [picked, setPicked] = useState(null);
   const { data: entries } = useLoad('/mood', [version]);
