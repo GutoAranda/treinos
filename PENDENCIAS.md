@@ -51,3 +51,36 @@ no Supabase. Antes de abrir o app para outras pessoas:
 - Conflito entre aparelhos é resolvido por "último envio vence", registro a registro.
 - Peso corporal só em kg, mesmo com a unidade de carga em libras.
 - A entrega real das notificações e a função dentro do Supabase não têm teste automatizado.
+
+## Recursos possíveis, ainda não escolhidos
+
+Lista levantada em 01/12/2026. Os números são os da lista original; os que faltam aqui foram escolhidos para implementação.
+
+**Treino**
+- 15. Vídeo ou link próprio por exercício visível na ficha (hoje há só a anotação fixada).
+- 16. Cadastro dos equipamentos da academia, para as substituições sugerirem só o que existe lá.
+
+**Saúde**
+- 21. Ciclo menstrual.
+- 23. Sintomas e efeitos colaterais como registro próprio, ligado à medicação.
+- 25. Água, cafeína e alimentação.
+- 26. Compartilhar o relatório por link com validade, em vez de PDF.
+
+**Pendências e rotina**
+- 27. Pendências com horário ou data futura (hoje é só "hoje" e "amanhã").
+
+**Uso por outras pessoas**
+- 31. Cadastro pelo próprio usuário (hoje a conta é criada à mão no Supabase).
+- 32. Termo de consentimento e política de privacidade (LGPD; envolver o encarregado de privacidade).
+- 33. Excluir conta e exportar tudo pelo próprio usuário.
+- 34. Conteúdo neutro: registro de humor genérico ou configurável.
+
+**App e infraestrutura**
+- 37. Nome e ícone definitivos.
+- 38. Publicação nas lojas (App Store e Google Play).
+- 39. Widget e atalhos na tela inicial do celular.
+- 40. Apple Watch ou Wear OS para marcar séries.
+- 41. Login por biometria ou PIN.
+- 42. Histórico de alterações com desfazer e resolução de conflito entre aparelhos.
+- 43. Teste em aparelho real e com leitor de tela.
+- 44. Revisão das traduções da biblioteca de exercícios.
