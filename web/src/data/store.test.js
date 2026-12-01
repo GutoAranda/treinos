@@ -467,3 +467,40 @@ test('pendência que se repete com horário fixo já nasce na agenda', async () 
   assert.deepEqual((await api('/settings')).todo_plan[list[0].id], { date: today, start: 510, dur: 15, remind: 5 });
   assert.equal((await api('/todos')).length, 1, 'não duplica ao reabrir');
 });
+
+test('recorrência quinzenal e mensal: entram na data certa e recuperam o dia perdido', async () => {
+  const { ruleDue } = await import('./logic.js');
+  const weekly = { days: [1, 3], last: '2026-11-30' };
+  assert.deepEqual(['2026-11-30', '2026-12-01', '2026-12-02'].map((d) => ruleDue(weekly, d)), [false, false, true], 'semanal: só no próprio dia');
+  const bi = { freq: 'biweekly', anchor: '2026-12-01', last: '2026-12-01', days: [] };
+  assert.deepEqual(['2026-12-01', '2026-12-08', '2026-12-14', '2026-12-15', '2026-12-17'].map((d) => ruleDue(bi, d)), [false, false, false, true, true], 'quinzenal: no 15º dia; se perdeu, entra depois');
+  assert.equal(ruleDue({ ...bi, last: '2026-12-15' }, '2026-12-17'), false, 'já gerou neste ciclo');
+  assert.equal(ruleDue({ ...bi, last: '2026-12-15' }, '2026-12-29'), true);
+  const mo = { freq: 'monthly', day: 5, last: '2026-11-05', days: [] };
+  assert.deepEqual(['2026-12-04', '2026-12-05', '2026-12-09'].map((d) => ruleDue(mo, d)), [false, true, true]);
+  assert.equal(ruleDue({ ...mo, last: '2026-12-05' }, '2026-12-09'), false);
+  const end = { freq: 'monthly', day: 31, last: '2027-01-31', days: [] };
+  assert.equal(ruleDue(end, '2027-02-27'), false);
+  assert.equal(ruleDue(end, '2027-02-28'), true, 'dia 31 em fevereiro: último dia do mês');
+  assert.equal(ruleDue({ freq: 'biweekly', days: [] }, '2026-12-01'), false, 'sem data inicial: não gera');
+});
+
+test('recorrência não acumula: a ocorrência nova é absorvida pela que ainda está aberta', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const d = new Date();
+  const key = (off) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + off); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  // ficou aberta desde ontem, com o horário de ontem na agenda
+  const old = await api('/todos', POST({ text: 'Conferir a agenda', date: key(-1) }));
+  await api('/settings', PUT({
+    todo_plan: { [old.id]: { date: key(-1), start: 510, dur: 15, remind: 5 } },
+    todo_recurring: [{ id: 1, text: 'Conferir a agenda', days: [0, 1, 2, 3, 4, 5, 6], start: 510, dur: 15, remind: 5, last: key(-1) }],
+  }));
+  const list = await api('/todos');
+  assert.deepEqual(list.map((t) => t.id), [old.id], 'continua sendo uma só');
+  const prefs = await api('/settings');
+  assert.equal(prefs.todo_plan[old.id].date, key(0), 'a que já existia assume o horário de hoje');
+  assert.equal(prefs.todo_recurring[0].last, key(0));
+  // concluída hoje: amanhã nasce uma nova (aqui, só confere que hoje não volta)
+  await api(`/todos/${old.id}`, PUT({ done: true }));
+  assert.equal((await api('/todos')).filter((t) => !t.done).length, 0);
+});

@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue,
 } from './logic.js';
 
 const today = () => {
@@ -300,12 +300,17 @@ export function createStore(db) {
       const live = rows.filter((t) => !stale.includes(t));
       // Pendências que se repetem: cada uma entra uma vez nos dias da semana marcados.
       const prefs = await settings();
-      const dow = new Date().getDay();
-      const due = (prefs.todo_recurring ?? []).filter((r) => Array.isArray(r.days) && r.days.includes(dow) && r.last !== today());
+      const due = (prefs.todo_recurring ?? []).filter((r) => ruleDue(r, today()));
       if (due.length) {
         const planned = {};
         for (const r of due) {
-          if (live.some((t) => !t.done && t.text === r.text)) continue;
+          // A ocorrência anterior ainda está aberta: a nova é absorvida por ela, sem acumular cópias.
+          // A que já existe só assume o horário de hoje na agenda, se a repetição tiver horário.
+          const open = live.find((t) => !t.done && t.text === r.text);
+          if (open) {
+            if (Number.isFinite(r.start)) planned[open.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: r.remind ?? null };
+            continue;
+          }
           const made = await run(db.from('todos').insert({ text: cleanTodoText(r.text), date: today(), done: false }).select().single());
           live.push(made);
           // Repetição com horário fixo: a pendência já nasce no lugar certo da agenda.

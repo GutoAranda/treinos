@@ -171,9 +171,10 @@ const DOW = [[1, 'S', 'segunda'], [2, 'T', 'terça'], [3, 'Q', 'quarta'], [4, 'Q
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
 const WORK = [1, 2, 3, 4, 5];
 const same = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
-const repeatKind = (rule) => (!rule ? 'none' : same(rule.days, EVERY) ? 'daily' : same(rule.days, WORK) ? 'work' : 'custom');
+const repeatKind = (rule) => (!rule ? 'none' : rule.freq === 'biweekly' ? 'biweekly' : rule.freq === 'monthly' ? 'monthly' : same(rule.days ?? [], EVERY) ? 'daily' : same(rule.days ?? [], WORK) ? 'work' : 'custom');
+const weekdayOf = (key) => DOW.find(([d]) => d === new Date(`${key}T12:00`).getDay())?.[2] ?? '';
 /** Resumo da repetição em palavras, para a linha da pendência. */
-export const repeatLabel = (rule) => (!rule ? '' : same(rule.days, EVERY) ? 'todo dia' : same(rule.days, WORK) ? 'dias úteis' : DOW.filter(([d]) => rule.days.includes(d)).map(([, , n]) => n.slice(0, 3)).join(', '));
+export const repeatLabel = (rule) => (!rule ? '' : rule.freq === 'biweekly' ? `a cada 2 semanas, ${weekdayOf(rule.anchor)}` : rule.freq === 'monthly' ? `todo dia ${rule.day}` : same(rule.days, EVERY) ? 'todo dia' : same(rule.days, WORK) ? 'dias úteis' : DOW.filter(([d]) => rule.days.includes(d)).map(([, , n]) => n.slice(0, 3)).join(', '));
 const REMIND = [[null, 'Sem lembrete'], [0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes']];
 
 /**
@@ -186,12 +187,17 @@ export function TodoSheet({ todo, todos, onClose }) {
   const [text, setText] = useState(todo.text);
   const kind = repeatKind(rule);
   const timed = (patch) => (block ? { start: block.start, dur: block.dur, remind: block.remind ?? null, ...patch } : {});
-  const setKind = (k) => todos.setRule(todo, k === 'none' ? null : { days: k === 'daily' ? EVERY : k === 'work' ? WORK : (rule?.days?.length ? rule.days : [new Date().getDay()]), ...timed() });
+  const todayKey = dateKey(new Date());
+  const setKind = (k) => todos.setRule(todo, k === 'none' ? null
+    : k === 'biweekly' ? { freq: 'biweekly', anchor: rule?.anchor ?? todayKey, days: [], ...timed() }
+      : k === 'monthly' ? { freq: 'monthly', day: rule?.day ?? new Date().getDate(), days: [], ...timed() }
+        : { days: k === 'daily' ? EVERY : k === 'work' ? WORK : (rule?.days?.length ? rule.days : [new Date().getDay()]), ...timed() });
+  const keep = () => ({ freq: rule.freq, anchor: rule.anchor, day: rule.day, days: rule.days ?? [] });
   const toggleDay = (d) => { const days = rule.days.includes(d) ? rule.days.filter((x) => x !== d) : [...rule.days, d]; if (days.length) todos.setRule(todo, { ...rule, days }); };
   const setBlock = async (next) => {
     await todos.setPlan(todo, next);
     // Com repetição ligada, o horário passa a valer também para as próximas vezes.
-    if (rule) await todos.setRule(todo, { days: rule.days, ...(next ? { start: next.start, dur: next.dur, remind: next.remind ?? null } : {}) });
+    if (rule) await todos.setRule(todo, { ...keep(), ...(next ? { start: next.start, dur: next.dur, remind: next.remind ?? null } : {}) });
   };
   const askRemind = async (remind) => {
     if (remind != null && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
@@ -238,7 +244,9 @@ export function TodoSheet({ todo, todos, onClose }) {
             <option value="none">Não repetir</option>
             <option value="daily">Todo dia</option>
             <option value="work">Dias úteis (segunda a sexta)</option>
-            <option value="custom">Escolher os dias</option>
+            <option value="custom">Toda semana, nos dias que eu escolher</option>
+            <option value="biweekly">A cada 2 semanas</option>
+            <option value="monthly">Todo mês</option>
           </select>
         </label>
         {kind === 'custom' && (
@@ -246,7 +254,21 @@ export function TodoSheet({ todo, todos, onClose }) {
             {DOW.map(([d, letter, name]) => <button key={d} type="button" className={rule.days.includes(d) ? 'on' : ''} aria-pressed={rule.days.includes(d)} aria-label={name} onClick={() => toggleDay(d)}>{letter}</button>)}
           </div>
         )}
-        {rule && <p className="muted small">Depois de concluída, ela volta sozinha {kind === 'daily' ? 'no dia seguinte' : 'no próximo dia marcado'}{block ? `, às ${hhmm(block.start)}` : ''}. Para acompanhar algo ao longo das semanas, com meta e sequência, use Hábitos (aba Saúde).</p>}
+        {kind === 'biweekly' && (
+          <label className="field">Começando em
+            <input type="date" value={rule.anchor ?? todayKey} onChange={(e) => e.target.value && todos.setRule(todo, { ...keep(), ...timed(), anchor: e.target.value })} />
+            <span className="muted small">Repete a cada duas semanas, sempre {weekdayOf(rule.anchor ?? todayKey)}.</span>
+          </label>
+        )}
+        {kind === 'monthly' && (
+          <label className="field">Dia do mês
+            <select value={rule.day ?? 1} onChange={(e) => todos.setRule(todo, { ...keep(), ...timed(), day: Number(e.target.value) })}>
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Dia {d}</option>)}
+            </select>
+            {rule.day > 28 && <span className="muted small">Em meses mais curtos, cai no último dia.</span>}
+          </label>
+        )}
+        {rule && <p className="muted small">Depois de concluída, ela volta sozinha {kind === 'daily' ? 'no dia seguinte' : kind === 'biweekly' ? 'daqui a duas semanas' : kind === 'monthly' ? `no próximo dia ${rule.day}` : 'no próximo dia marcado'}{block ? `, às ${hhmm(block.start)}` : ''}. Se você for deixando de um dia para o outro, ela não se acumula: a nova ocorrência é absorvida pela que já está aberta. Para acompanhar algo ao longo das semanas, com meta e sequência, use Hábitos (aba Saúde).</p>}
 
         <div className="stack tight">
           <button className="btn primary block" onClick={() => { todos.toggle(todo); onClose(); }}>Concluir</button>

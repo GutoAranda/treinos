@@ -574,3 +574,31 @@ export function activityAggregator() {
     },
   };
 }
+
+/**
+ * Uma pendência que se repete deve entrar hoje?
+ * - semanal (padrão): nos dias da semana marcados em `days`, só no próprio dia;
+ * - quinzenal (freq 'biweekly'): a cada 14 dias a partir de `anchor`;
+ * - mensal (freq 'monthly'): no dia `day` de cada mês (em meses mais curtos, no último dia).
+ * Quinzenal e mensal recuperam o dia perdido: se o app não foi aberto na data, a pendência entra na abertura seguinte.
+ * `last` é a última data em que a regra gerou (ou em que foi criada).
+ */
+export function ruleDue(rule, todayKey) {
+  if (!rule || rule.last === todayKey) return false;
+  const day = (key) => new Date(`${key}T12:00:00Z`);
+  const key = (d) => d.toISOString().slice(0, 10);
+  const today = day(todayKey);
+  if (rule.freq === 'biweekly' || rule.freq === 'monthly') {
+    // Data prevista mais recente, olhando até 31 dias para trás.
+    for (let back = 0; back <= 31; back++) {
+      const d = new Date(today.getTime() - back * 86400000);
+      const k = key(d);
+      const hit = rule.freq === 'biweekly'
+        ? /^\d{4}-\d\d-\d\d$/.test(rule.anchor ?? '') && k >= rule.anchor && Math.round((d - day(rule.anchor)) / 86400000) % 14 === 0
+        : d.getUTCDate() === Math.min(Number(rule.day) || 1, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate());
+      if (hit) return !rule.last || k > rule.last;
+    }
+    return false;
+  }
+  return Array.isArray(rule.days) && rule.days.includes(today.getUTCDay());
+}
