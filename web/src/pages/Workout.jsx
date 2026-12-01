@@ -220,6 +220,7 @@ export default function Workout() {
   const [plates, setPlates] = useState(null);
   const [pinning, setPinning] = useState(null);
   const [sheet, setSheet] = useState(null); // exercício cuja ficha está aberta
+  const [focus, setFocus] = useState(null); // índice do exercício aberto; os demais ficam recolhidos em uma linha
   const [history, setHistory] = useState(null); // exercício cujo histórico está aberto
   const [cycle, setCycle] = useState(null);
   // Cronômetro de série (exercícios por tempo): conta para cima, ou para baixo quando há um tempo-alvo.
@@ -324,6 +325,12 @@ export default function Workout() {
       record = isRecord(s, ex.best);
     });
     if (!turningOn) return;
+    // Concluiu a última série deste exercício: o foco passa para o próximo que ainda tem série.
+    if (ex.sets.every((s, i) => i === si || s.done)) {
+      const order = [...w.exercises.keys()].filter((i) => i !== xi);
+      const nextIdx = [...order.filter((i) => i > xi), ...order.filter((i) => i < xi)].find((i) => w.exercises[i].sets.some((s) => !s.done));
+      if (nextIdx != null) setTimeout(() => setFocus(nextIdx), 500);
+    }
     if (record) say(`🏆 Novo recorde em ${ex.name}!`);
     // Em um superset, só há descanso depois do último exercício do grupo.
     if (ex.superset && w.exercises[xi + 1]) timerApi.stop();
@@ -419,6 +426,9 @@ export default function Workout() {
   // Contagem regressiva chegou ao fim: avisa e conclui a série sozinha.
   if (clock?.target && elapsed >= clock.target && clockFired.current !== clock.start) { clockFired.current = clock.start; navigator.vibrate?.([200, 100, 200]); setTimeout(() => stopClock(true), 0); }
 
+  // Exercício em foco: o escolhido pela pessoa ou, por padrão, o primeiro que ainda tem série por fazer.
+  const firstOpen = w.exercises.findIndex((x) => x.sets.some((s) => !s.done));
+  const focusIdx = focus != null && focus < w.exercises.length ? focus : Math.max(0, firstOpen);
   const { rest, remaining } = timerApi;
   return (
     <>
@@ -447,6 +457,22 @@ export default function Workout() {
         const hasWarmup = x.sets.some((s) => s.type === 'warmup');
         const lastTime = x.previous.filter((s) => s.type !== 'warmup');
         const video = x.pinned?.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${x.name} execução correta`)}`;
+        if (xi !== focusIdx) {
+          const doneN = x.sets.filter((t) => t.done).length;
+          return (
+            <div className="stack tight">
+              <section className={`card ex-line${doneN === x.sets.length && doneN > 0 ? ' all' : ''}`} aria-label={x.name}>
+                {w.exercises.length > 1 && handle}
+                <button type="button" className="ex-open" onClick={() => setFocus(xi)} aria-label={`Abrir ${x.name}, ${doneN} de ${x.sets.length} séries feitas`}>
+                  <span className="grow truncate"><b>{x.name}</b></span>
+                  <span className="muted small tabnum">{doneN}/{x.sets.length}</span>
+                  <span className={`check${doneN === x.sets.length && doneN > 0 ? ' on' : ''}`}>{doneN === x.sets.length && doneN > 0 ? '✓' : ''}</span>
+                </button>
+              </section>
+              {x.superset && !last && <p className="center small" style={{ color: 'var(--accent-strong)', fontWeight: 600 }}>⇅ superset com o próximo</p>}
+            </div>
+          );
+        }
         return (
           <div className="stack tight">
             <section className="card stack" aria-label={x.name}>
@@ -486,7 +512,7 @@ export default function Workout() {
                   <button className="btn sm ghost" onClick={() => undoSwap(xi)}>Desfazer</button>
                 </p>
               )}
-              {x.pinned?.note && <p className="hint small">📌 {x.pinned.note}</p>}
+
               {lastTime.length > 0 && <p className="last-time">Última vez: {lastTime.map(fmtSet).join(' · ')}</p>}
               {x.suggestion && (
                 <div className="hint row between">
@@ -494,13 +520,7 @@ export default function Workout() {
                   <button className="btn sm" onClick={() => update((n) => { n.exercises[xi].sets.forEach((s) => { if (!s.done && s.type === 'normal') s.weight = toDisplay(x.suggestion.weight); }); })}>Usar</button>
                 </div>
               )}
-              {x.warmup?.length > 0 && !hasWarmup && (
-                <div className="row between small">
-                  <span className="muted">Aquecimento: {x.warmup.map((s) => `${fmtNum(toDisplay(s.weight))} × ${s.reps}`).join(' · ')}</span>
-                  <button className="btn sm" onClick={() => update((n) => { n.exercises[xi].sets.unshift(...x.warmup.map((s) => ({ ...s, weight: toDisplay(s.weight) }))); })}>Adicionar</button>
-                </div>
-              )}
-
+              {x.pinned?.note && <p className="hint small">📌 {x.pinned.note}</p>}
               <div className="setgrid">
                 <div className={`setrow head${rir || timed ? ' rir' : ''}`}>
                   <span>Série</span><span>{cardio ? 'min' : side ? `${unit}/lado` : unit}</span><span>{cardio ? 'km' : timed ? 'Seg' : side ? 'Reps/lado' : 'Reps'}</span>{rir ? <span title="Repetições em reserva: quantas ainda daria para fazer">RIR</span> : timed ? <span>Relógio</span> : <span />}<span>Feita</span>
@@ -554,7 +574,19 @@ export default function Workout() {
                   </select>
                 )}
               </div>
-              <input value={x.notes} onChange={(e) => update((n) => { n.exercises[xi].notes = e.target.value; })} placeholder="Anotação só deste treino" aria-label={`Anotações de ${x.name}`} maxLength={500} className="small" />
+              <details className="ex-more" open={!!x.notes}>
+                <summary>Aquecimento e anotação{x.warmup?.length > 0 && !hasWarmup ? ' · aquecimento sugerido' : ''}</summary>
+                <div className="stack tight" style={{ marginTop: 8 }}>
+                {x.warmup?.length > 0 && !hasWarmup && (
+                  <div className="row between small">
+                    <span className="muted">Aquecimento: {x.warmup.map((s) => `${fmtNum(toDisplay(s.weight))} × ${s.reps}`).join(' · ')}</span>
+                    <button className="btn sm" onClick={() => update((n) => { n.exercises[xi].sets.unshift(...x.warmup.map((s) => ({ ...s, weight: toDisplay(s.weight) }))); })}>Adicionar</button>
+                  </div>
+                )}
+
+                  <input value={x.notes} onChange={(e) => update((n) => { n.exercises[xi].notes = e.target.value; })} placeholder="Anotação só deste treino" aria-label={`Anotações de ${x.name}`} maxLength={500} className="small" />
+                </div>
+              </details>
             </section>
             {x.superset && !last && <p className="center small" style={{ color: 'var(--accent-strong)', fontWeight: 600 }}>⇅ superset: sem descanso até o próximo exercício</p>}
           </div>

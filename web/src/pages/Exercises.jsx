@@ -105,11 +105,14 @@ const CARDIO = {
   minutes: ['Tempo', () => ' min', (v) => v],
 };
 
+const VIEWS = [['como', 'Como fazer'], ['recordes', 'Recordes'], ['evolucao', 'Evolução'], ['historico', 'Histórico']];
+
 export function ExerciseDetail({ id }) {
   const { data, error, reload } = useLoad(`/exercises/${id}/stats`);
   const { data: prefs } = useLoad('/settings');
   const lib = useLibrary();
   const [picked, setMetric] = useState(null);
+  const [view, setView] = useState(null); // aba da ficha
   const [editing, setEditing] = useState(false);
   const [err, setErr] = useState('');
   if (error) return <p className="error">{error.message}</p>;
@@ -119,6 +122,7 @@ export function ExerciseDetail({ id }) {
   const tr = trend(history);
   const note = prefs?.exercise_notes?.[e.id];
   const entry = lib?.find(e.name);
+  const tabNow = view ?? (history.length ? 'recordes' : entry ? 'como' : 'recordes');
   const cardio = isCardio(e);
   // Só oferece as métricas que têm algum dado neste exercício.
   const METRICS = cardio ? CARDIO : Object.fromEntries(Object.entries(STRENGTH).filter(([k]) => ['best_1rm', 'best_weight'].includes(k) || history.some((h) => h[k] > 0)));
@@ -150,10 +154,13 @@ export function ExerciseDetail({ id }) {
       {note && (note.note || note.url) && (
         <p className="hint">📌 {note.note} {note.url && <a href={note.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}</p>
       )}
-      <div className="cols">
-        <div className="stack">
-      {entry && <section className="card"><ExerciseSheet entry={entry} /></section>}
-      <p className="section-title">Recordes pessoais</p>
+      <div className="seg" role="tablist" aria-label="Partes da ficha">
+        {VIEWS.filter(([k]) => k !== 'como' || entry).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tabNow === k} className={tabNow === k ? 'on' : ''} onClick={() => setView(k)}>{label}</button>)}
+      </div>
+      <div className="stack" style={{ maxWidth: 720 }}>
+      {tabNow === 'como' && entry && <section className="card"><ExerciseSheet entry={entry} /></section>}
+      {tabNow === 'recordes' && (<>
+      <p className="section-title" style={{ marginTop: 0 }}>Recordes pessoais</p>
       {cardio ? (
         <div className="stats two">
           <div className="stat"><span>Maior distância no treino</span>{rec(records.km, (v) => `${fmtNum(v)} km`)}</div>
@@ -180,14 +187,16 @@ export function ExerciseDetail({ id }) {
         </>
       )}
       {!cardio && records.seconds && <div className="stat"><span>Maior tempo em uma série</span>{rec(records.seconds, (v) => `${v} s`)}</div>}
+
+      </>)}
+      {tabNow === 'evolucao' && (<>
       {tr && (
         <div className="stats two">
           <div className="stat"><b>{signedPct(tr.one_rm)}</b><span>1RM estimado: últimas 4 semanas contra as 4 anteriores</span></div>
           <div className="stat"><b>{signedPct(tr.volume)}</b><span>volume médio por treino ({tr.sessions[0]} contra {tr.sessions[1]} treinos)</span></div>
         </div>
       )}
-
-      <p className="section-title">Evolução</p>
+      <p className="section-title" style={{ marginTop: 0 }}>Evolução</p>
       <div className="card stack">
         <div className="chips">
           {Object.entries(METRICS).map(([k, [label]]) => (
@@ -197,9 +206,8 @@ export function ExerciseDetail({ id }) {
         <LineChart points={history.filter((h) => h[metric] > 0).map((h) => ({ label: fmtShort(h.date), value: METRICS[metric][2](h[metric]) }))} unit={METRICS[metric][1]()} />
       </div>
 
-        </div>
-        <div className="stack">
-      <p className="section-title">Histórico</p>
+      </>)}
+      {tabNow === 'historico' && (<>
       {history.length === 0 && <p className="empty">Você ainda não registrou este exercício.</p>}
       {[...history].reverse().map((h) => (
         <a key={h.workout_id} className="card" href={`#/historico/${h.workout_id}`}>
@@ -207,7 +215,7 @@ export function ExerciseDetail({ id }) {
           <p className="small tabnum muted">{h.sets.map(fmtSet).join('  ·  ')}</p>
         </a>
       ))}
-        </div>
+      </>)}
       </div>
     </>
   );

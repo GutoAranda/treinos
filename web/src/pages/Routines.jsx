@@ -37,24 +37,17 @@ const estimate = (r) => {
   return { sets, minutes };
 };
 
-function RoutineCard({ r, onError, onShared }) {
+/** Uma rotina em uma linha: tocar no nome abre a rotina; o botão inicia o treino. */
+function RoutineCard({ r, onError }) {
   return (
-    <div className="card stack">
-      <div className="row between top">
-        <div className="grow">
-          <h2>{r.name}</h2>
-          <p className="muted small">
-            {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · {estimate(r).sets} séries · ~{estimate(r).minutes} min
-            {r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
-          </p>
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="btn sm ghost" onClick={() => shareRoutine(r.id).then((m) => m && onShared?.(m)).catch((e) => onError(e.message))} aria-label={`Compartilhar a rotina ${r.name}`}>Compartilhar</button>
-          <a className="btn sm" href={`#/rotinas/${r.id}`}>Editar</a>
-        </div>
-      </div>
-      <p className="muted small">{r.exercises.map((x) => x.name).join(' · ') || 'Sem exercícios'}</p>
-      <button className="btn primary block" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))}>Iniciar treino</button>
+    <div className="card routine-row">
+      <a className="grow" href={`#/rotinas/${r.id}`} aria-label={`Abrir a rotina ${r.name}`}>
+        <b>{r.name}</b>
+        <span className="muted small">
+          {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · ~{estimate(r).minutes} min{r.last_done ? ` · último: ${fmtDate(r.last_done)}` : ''}
+        </span>
+      </a>
+      <button className="btn primary sm" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))} aria-label={`Iniciar treino ${r.name}`}>Iniciar</button>
     </div>
   );
 }
@@ -117,7 +110,6 @@ export function Routines() {
       <div className="page-head">
         <h1>Rotinas</h1>
         <div className="row">
-          <a className="btn" href="#/exercicios">Exercícios</a>
           <button className="btn" aria-expanded={models} onClick={() => setModels(!models)}>Modelos</button>
           <a className="btn primary" href="#/rotinas/nova">+ Nova</a>
         </div>
@@ -138,14 +130,14 @@ export function Routines() {
               <span aria-hidden="true">{closed[folder] ? '▸' : '▾'}</span> {folder} · {list.length}
             </button>
           )}
-          {!closed[folder] && <div className="grid">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} onShared={setMsg} />)}</div>}
+          {!closed[folder] && <div className="stack tight">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} />)}</div>}
         </div>
       ))}
       {routines?.length > 0 && (
-        <>
-          <p className="section-title">Plano semanal</p>
-          <WeekPlan routines={routines} />
-        </>
+        <details className="card fold">
+          <summary><h2>Plano semanal</h2><span className="muted small">em que dias você treina o quê</span></summary>
+          <div style={{ marginTop: 14 }}><WeekPlan routines={routines} /></div>
+        </details>
       )}
     </>
   );
@@ -154,6 +146,7 @@ export function Routines() {
 export function RoutineEditor({ id }) {
   const [r, setR] = useState(id ? null : { name: '', notes: '', exercises: [] });
   const [picker, setPicker] = useState(false);
+  const [shared, setShared] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => { if (id) api(`/routines/${id}`).then(setR).catch((e) => setError(e.message)); }, [id]);
@@ -208,6 +201,7 @@ export function RoutineEditor({ id }) {
         <textarea value={r.notes} onChange={(e) => setR({ ...r, notes: e.target.value })} maxLength={1000} />
       </label>
 
+      {id && <div><button type="button" className="btn sm" onClick={() => shareRoutine(id).then((m) => m && setShared(m)).catch((e) => setError(e.message))}>Compartilhar esta rotina</button>{shared && <p className="small" role="status" style={{ marginTop: 6, color: 'var(--accent-strong)', fontWeight: 600 }}>{shared}</p>}</div>}
       <p className="section-title">Exercícios</p>
       {r.exercises.length === 0 && <p className="empty">Adicione os exercícios desta rotina.</p>}
       <SortList className="stack" items={r.exercises} keyOf={(x) => `${x.exercise_id}-${r.exercises.indexOf(x)}`} label="exercício" onMove={(from, to) => setR({ ...r, exercises: moved(r.exercises, from, to) })} renderItem={(x, i, handle) => (
