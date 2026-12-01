@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
-import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtRest, startOfWeek } from '../util.js';
+import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtRest, startOfWeek } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
@@ -68,40 +68,85 @@ function Templates({ onDone, onError }) {
   );
 }
 
-/** Semana de treino: o que está marcado para cada dia. Tocar em um dia troca a rotina dele. */
-function WeekStrip({ routines, schedule, doneKeys, onChanged }) {
-  const [editing, setEditing] = useState(null); // dia da semana em edição
+/**
+ * Semana de treino em trilha vertical: uma linha por treino da semana e, no dia de hoje, um bloco em destaque
+ * com o botão de iniciar. Tocar em um treino de outro dia troca a rotina daquele dia.
+ */
+function WeekTrail({ routines, schedule, workouts, active, onStart, onChanged }) {
+  const [editing, setEditing] = useState(null); // dia da semana em edição, ou 'all'
   const days = Object.fromEntries((schedule ?? []).map((s) => [s.weekday, s.routine_id]));
   const monday = startOfWeek(new Date());
-  const today = new Date().getDay();
-  const short = (id) => { const r = routines.find((x) => x.id === id); return r ? r.name.split(/\s*[·—–-]\s*/)[0].slice(0, 9) : '–'; };
+  const todayDow = new Date().getDay();
+  const todayIdx = WEEK_ORDER.indexOf(todayDow);
+  const byId = new Map(routines.map((r) => [r.id, r]));
+  const doneOn = (i) => (workouts ?? []).find((w) => dateKey(w.started_at) === dateKey(addDays(monday, i)));
   const change = async (dow, value) => {
     await api('/schedule', { method: 'PUT', body: { days: { ...days, [dow]: value ? Number(value) : null } } });
-    setEditing(null); onChanged();
+    onChanged();
+  };
+  const picker = (dow) => (
+    <label className="field trail-edit">{WEEKDAYS_LONG[dow]}
+      <select value={days[dow] ?? ''} onChange={(e) => { change(dow, e.target.value); if (editing !== 'all') setEditing(null); }} autoFocus={editing !== 'all'}>
+        <option value="">Descanso</option>
+        {routines.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </select>
+    </label>
+  );
+  const rows = WEEK_ORDER.map((dow, i) => ({ dow, i, routine: byId.get(days[dow]), done: doneOn(i) }));
+  const rest = rows.filter((r) => !r.routine && !r.done && r.i !== todayIdx).map((r) => WEEKDAYS_LONG[r.dow].toLowerCase());
+  const total = rows.filter((r) => r.routine).length;
+  const doneCount = rows.filter((r) => r.done).length;
+  const todayRow = rows[todayIdx];
+  const hero = () => {
+    const r = todayRow.routine;
+    const title = active ? active.name : todayRow.done ? 'Treino concluído' : r ? r.name : 'Dia livre';
+    const sub = active ? 'Em andamento.' : todayRow.done ? `${todayRow.done.name} · ${fmtDuration(todayRow.done.duration_seconds)}` : r ? `${r.exercises.slice(0, 3).map((x) => x.name).join(', ')}${r.exercises.length > 3 ? ` e mais ${r.exercises.length - 3}` : ''} · ~${estimate(r).minutes} min` : 'Nada planejado. Dá para treinar mesmo assim.';
+    return (
+      <div className={`trail-today${rows.slice(0, todayIdx).some((x) => x.routine || x.done) ? ' linked' : ''}${rows.slice(todayIdx + 1).some((x) => x.routine || x.done) ? ' has-next' : ''}`} key="hoje">
+        <div className={`trail-hero${todayRow.done && !active ? ' done' : ''}`}>
+          <span className="k">Hoje · {WEEKDAYS_LONG[todayDow].toLowerCase()}</span>
+          <b>{title}</b>
+          <span className="s">{sub}</span>
+          <div className="row wrap">
+            {active ? <a className="btn primary sm" href="#/treino">Continuar treino</a>
+              : r && !todayRow.done ? <button className="btn primary sm" onClick={() => onStart(r.id)}>Iniciar treino</button>
+                : <button className="btn primary sm" onClick={() => onStart(null)}>Treino livre</button>}
+            {!active && <button className="btn ghost sm" onClick={() => setEditing(editing === todayDow ? null : todayDow)}>Trocar</button>}
+          </div>
+        </div>
+        {editing === todayDow && picker(todayDow)}
+      </div>
+    );
   };
   return (
     <div className="stack tight">
-      <div className="weekstrip" role="group" aria-label="Plano da semana">
-        {WEEK_ORDER.map((dow, i) => {
-          const done = doneKeys.has(dateKey(addDays(monday, i)));
+      <div className="row between">
+        <p className="section-title" style={{ margin: 0 }}>Sua semana</p>
+        {total > 0 && <span className="muted small tabnum">{doneCount} de {Math.max(total, doneCount)} treinos</span>}
+      </div>
+      <div className="card trail">
+        {rows.map((r) => {
+          if (r.i === todayIdx) return hero();
+          if (!r.routine && !r.done) return null;
+          const past = r.i < todayIdx;
+          const missed = past && !r.done;
           return (
-            <button key={dow} type="button" className={`${dow === today ? 'today' : ''}${days[dow] ? ' has' : ''}${editing === dow ? ' on' : ''}`} aria-pressed={editing === dow}
-              aria-label={`${WEEKDAYS_LONG[dow]}: ${days[dow] ? routines.find((r) => r.id === days[dow])?.name ?? 'rotina' : 'descanso'}${done ? ', treino feito' : ''}. Tocar para trocar.`} onClick={() => setEditing(editing === dow ? null : dow)}>
-              <span className="d">{WEEKDAYS_LONG[dow].slice(0, 3)}</span>
-              <span className="r">{short(days[dow])}</span>
-              <span className={`check${done ? ' on' : ''}`}>{done ? '✓' : ''}</span>
-            </button>
+            <div key={r.dow}>
+              <button type="button" className={`trail-row${r.done ? ' done' : ' plan'}${past ? ' past' : ''}${missed ? ' missed' : ''}`} onClick={() => setEditing(editing === r.dow ? null : r.dow)}
+                aria-expanded={editing === r.dow} aria-label={`${WEEKDAYS_LONG[r.dow]}: ${r.routine?.name ?? r.done?.name}${r.done ? ', feito' : missed ? ', não feito' : ''}. Tocar para trocar a rotina deste dia.`}>
+                <i>{r.done ? '✓' : (r.routine?.name.split(/\s*[·—–-]\s*/)[0].replace(/^treino\s+/i, '').slice(0, 2) || '•')}</i>
+                <span className="g"><b>{r.routine?.name ?? r.done.name}</b><span>{WEEKDAYS_LONG[r.dow].toLowerCase()}{r.done ? ` · feito, ${fmtDuration(r.done.duration_seconds)}` : missed ? ' · não feito' : r.i === todayIdx + 1 ? ' · amanhã' : ''}</span></span>
+              </button>
+              {editing === r.dow && picker(r.dow)}
+            </div>
           );
         })}
       </div>
-      {editing != null && (
-        <label className="field">{WEEKDAYS_LONG[editing]}
-          <select value={days[editing] ?? ''} onChange={(e) => change(editing, e.target.value)} autoFocus>
-            <option value="">Descanso</option>
-            {routines.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-        </label>
-      )}
+      <p className="muted small" style={{ padding: '0 4px' }}>
+        {rest.length ? `Descanso: ${rest.length > 1 ? `${rest.slice(0, -1).join(', ')} e ${rest.at(-1)}` : rest[0]}. ` : ''}
+        <button type="button" className="linklike" onClick={() => setEditing(editing === 'all' ? null : 'all')} aria-expanded={editing === 'all'}>{editing === 'all' ? 'Fechar' : 'Mudar os dias'}</button>
+      </p>
+      {editing === 'all' && <div className="card stack tight">{WEEK_ORDER.map((dow) => <div key={dow}>{picker(dow)}</div>)}</div>}
     </div>
   );
 }
@@ -139,23 +184,8 @@ export function Routines() {
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {msg && <p className="banner" role="status">{msg}</p>}
 
-      <section className="card today-train" aria-label="Treino de hoje">
-        <div className="grow" style={{ minWidth: 0 }}>
-          <p className="eyebrow">Hoje</p>
-          <h2 className="truncate">{active ? active.name : trained ? 'Treino concluído' : todayRoutine ? todayRoutine.name : 'Dia livre'}</h2>
-          <p className="muted small">{active ? 'Em andamento.' : trained ? 'Bom trabalho. Dá para fazer outro, se quiser.' : todayRoutine ? `${todayRoutine.exercises.length} exercícios · ~${estimate(todayRoutine).minutes} min` : 'Nada planejado para hoje.'}</p>
-        </div>
-        {active ? <a className="btn primary" href="#/treino">Continuar</a>
-          : todayRoutine && !trained ? <button className="btn primary" onClick={() => start(todayRoutine.id)}>Iniciar</button>
-            : <button className="btn" onClick={() => start(null)}>Treino livre</button>}
-      </section>
-
-      {routines?.length > 0 && (
-        <div className="stack tight">
-          <p className="section-title" style={{ marginTop: 0 }}>Sua semana</p>
-          <WeekStrip routines={routines} schedule={schedule} doneKeys={doneKeys} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />
-        </div>
-      )}
+      {routines?.length > 0 && <WeekTrail routines={routines} schedule={schedule} workouts={workouts} active={active} onStart={start} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />}
+      {routines?.length === 0 && <div><button className="btn" onClick={() => start(null)}>Treino livre</button></div>}
 
       <div className="stack tight">
         <div className="row between">

@@ -776,3 +776,35 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .link-rows .grow { display: flex; flex-direction: column; min-width: 0; }
 .section-tabs { align-self: stretch; }
 .section-tabs a { flex: 1; text-align: center; }
+
+/* Semana em trilha vertical: uma linha por treino, hoje em destaque */
+.card.trail { padding: 10px 14px; display: flex; flex-direction: column; }
+.trail-row { display: flex; align-items: center; gap: 12px; position: relative; padding: 8px 0; text-align: left; width: 100%; border: 0; background: none; color: inherit; font: inherit; }
+.trail > div { position: relative; }
+.trail > div:not(:first-child) > .trail-row::before, .trail-today.linked::before { content: ''; position: absolute; left: 14px; top: -50%; height: 100%; width: 2px; background: var(--surface-3); }
+.trail > div:not(:first-child) > .trail-row.past::before { background: var(--accent); }
+.trail-today.linked::before { top: -22px; height: 44px; background: var(--accent); }
+.trail-row i { position: relative; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 0.8rem var(--display); font-style: normal; background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-strong); flex: none; }
+.trail-row.done i { background: var(--accent); box-shadow: none; color: var(--accent-ink); }
+.trail-row.missed i { box-shadow: inset 0 0 0 2px var(--surface-3); color: var(--muted); }
+.trail-row .g { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.trail-row .g b { font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail-row .g span { font-size: 0.78rem; color: var(--muted); }
+.trail-row.done .g b, .trail-row.missed .g b { color: var(--muted); font-weight: 500; }
+.trail-today { position: relative; padding: 6px 0 6px 42px; }
+.trail-hero { position: relative; background: var(--accent); color: var(--accent-ink); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.trail-hero::before { content: ''; position: absolute; left: -35px; top: 16px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.trail-hero .k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 700; opacity: 0.85; }
+.trail-hero b { font: 700 1.2rem/1.2 var(--display); overflow-wrap: anywhere; }
+.trail-hero .s { font-size: 0.82rem; opacity: 0.92; }
+.trail-hero .row { margin-top: 4px; }
+.trail-hero .btn.primary { background: var(--accent-ink); color: var(--accent-strong); }
+.trail-hero .btn.ghost { background: color-mix(in srgb, var(--accent-ink) 16%, transparent); color: inherit; }
+:root[data-theme="dark"] .trail-hero .btn.primary { color: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .trail-hero .btn.primary { color: var(--accent); } }
+.trail-edit { padding: 4px 0 8px 42px; }
+.trail-today .trail-edit { padding-left: 0; }
+
+.trail-row i { z-index: 1; }
+.trail-hero::before { z-index: 1; }
+.trail-today.has-next::after { content: ''; position: absolute; left: 14px; top: 32px; bottom: -10px; width: 2px; background: var(--surface-3); }
