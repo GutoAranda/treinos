@@ -221,8 +221,8 @@ async function vapidAuth(endpoint, { publicKey, privateKey, subject }) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, te.encode(unsigned));
   return `vapid t=${unsigned}.${b64url(sig)}, k=${publicKey}`;
 }
-async function sendPush(subscription, payload, vapid, fetchFn = fetch) {
-  const res = await fetchFn(subscription.endpoint, {
+async function sendPushRaw(subscription, payload, vapid, fetchFn = fetch) {
+  return fetchFn(subscription.endpoint, {
     method: "POST",
     headers: {
       Authorization: await vapidAuth(subscription.endpoint, vapid),
@@ -234,14 +234,45 @@ async function sendPush(subscription, payload, vapid, fetchFn = fetch) {
     },
     body: await encrypt(JSON.stringify(payload), subscription)
   });
-  return res.status;
+}
+async function sendPush(subscription, payload, vapid, fetchFn = fetch) {
+  return (await sendPushRaw(subscription, payload, vapid, fetchFn)).status;
 }
 
 // supabase/functions/notify/index.ts
+var VERSION = "2026-12-01b";
+var CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+var json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 var env = (name) => Deno.env.get(name) ?? "";
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  const bearer = req.headers.get("authorization") ?? "";
+  const asked = await req.clone().json().catch(() => ({}));
+  if (asked?.test === true && /^bearer /i.test(bearer)) {
+    try {
+      const service = env("SUPABASE_SERVICE_ROLE_KEY");
+      const who = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: service, Authorization: bearer } });
+      if (!who.ok) return json({ error: "sess\xE3o inv\xE1lida" }, 401);
+      const user = await who.json();
+      const h = { apikey: service, Authorization: `Bearer ${service}` };
+      const subs = await (await fetch(`${env("SUPABASE_URL")}/rest/v1/push_subscriptions?select=*&user_id=eq.${user.id}`, { headers: h })).json();
+      const keys = { publicKey: env("VAPID_PUBLIC_KEY"), privateKey: env("VAPID_PRIVATE_KEY"), subject: env("SUPABASE_URL") };
+      const devices = [];
+      for (const sub of Array.isArray(subs) ? subs : []) {
+        try {
+          const res = await sendPushRaw(sub, { title: "Aviso de teste", body: "O servidor conseguiu chegar a este aparelho.", url: "#/ajustes", tag: "teste" }, keys);
+          devices.push({ service: new URL(sub.endpoint).host, status: res.status, detail: res.ok ? "" : (await res.text()).slice(0, 200) });
+        } catch (err) {
+          devices.push({ service: new URL(sub.endpoint).host, status: 0, detail: String(err?.message ?? err).slice(0, 200) });
+        }
+      }
+      return json({ version: VERSION, secrets: { vapid_public: !!keys.publicKey, vapid_private: !!keys.privateKey, cron: !!env("CRON_SECRET") }, public_key: keys.publicKey, devices });
+    } catch (err) {
+      return json({ version: VERSION, error: String(err?.message ?? err) }, 500);
+    }
+  }
   if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
-    return new Response("forbidden", { status: 403 });
+    return new Response("forbidden", { status: 403, headers: CORS });
   }
   const base = `${env("SUPABASE_URL")}/rest/v1`;
   const key = env("SUPABASE_SERVICE_ROLE_KEY");

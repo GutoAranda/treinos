@@ -144,6 +144,44 @@ export default function Notifications() {
     setBusy(false);
   };
 
+  /** Teste de ponta a ponta: pede ao servidor um aviso para os aparelhos desta conta e traduz a resposta. */
+  const serverTest = async () => {
+    setBusy(true); setError(''); setMsg('');
+    const out = [];
+    const add = (ok, title, fix = '') => out.push({ ok, title, fix });
+    try {
+      const { data: session } = await supabase.auth.getSession();
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${session.session.access_token}` },
+        body: JSON.stringify({ test: true }),
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch { /* resposta antiga, em texto */ }
+      if (!data?.version) {
+        add(false, 'A função no Supabase ainda é a versão antiga', 'Em Edge Functions → notify, substitua o código pelo conteúdo de supabase/functions/notify.bundle.ts e implante de novo. Sem isso, os lembretes da agenda e do treino não saem do servidor.');
+      } else {
+        add(true, `Função atualizada (versão ${data.version})`);
+        const sec = data.secrets ?? {};
+        add(sec.vapid_public && sec.vapid_private, sec.vapid_public && sec.vapid_private ? 'Chaves de envio configuradas no servidor' : 'Faltam as chaves de envio no servidor', 'Em Edge Functions → Secrets, crie VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY com os valores gerados aqui em "Configuração do servidor".');
+        add(!!sec.cron, sec.cron ? 'Segredo do agendador configurado' : 'Falta o segredo do agendador (CRON_SECRET)', 'Crie o segredo CRON_SECRET e use o mesmo valor no arquivo supabase/2026-11-30e-agendamento.sql.');
+        const mine = appKey ?? settings?.vapid_public_key;
+        if (data.public_key && mine) add(data.public_key === mine, data.public_key === mine ? 'A chave do servidor é a mesma do app' : 'A chave do servidor é diferente da que o app usa', 'Gere novas chaves aqui, atualize os dois segredos VAPID no Supabase e reative as notificações neste aparelho.');
+        if (!data.devices?.length) add(false, 'O servidor não tem nenhum aparelho desta conta', 'Abra o app pelo ícone da tela de início e toque em "Ativar neste aparelho".');
+        for (const d of data.devices ?? []) {
+          const where = /apple/.test(d.service) ? 'iPhone ou Mac (Apple)' : /google|fcm/.test(d.service) ? 'Android ou Chrome' : d.service;
+          if (d.status >= 200 && d.status < 300) add(true, `${where}: aviso aceito pelo serviço de entrega`, '');
+          else if (d.status === 404 || d.status === 410) add(false, `${where}: a inscrição deste aparelho expirou`, 'Toque em "Desativar aqui" e depois em "Ativar neste aparelho".');
+          else add(false, `${where}: o serviço de entrega recusou (código ${d.status})`, `${d.detail || 'sem detalhe'}. Quase sempre é chave que não confere: reative as notificações neste aparelho; se persistir, gere novas chaves e atualize os segredos.`);
+        }
+        if ((data.devices ?? []).some((d) => d.status >= 200 && d.status < 300)) setMsg('O aviso de teste foi aceito. Ele deve aparecer em alguns segundos; se não aparecer, confira o modo Foco e as notificações do app nos Ajustes do iPhone.');
+      }
+    } catch (err) { add(false, 'Não foi possível falar com a função no Supabase', /fetch|network|load failed/i.test(err?.message ?? '') ? 'Sem internet, ou a função "notify" não existe ou ainda é a versão antiga (que não aceita este teste). Reimplante com supabase/functions/notify.bundle.ts.' : (err?.message ?? String(err))); }
+    setDiag(out);
+    setBusy(false);
+  };
+
   const disable = async () => {
     setBusy(true);
     const sub = await (await registration())?.pushManager.getSubscription();
@@ -202,6 +240,7 @@ export default function Notifications() {
           <div className="row wrap">
             {supported && <button className="btn sm" onClick={test} disabled={busy}>Testar neste aparelho</button>}
             <button className="btn sm" onClick={diagnose} disabled={busy}>Por que não chega?</button>
+            <button className="btn sm primary" onClick={serverTest} disabled={busy}>Teste completo pelo servidor</button>
           </div>
           {diag && (
             <ul className="diag" aria-label="Diagnóstico das notificações">

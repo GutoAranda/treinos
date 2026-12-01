@@ -839,3 +839,27 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .diag li.bad { background: var(--warn-soft); }
 .diag li.ok b { color: var(--accent-strong); }
 .diag li span { font-size: 0.82rem; color: var(--muted); }
+
+/* Agenda: o estado de cada atividade pela cor. Nada some ao ser concluído. */
+.agenda-block.is-todo { background: var(--accent-soft); border-left-color: var(--accent); }
+.agenda-block.is-now { background: var(--accent); border-left-color: var(--accent-strong); }
+.agenda-block.is-now .agenda-body, .agenda-block.is-now .agenda-body span, .agenda-block.is-now .agenda-grip, .agenda-block.is-now .agenda-check { color: var(--accent-ink); }
+.agenda-block.is-late { background: var(--warn-soft); border-left-color: var(--warn); }
+.agenda-block.is-late .agenda-grip { color: var(--warn); }
+.agenda-block.is-done { background: var(--surface-2); border-left-color: var(--surface-3); opacity: 1; }
+.agenda-block.is-done .agenda-body b { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.agenda-block.is-done .agenda-grip { color: var(--muted); font-weight: 700; font-size: 0.8rem; cursor: default; }
+/* O treino segue as mesmas cores de estado; o que o distingue é a borda dupla. */
+.agenda-block.workout { border-left-width: 8px; border-left-style: double; }
+.agenda-block.workout.is-todo { background: var(--accent-soft); border-left-color: var(--accent); }
+.agenda-block.workout.is-todo .agenda-body, .agenda-block.workout.is-todo .agenda-grip, .agenda-block.workout.is-todo .agenda-check { color: var(--text); }
+.agenda-block.workout.is-todo .agenda-body span { color: var(--muted); }
+.agenda-block.workout.is-late { background: var(--warn-soft); border-left-color: var(--warn); }
+.agenda-block.workout.is-late .agenda-body, .agenda-block.workout.is-late .agenda-check { color: var(--text); }
+.agenda-block.workout.is-late .agenda-body span { color: var(--muted); }
+.agenda-block.workout.is-done { background: var(--surface-2); border-left-color: var(--surface-3); }
+.agenda-block.workout.is-done .agenda-body, .agenda-block.workout.is-done .agenda-body span { color: var(--muted); }
+.agenda-legend i.k-todo { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.agenda-legend i.k-now { background: var(--accent); }
+.agenda-legend i.k-late { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
+.agenda-legend i.k-done { background: var(--surface-3); }

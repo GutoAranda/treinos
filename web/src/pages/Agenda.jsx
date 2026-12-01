@@ -43,10 +43,16 @@ export default function Agenda() {
   const wBlock = prefs && routine && workouts ? workoutBlock({ prefs, routine, today: todayKey, trained: workouts.some((w) => dateKey(w.started_at) === todayKey) }) : null;
   const plan = prefs?.todo_plan ?? {};
   const pool = tomorrow ? todos.later : todos.open;
+  // O que foi concluído hoje continua na agenda, em outra cor: ela mostra como o dia aconteceu.
+  const finished = tomorrow ? [] : todos.doneToday.filter((t) => plan[t.id]?.date === date);
+  // Treino já feito hoje: aparece no horário em que de fato aconteceu.
+  const trainedToday = !tomorrow ? (workouts ?? []).filter((w) => dateKey(w.started_at) === todayKey) : [];
   const blocks = useMemo(() => [
     ...pool.filter((t) => plan[t.id]?.date === date).map((t) => ({ id: t.id, text: t.text, todo: t, remind: null, ...plan[t.id], ...(live?.id === t.id ? live : {}) })),
+    ...finished.map((t) => ({ id: t.id, text: t.text, todo: t, done: true, remind: null, ...plan[t.id] })),
     ...(wBlock ? [{ ...wBlock, text: `Treino: ${wBlock.text}`, todo: null, ...(live?.id === 'treino' ? live : {}) }] : []),
-  ], [pool, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind]);
+    ...trainedToday.map((w) => { const d = new Date(w.started_at); return { id: `feito-${w.id}`, workout: true, done: true, href: `#/historico/${w.id}`, todo: null, text: `Treino: ${w.name}`, remind: null, ...fitBlock({ start: d.getHours() * 60 + d.getMinutes(), dur: Math.max(15, Math.round(w.duration_seconds / 60)) }) }; }),
+  ], [pool, finished.length, trainedToday.length, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind]);
   const loose = pool.filter((t) => plan[t.id]?.date !== date);
   const columns = useMemo(() => layoutColumns(blocks), [blocks]);
 
@@ -72,10 +78,10 @@ export default function Agenda() {
   // Limpa da agenda o que já foi concluído ou descartado.
   useEffect(() => {
     if (!ready) return;
-    const alive = new Set([...todos.open, ...todos.later].map((t) => String(t.id)));
+    const alive = new Set([...todos.open, ...todos.later, ...todos.doneToday].map((t) => String(t.id)));
     const stale = Object.keys(plan).filter((id) => !alive.has(id));
     if (stale.length) { const next = { ...plan }; stale.forEach((id) => delete next[id]); savePlan(next); }
-  }, [ready, todos.open.length, todos.later.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, todos.open.length, todos.later.length, todos.doneToday.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (b, mode) => (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -122,7 +128,7 @@ export default function Agenda() {
     if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: null, ...fitBlock({ start: draftAt ?? nextFreeSlot(blocks, tomorrow ? 8 * 60 : now), dur: 30 }) } });
     setDraftAt(null);
   };
-  const editingBlock = blocks.find((b) => b.id === editing && b.todo);
+  const editingBlock = blocks.find((b) => b.id === editing && b.todo && !b.done);
   const hours = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i);
 
   return (
@@ -158,30 +164,34 @@ export default function Agenda() {
           {draftAt != null && <div className="agenda-draft" style={{ top: (draftAt - DAY_START) * PX, height: 30 * PX }} aria-hidden="true">{hhmm(draftAt)}</div>}
           {blocks.map((b) => {
             const c = columns.get(b.id) ?? { col: 0, cols: 1 };
-            const past = !tomorrow && b.start + b.dur <= now;
+            // Estado pela cor: concluída, atrasada (passou e não foi feita), agora ou a fazer.
+            const state = b.done ? 'done' : !tomorrow && b.start + b.dur <= now ? 'late' : !tomorrow && b.start <= now ? 'now' : 'todo';
             return (
-              <div key={b.id} className={`agenda-block${b.workout ? ' workout' : ''}${live?.id === b.id ? ' live' : ''}${past ? ' past' : ''}${b.dur <= 30 ? ' tiny' : ''}`}
+              <div key={b.id} className={`agenda-block${b.workout ? ' workout' : ''}${live?.id === b.id ? ' live' : ''} is-${state}${b.dur <= 30 ? ' tiny' : ''}`}
                 style={{ top: (b.start - DAY_START) * PX, height: Math.max(26, b.dur * PX - 2), left: `calc(52px + (100% - 58px) * ${c.col / c.cols})`, width: `calc((100% - 58px) / ${c.cols} - 3px)` }}>
-                <button type="button" className="agenda-grip" onPointerDown={start(b, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keyMove(b)}
+                {b.done ? <span className="agenda-grip" aria-hidden="true">✓</span> : <button type="button" className="agenda-grip" onPointerDown={start(b, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keyMove(b)}
                   aria-label={`Mover ${b.text}, ${hhmm(b.start)} a ${hhmm(b.start + b.dur)}. Arraste, ou use as setas; com Shift, muda a duração.`}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1.4" /><circle cx="11" cy="3" r="1.4" /><circle cx="5" cy="8" r="1.4" /><circle cx="11" cy="8" r="1.4" /><circle cx="5" cy="13" r="1.4" /><circle cx="11" cy="13" r="1.4" /></svg>
-                </button>
-                <button type="button" className="agenda-body" onClick={() => (b.workout ? startWorkout(b.routine_id) : setEditing(b.id))} aria-label={b.workout ? `Iniciar ${b.text}` : `Ajustar ${b.text}`}>
+                </button>}
+                <button type="button" className="agenda-body" onClick={() => (b.href ? (window.location.hash = b.href) : b.workout ? startWorkout(b.routine_id) : b.done ? todos.toggle(b.todo) : setEditing(b.id))} aria-label={b.href ? `Ver ${b.text}` : b.workout ? `Iniciar ${b.text}` : b.done ? `${b.text}, concluída. Tocar para reabrir.` : `Ajustar ${b.text}`}>
                   <b>{b.text}</b>
-                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.workout ? ' · toque para iniciar' : ''}</span>
+                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.done ? ' · feito' : state === 'late' ? ' · atrasada' : b.workout ? ' · toque para iniciar' : ''}</span>
                 </button>
-                {b.workout
+                {b.done ? null : b.workout
                   ? <span className="agenda-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg></span>
                   : <button type="button" className="agenda-check" onClick={() => todos.toggle(b.todo)} aria-label={`Concluir: ${b.text}`}><span className="check" /></button>}
-                <div className="agenda-resize" onPointerDown={start(b, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="separator" aria-label={`Esticar ${b.text}`} />
+                {!b.done && <div className="agenda-resize" onPointerDown={start(b, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="separator" aria-label={`Esticar ${b.text}`} />}
               </div>
             );
           })}
         </div>
       </div>
 
+      <ul className="legend agenda-legend" aria-label="Cores da agenda">
+        <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li>
+      </ul>
       <p className="muted small">Arraste pela alça para mudar o horário e pela borda de baixo para esticar. Toque em um espaço vazio para criar uma atividade naquele horário.</p>
-      <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks))}>Levar para o calendário do celular</button></div>
+      <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done)))}>Levar para o calendário do celular</button></div>
 
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>

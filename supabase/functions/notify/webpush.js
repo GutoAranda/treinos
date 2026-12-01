@@ -48,9 +48,9 @@ export async function vapidAuth(endpoint, { publicKey, privateKey, subject }) {
   return `vapid t=${unsigned}.${b64url(sig)}, k=${publicKey}`;
 }
 
-/** Envia uma notificação. Devolve o status HTTP (201 = aceita; 404/410 = inscrição não existe mais). */
-export async function sendPush(subscription, payload, vapid, fetchFn = fetch) {
-  const res = await fetchFn(subscription.endpoint, {
+/** Envia uma notificação e devolve a resposta inteira do serviço de push (para diagnóstico). */
+export async function sendPushRaw(subscription, payload, vapid, fetchFn = fetch) {
+  return fetchFn(subscription.endpoint, {
     method: 'POST',
     headers: {
       Authorization: await vapidAuth(subscription.endpoint, vapid),
@@ -61,5 +61,9 @@ export async function sendPush(subscription, payload, vapid, fetchFn = fetch) {
     },
     body: await encrypt(JSON.stringify(payload), subscription),
   });
-  return res.status;
+}
+
+/** Envia uma notificação. Devolve o status HTTP (201 = aceita; 404/410 = inscrição não existe mais). */
+export async function sendPush(subscription, payload, vapid, fetchFn = fetch) {
+  return (await sendPushRaw(subscription, payload, vapid, fetchFn)).status;
 }
