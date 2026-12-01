@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { TodoAdd, useTodos } from '../components/Todos.jsx';
+import { TodoAdd, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
 import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, nextFreeSlot, planToIcs, snap } from '../data/plan.js';
 import { addDays, dateKey } from '../util.js';
 
@@ -16,42 +16,6 @@ function download(name, text) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
-}
-
-/** Ajustes de um bloco: horário, duração, lembrete, concluir e tirar da agenda. */
-function BlockSheet({ block, onChange, onDone, onUnplan, onClose }) {
-  const askPermission = async (remind) => {
-    if (remind != null && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
-    onChange({ remind });
-  };
-  const denied = 'Notification' in window && Notification.permission === 'denied';
-  return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal" style={{ height: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Horário de ${block.text}`}>
-        <div className="row between"><h2 style={{ overflowWrap: 'anywhere' }}>{block.text}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
-        <div className="row">
-          <label className="field grow">Começa às
-            <input type="time" step={SNAP * 60} value={hhmm(block.start)} onChange={(e) => { const m = fromHhmm(e.target.value); if (m != null) onChange(fitBlock({ start: m, dur: block.dur })); }} />
-          </label>
-          <label className="field grow">Duração
-            <select value={block.dur} onChange={(e) => onChange(fitBlock({ start: block.start, dur: Number(e.target.value) }))}>
-              {[...new Set([...DURATIONS, block.dur])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>{fmtDur(d)}</option>)}
-            </select>
-          </label>
-        </div>
-        <label className="field">Lembrete
-          <select value={block.remind ?? ''} onChange={(e) => askPermission(e.target.value === '' ? null : Number(e.target.value))}>
-            {REMIND.map(([v, label]) => <option key={label} value={v ?? ''}>{label}</option>)}
-          </select>
-        </label>
-        {block.remind != null && <p className="muted small">{denied ? 'As notificações deste site estão bloqueadas no navegador: o aviso só aparece dentro do app.' : 'O aviso aparece com o app aberto ou em segundo plano. Para ser avisado com o app fechado, leve a agenda para o calendário do celular.'}</p>}
-        <div className="row wrap">
-          <button className="btn primary grow" onClick={onDone}>Concluir</button>
-          <button className="btn grow" onClick={onUnplan}>Tirar da agenda</button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /** Agenda do dia: as pendências em uma linha do tempo. Arraste pela alça para mudar o horário e pela borda de baixo para esticar. */
@@ -143,7 +107,6 @@ export default function Agenda() {
 
   return (
     <div className="stack agenda-page">
-      <a className="back" href="#/">← Hoje</a>
       <header className="row between">
         <div>
           <p className="eyebrow" data-cap="">{new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
@@ -155,8 +118,9 @@ export default function Agenda() {
         </div>
       </header>
 
-      <section className="card stack tight" aria-label="Sem horário">
-        <div className="card-title"><h2>Sem horário</h2>{loose.length > 0 && <span className="tag tabnum">{loose.length}</span>}</div>
+      <details className="card fold" open={loose.length > 0 || pool.length === 0 || draftAt != null} aria-label="Sem horário">
+        <summary><h2>Sem horário</h2><span className="muted small">{loose.length ? `${loose.length} para encaixar` : 'criar atividade'}</span></summary>
+        <div className="stack tight" style={{ marginTop: 12 }}>
         {loose.length === 0 && <p className="muted small">{pool.length ? 'Tudo já tem horário.' : `Nenhuma pendência para ${tomorrow ? 'amanhã' : 'hoje'}. Crie uma abaixo.`}</p>}
         {loose.length > 0 && <p className="muted small">Toque para colocar no próximo horário livre.</p>}
         <div className="agenda-tray">
@@ -164,7 +128,8 @@ export default function Agenda() {
         </div>
         <TodoAdd onAdd={addNew} placeholder={draftAt != null ? `Nova atividade às ${hhmm(draftAt)}…` : 'Nova atividade…'} autoFocus={draftAt != null} key={draftAt ?? 'novo'} />
         {draftAt != null && <button type="button" className="disclose" onClick={() => setDraftAt(null)}>Cancelar o horário das {hhmm(draftAt)}</button>}
-      </section>
+        </div>
+      </details>
 
       <div className="agenda" ref={scroller} aria-label="Linha do tempo do dia">
         <div className="agenda-grid" style={{ height: (DAY_END - DAY_START) * PX }} onClick={tapEmpty}>
@@ -183,7 +148,7 @@ export default function Agenda() {
                 </button>
                 <button type="button" className="agenda-body" onClick={() => setEditing(b.id)} aria-label={`Ajustar ${b.text}`}>
                   <b>{b.text}</b>
-                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}</span>
+                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}{todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}</span>
                 </button>
                 <button type="button" className="agenda-check" onClick={() => todos.toggle(b.todo)} aria-label={`Concluir: ${b.text}`}><span className="check" /></button>
                 <div className="agenda-resize" onPointerDown={start(b, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="separator" aria-label={`Esticar ${b.text}`} />
@@ -196,12 +161,7 @@ export default function Agenda() {
       <p className="muted small">Arraste pela alça para mudar o horário e pela borda de baixo para esticar. Toque em um espaço vazio para criar uma atividade naquele horário.</p>
       <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks))}>Levar para o calendário do celular</button></div>
 
-      {editingBlock && (
-        <BlockSheet block={editingBlock} onClose={() => setEditing(null)}
-          onChange={(patch) => setBlock(editingBlock.id, patch)}
-          onDone={() => { todos.toggle(editingBlock.todo); setEditing(null); }}
-          onUnplan={() => { unplan(editingBlock.id); setEditing(null); }} />
-      )}
+      {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
   );
 }

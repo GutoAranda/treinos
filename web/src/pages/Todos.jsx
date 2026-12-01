@@ -4,7 +4,6 @@ import { TodosToday } from '../components/Todos.jsx';
 export default function Todos() {
   return (
     <div className="stack" style={{ maxWidth: 640 }}>
-      <a className="back" href="#/">← Hoje</a>
       <h1>Pendências</h1>
       <TodosToday page />
     </div>

@@ -456,3 +456,14 @@ test('importação de atividade: grava por dia e não troca um peso registrado �
   assert.deepEqual((await api('/activity')).map((a) => [a.date, a.steps, a.resting_hr]), [['2026-11-29', 7000, null], ['2026-11-30', null, 55]]);
   assert.deepEqual((await api('/measurements')).map((m) => [m.date, m.weight_kg]), [['2026-11-29', 81], ['2026-11-30', 80]]);
 });
+
+test('pendência que se repete com horário fixo já nasce na agenda', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  await api('/settings', PUT({ todo_recurring: [{ id: 1, text: 'Conferir a agenda', days: [0, 1, 2, 3, 4, 5, 6], start: 510, dur: 15, remind: 5, last: null }, { id: 2, text: 'Outra', days: [(d.getDay() + 1) % 7], last: null }] }));
+  const list = await api('/todos');
+  assert.deepEqual(list.map((t) => t.text), ['Conferir a agenda'], 'só a que vale hoje');
+  assert.deepEqual((await api('/settings')).todo_plan[list[0].id], { date: today, start: 510, dur: 15, remind: 5 });
+  assert.equal((await api('/todos')).length, 1, 'não duplica ao reabrir');
+});

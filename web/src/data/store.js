@@ -303,11 +303,16 @@ export function createStore(db) {
       const dow = new Date().getDay();
       const due = (prefs.todo_recurring ?? []).filter((r) => Array.isArray(r.days) && r.days.includes(dow) && r.last !== today());
       if (due.length) {
+        const planned = {};
         for (const r of due) {
-          if (!live.some((t) => !t.done && t.text === r.text)) live.push(await run(db.from('todos').insert({ text: cleanTodoText(r.text), date: today(), done: false }).select().single()));
+          if (live.some((t) => !t.done && t.text === r.text)) continue;
+          const made = await run(db.from('todos').insert({ text: cleanTodoText(r.text), date: today(), done: false }).select().single());
+          live.push(made);
+          // Repetição com horário fixo: a pendência já nasce no lugar certo da agenda.
+          if (Number.isFinite(r.start)) planned[made.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: r.remind ?? null };
         }
         const ids = new Set(due.map((r) => r.id));
-        await saveSettings({ todo_recurring: prefs.todo_recurring.map((r) => (ids.has(r.id) ? { ...r, last: today() } : r)) });
+        await saveSettings({ todo_recurring: prefs.todo_recurring.map((r) => (ids.has(r.id) ? { ...r, last: today() } : r)), todo_plan: { ...(prefs.todo_plan ?? {}), ...planned } });
       }
       return live;
     }],
