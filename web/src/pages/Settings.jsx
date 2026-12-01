@@ -5,6 +5,47 @@ import { dateKey, getTheme, getUnit, setTheme, setUnit } from '../util.js';
 import Notifications from './Notifications.jsx';
 import { ask } from '../components/Dialog.jsx';
 
+/** Dados da pessoa que acompanham a conta: como o app a chama e qual figura usa no mapa muscular. */
+function Profile() {
+  const { data: prefs, reload } = useLoad('/settings');
+  const [form, setForm] = useState(null);
+  const profile = form ?? prefs?.profile ?? { name: '', birth: '', figure: 'male' };
+  if (!prefs) return null;
+  const save = async (patch) => {
+    const next = { ...profile, ...patch };
+    setForm(next);
+    await api('/settings', { method: 'PUT', body: { profile: { name: String(next.name ?? '').trim().slice(0, 40), birth: next.birth || '', figure: next.figure === 'female' ? 'female' : 'male' } } });
+    reload();
+    window.dispatchEvent(new Event('treinos:data'));
+  };
+  const age = profile.birth ? Math.floor((Date.now() - new Date(`${profile.birth}T12:00`).getTime()) / (365.25 * 86400000)) : null;
+  return (
+    <>
+      <p className="section-title">Perfil</p>
+      <div className="card stack">
+        <div className="row wrap">
+          <label className="field grow" style={{ minWidth: 180 }}>Como quer ser chamado
+            <input value={profile.name} maxLength={40} onChange={(e) => setForm({ ...profile, name: e.target.value })} onBlur={(e) => save({ name: e.target.value })} placeholder="Seu nome ou apelido" autoComplete="given-name" />
+          </label>
+          <label className="field" style={{ width: 170 }}>Nascimento
+            <input type="date" value={profile.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => save({ birth: e.target.value })} />
+          </label>
+        </div>
+        {age != null && age >= 0 && age < 120 && <p className="muted small">{age} anos.</p>}
+        <div>
+          <span className="small"><b>Figura do mapa muscular</b></span>
+          <div className="scale" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }} role="radiogroup" aria-label="Figura do mapa muscular">
+            {[['male', 'Masculina'], ['female', 'Feminina']].map(([value, label]) => (
+              <button key={value} type="button" role="radio" aria-checked={profile.figure === value} className={profile.figure === value ? 'on' : ''} onClick={() => save({ figure: value })}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <p className="muted small">A unidade de carga (kg ou lb) e o tema ficam mais abaixo, porque valem só para este aparelho.</p>
+      </div>
+    </>
+  );
+}
+
 function Section({ title, children }) {
   return <section className="card stack"><h2>{title}</h2>{children}</section>;
 }
@@ -132,6 +173,7 @@ export default function Settings({ onLogout }) {
       </Section>
       </div>
 
+      <Profile />
       <p className="section-title">Aparelho e conta</p>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
       <Section title="Aparência">

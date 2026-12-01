@@ -610,3 +610,21 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .patterns li:last-child { border-bottom: 0; }
 .legend .scale-key { display: inline-flex; gap: 2px; }
 .legend .scale-key i { width: 8px; height: 10px; border-radius: 2px; }
+
+/* Arrastar para reordenar */
+.sortlist { display: flex; flex-direction: column; }
+.sortitem { position: relative; background: inherit; }
+.sortitem.dragging { z-index: 5; }
+.sortitem.dragging > * { box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.18)); background: var(--surface); border-radius: 14px; }
+body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.drag-handle { border: 0; background: none; color: var(--muted); width: 32px; height: 44px; display: inline-grid; place-items: center; flex: none; touch-action: none; cursor: grab; border-radius: 8px; }
+.drag-handle svg { width: 16px; height: 16px; fill: currentColor; }
+.drag-handle:hover, .drag-handle:focus-visible { color: var(--text); background: var(--surface-2); }
+.todo-row { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--border); min-width: 0; }
+.sortitem:last-child .todo-row { border-bottom: 0; }
+.todo-row.star .grow { font-weight: 600; }
+.star-btn.on { color: var(--warn); }
+.recurring { background: var(--surface-2); border-radius: 14px; padding: 8px 8px 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.dow-row { display: flex; gap: 6px; }
+.dow-row button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--surface); color: var(--muted); font-weight: 700; font-size: 0.8rem; }
+.dow-row button.on { background: var(--accent); color: var(--accent-ink); }

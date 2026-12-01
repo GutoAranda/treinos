@@ -292,7 +292,19 @@ export function createStore(db) {
       const rows = await run(db.from('todos').select('*').order('created_at'));
       const stale = rows.filter((t) => t.done && t.date < today());
       for (const t of stale) await run(db.from('todos').delete().eq('id', t.id));
-      return rows.filter((t) => !stale.includes(t));
+      const live = rows.filter((t) => !stale.includes(t));
+      // Pendências que se repetem: cada uma entra uma vez nos dias da semana marcados.
+      const prefs = await settings();
+      const dow = new Date().getDay();
+      const due = (prefs.todo_recurring ?? []).filter((r) => Array.isArray(r.days) && r.days.includes(dow) && r.last !== today());
+      if (due.length) {
+        for (const r of due) {
+          if (!live.some((t) => !t.done && t.text === r.text)) live.push(await run(db.from('todos').insert({ text: cleanTodoText(r.text), date: today(), done: false }).select().single()));
+        }
+        const ids = new Set(due.map((r) => r.id));
+        await saveSettings({ todo_recurring: prefs.todo_recurring.map((r) => (ids.has(r.id) ? { ...r, last: today() } : r)) });
+      }
+      return live;
     }],
     ['POST', 'todos', ({ body }) => run(db.from('todos').insert({ text: cleanTodoText(body.text), date: cleanDate(body.date ?? today()), done: false }).select().single())],
     ['PUT', 'todos/:id', async ({ id, body }) => {

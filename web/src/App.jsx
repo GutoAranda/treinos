@@ -11,6 +11,7 @@ import Progress from './pages/Progress.jsx';
 import Health from './pages/Health.jsx';
 import EditWorkout from './pages/EditWorkout.jsx';
 import Report from './pages/Report.jsx';
+import Week from './pages/Week.jsx';
 import Settings from './pages/Settings.jsx';
 import { ConfirmHost, ask } from './components/Dialog.jsx';
 
@@ -141,10 +142,11 @@ export default function App() {
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'biblioteca' && arg) view = <LibraryEntry key={arg} id={decodeURIComponent(arg)} />;
   else if (page === 'progresso') view = <Progress />;
+  else if (page === 'semana') view = <Week />;
   else if (page === 'ajustes') view = <Settings onLogout={logout} />;
   else view = <Home />;
 
-  const tab = page === 'exercicios' || page === 'biblioteca' ? 'rotinas' : page === 'ajustes' ? null : (page ?? '');
+  const tab = page === 'exercicios' || page === 'biblioteca' ? 'rotinas' : page === 'ajustes' ? null : page === 'semana' ? 'progresso' : (page ?? '');
   // Telas de registro e edição ficam em coluna estreita; as demais usam a largura toda.
   const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg);
   const syncLabel = sync.blocked ? 'Banco desatualizado' : sync.errors.length ? 'Falha no envio' : !online ? 'Sem internet' : sync.pending ? `Enviando ${sync.pending}…` : 'Sincronizado';

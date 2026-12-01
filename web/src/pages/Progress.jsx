@@ -200,7 +200,7 @@ export default function Progress() {
   const maxSets = Math.max(1, ...(muscles ?? []).map((m) => m.sets));
   return (
     <>
-      <h1>Progresso</h1>
+      <header className="row between"><h1>Progresso</h1><a className="btn sm" href="#/semana">Revisão da semana</a></header>
       <div className="stats">
         <div className="stat"><b>{all.length}</b><span>treinos no total</span></div>
         <div className="stat"><b>{streak}</b><span>semana{streak === 1 ? '' : 's'} seguida{streak === 1 ? '' : 's'}</span></div>

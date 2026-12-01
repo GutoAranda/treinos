@@ -24,6 +24,8 @@ export default function Home() {
   const { data: workouts } = useLoad('/workouts');
   const { data: schedule } = useLoad('/schedule');
   const { data: training, reload: reloadTraining } = useLoad('/training');
+  const { data: prefs } = useLoad('/settings');
+  const who = prefs?.profile?.name;
   const deload = async (action) => { await api('/training/deload', { method: 'POST', body: { action } }); reloadTraining(); };
   const [error, setError] = useState('');
   const start = (id) => startWorkout(id).catch((e) => setError(e.message));
@@ -41,7 +43,7 @@ export default function Home() {
       <header className="page-head">
         <div>
           <p className="eyebrow" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1>Hoje</h1>
+          <h1>{who ? `Olá, ${who}` : 'Hoje'}</h1>
         </div>
         <a className="btn ghost sm only-mobile" href="#/ajustes">Ajustes</a>
       </header>
@@ -95,6 +97,12 @@ export default function Home() {
 
         <div className="stack h-side">
           <Checkin />
+          {[0, 1].includes(today.getDay()) && (
+            <a className="card row between" href="#/semana">
+              <span><b>Revisão da semana</b><span className="muted small" style={{ display: 'block' }}>Como foi a semana e o que você quer para a próxima.</span></span>
+              <span aria-hidden="true">›</span>
+            </a>
+          )}
           <TodosToday />
           <MedsToday hideWhenEmpty />
           <HabitsToday hideWhenEmpty />

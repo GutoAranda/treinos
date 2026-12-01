@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { useLoad } from '../api.js';
 import { MUSCLE_NAMES } from '../library.js';
 import { BACK, FRONT, OUTLINE } from './body-paths.js';
 
@@ -9,7 +11,16 @@ const REGION = {
 };
 
 /** @param load { músculo: valor } em qualquer escala; o maior valor fica na cor cheia. */
+// A figura feminina só é baixada por quem a escolhe no perfil.
+let femalePromise = null;
+const loadFemale = () => (femalePromise ??= import('./body-paths-f.js'));
+
 export default function BodyMap({ load, unit = 'séries' }) {
+  const { data: prefs } = useLoad('/settings');
+  const wantFemale = prefs?.profile?.figure === 'female';
+  const [female, setFemale] = useState(null);
+  useEffect(() => { let alive = true; if (wantFemale) loadFemale().then((m) => alive && setFemale(m)).catch(() => {}); return () => { alive = false; }; }, [wantFemale]);
+  const fig = wantFemale && female ? female : null;
   const max = Math.max(0, ...Object.values(load));
   const worked = Object.entries(load).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const tone = (v) => (!max || v <= 0 ? 'var(--body-muscle)' : `color-mix(in srgb, var(--heat) ${Math.round(30 + 70 * (v / max))}%, var(--body-muscle))`);
@@ -24,14 +35,28 @@ export default function BodyMap({ load, unit = 'séries' }) {
   };
   return (
     <div className="stack tight">
-      <svg viewBox="0 120 1448 1310" className="bodymap" role="img"
-        aria-label={worked.length ? `Músculos trabalhados: ${worked.map(([m, v]) => `${MUSCLE_NAMES[m]} ${fmt(v)}`).join(', ')}` : 'Nenhum músculo trabalhado'}>
+      {fig ? (
+        <svg viewBox="0 0 1448 1530" className="bodymap" role="img" aria-label={worked.length ? `Músculos trabalhados: ${worked.map(([m, v]) => `${MUSCLE_NAMES[m]} ${fmt(v)}`).join(', ')}` : 'Nenhum músculo trabalhado'}>
+          <svg x="0" y="0" width="724" height="1448" viewBox="-50 -40 734 1538">
+            <path d={fig.OUTLINE[0]} className="outline" />
+            {fig.FRONT.map((p, i) => part(p, `f${i}`))}
+          </svg>
+          <svg x="724" y="0" width="724" height="1448" viewBox="756 0 774 1448">
+            <path d={fig.OUTLINE[1]} className="outline" />
+            {fig.BACK.map((p, i) => part(p, `b${i}`))}
+          </svg>
+          <text x="362" y="1510" textAnchor="middle">frente</text>
+          <text x="1086" y="1510" textAnchor="middle">costas</text>
+        </svg>
+      ) : (
+      <svg viewBox="0 120 1448 1310" className="bodymap" role="img" aria-label={worked.length ? `Músculos trabalhados: ${worked.map(([m, v]) => `${MUSCLE_NAMES[m]} ${fmt(v)}`).join(', ')}` : 'Nenhum músculo trabalhado'}>
         {OUTLINE.map((d, i) => <path key={i} d={d} className="outline" />)}
         {FRONT.map((p, i) => part(p, `f${i}`))}
         {BACK.map((p, i) => part(p, `b${i}`))}
         <text x="362" y="1415" textAnchor="middle">frente</text>
         <text x="1086" y="1415" textAnchor="middle">costas</text>
       </svg>
+      )}
       {worked.length > 0
         ? <div className="row wrap" style={{ gap: 6 }}>{worked.map(([m, v]) => <span key={m} className="tag" style={{ background: fill(m), color: v / max > 0.55 ? 'var(--heat-ink)' : 'var(--text)' }}>{MUSCLE_NAMES[m]} {fmt(v)}</span>)}</div>
         : <p className="muted small center">Sem exercícios reconhecidos pela biblioteca.</p>}

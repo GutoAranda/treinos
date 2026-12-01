@@ -164,6 +164,11 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  profile: { name: '', birth: '', figure: 'male' }, // figure: desenho do mapa muscular
+  todo_recurring: [], // [{ id, text, days: [0..6], last: 'AAAA-MM-DD' }]
+  todo_order: [], // ids das pendências na ordem escolhida
+  todo_star: [], // ids das pendências marcadas como prioridade
+  week_notes: {}, // { [segunda-feira da semana]: intenção escrita na revisão }
   med_stock: {}, // { [id da medicação]: { count, per_dose, at } }
   habit_goals: {}, // { [id do hábito]: vezes por semana (7 = todo dia) }
   checkout_hour: 17, // a partir desta hora a tela inicial oferece o checkout

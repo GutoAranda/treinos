@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { addDays, dateKey } from '../util.js';
+import SortList, { moved } from './Reorder.jsx';
 
 // Pendências: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
 // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem na virada do dia.
@@ -10,7 +11,13 @@ export function useTodos() {
   const { data, error } = useLoad('/todos');
   const today = dateKey(new Date());
   const tomorrow = dateKey(addDays(new Date(), 1));
-  const all = data ?? [];
+  const { data: prefs } = useLoad('/settings');
+  // Ordem escolhida pela pessoa; o que ainda não foi ordenado vai para o fim, na ordem de criação.
+  const order = prefs?.todo_order ?? [];
+  const rank = (t) => { const i = order.indexOf(t.id); return i < 0 ? order.length : i; };
+  const all = [...(data ?? [])].sort((a, b) => rank(a) - rank(b));
+  const stars = new Set(prefs?.todo_star ?? []);
+  const savePrefs = (patch) => api('/settings', { method: 'PUT', body: patch });
   // Toda tela que mostra pendências escuta este aviso e se atualiza.
   const changed = () => window.dispatchEvent(new Event('treinos:data'));
   const run = async (fn) => { await fn(); changed(); };
@@ -25,6 +32,15 @@ export function useTodos() {
     add: (text, forTomorrow = false) => run(() => api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } })),
     toggle: (t) => run(() => api(`/todos/${t.id}`, { method: 'PUT', body: { done: !t.done } })),
     remove: (t) => run(() => api(`/todos/${t.id}`, { method: 'DELETE' })),
+    isStar: (t) => stars.has(t.id),
+    recurring: prefs?.todo_recurring ?? [],
+    /** Leva o item da posição `from` para `to` dentro de `list` (a lista que está na tela). */
+    move: (list, from, to) => run(() => savePrefs({ todo_order: moved(list, from, to).map((t) => t.id) })),
+    /** Prioridade: marca com estrela e leva para o topo; desmarcar só tira a estrela. */
+    star: (t, list) => run(() => (stars.has(t.id)
+      ? savePrefs({ todo_star: [...stars].filter((id) => id !== t.id) })
+      : savePrefs({ todo_star: [...stars, t.id], todo_order: [t.id, ...list.filter((x) => x.id !== t.id).map((x) => x.id)] }))),
+    saveRecurring: (next) => run(() => savePrefs({ todo_recurring: next })),
     restore: (t) => run(() => api('/todos', { method: 'POST', body: { text: t.text, date: t.date } })),
   };
 }
@@ -128,6 +144,38 @@ export function TodoSwipeList({ items, onDone, onRemove }) {
   return <ul className="swipe-list">{items.map((t) => <SwipeTodo key={t.id} todo={t} onDone={onDone} onRemove={onRemove} />)}</ul>;
 }
 
+const DOW = [[1, 'S', 'segunda'], [2, 'T', 'terça'], [3, 'Q', 'quarta'], [4, 'Q', 'quinta'], [5, 'S', 'sexta'], [6, 'S', 'sábado'], [0, 'D', 'domingo']];
+
+/** Pendências que entram sozinhas nos dias da semana marcados. */
+function Recurring({ todos }) {
+  const [open, setOpen] = useState(false);
+  const list = todos.recurring;
+  const add = (text) => todos.saveRecurring([...list, { id: Date.now(), text: text.trim().slice(0, 200), days: [1, 2, 3, 4, 5], last: null }]);
+  const toggle = (r, d) => todos.saveRecurring(list.map((x) => (x.id === r.id ? { ...x, days: x.days.includes(d) ? x.days.filter((v) => v !== d) : [...x.days, d] } : x)));
+  return (
+    <div className="stack tight">
+      <button type="button" className="disclose" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Ocultar' : 'Pendências que se repetem'}{list.length ? ` (${list.length})` : ''}</button>
+      {open && (
+        <>
+          <p className="muted small">Entram sozinhas em "Para hoje" nos dias marcados.</p>
+          {list.map((r) => (
+            <div key={r.id} className="recurring">
+              <div className="row between" style={{ gap: 8 }}>
+                <span className="grow" style={{ overflowWrap: 'anywhere' }}>{r.text}</span>
+                <button type="button" className="icon-btn" aria-label={`Parar de repetir: ${r.text}`} onClick={() => todos.saveRecurring(list.filter((x) => x.id !== r.id))}>✕</button>
+              </div>
+              <div className="dow-row" role="group" aria-label={`Dias de ${r.text}`}>
+                {DOW.map(([d, letter, name]) => <button key={d} type="button" className={r.days.includes(d) ? 'on' : ''} aria-pressed={r.days.includes(d)} aria-label={name} onClick={() => toggle(r, d)}>{letter}</button>)}
+              </div>
+            </div>
+          ))}
+          <TodoAdd onAdd={add} placeholder="Ex.: conferir a agenda" />
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Cartão da tela inicial: o que ficou para hoje e, depois do checkout, o que já está guardado para amanhã. */
 export function TodosToday() {
   const todos = useTodos();
@@ -140,7 +188,19 @@ export function TodosToday() {
       </div>
       {todos.error && <p className="error small" role="alert">{todos.error.message}</p>}
       {todos.loaded && total === 0 && <p className="muted small">Nada pendente. O que você anotar no checkout da noite aparece aqui no dia seguinte.</p>}
-      <TodoList items={[...todos.open, ...todos.doneToday]} onToggle={todos.toggle} onRemove={todos.remove} removeLabel="Descartar" />
+      <SortList items={todos.open} keyOf={(t) => t.id} label="pendência" className="todo-sort" onMove={(from, to) => todos.move(todos.open, from, to)}
+        renderItem={(t, i, handle) => (
+          <div className={`todo-row${todos.isStar(t) ? ' star' : ''}`}>
+            {todos.open.length > 1 && handle}
+            <button type="button" className="todo-main" aria-pressed={false} onClick={() => todos.toggle(t)}>
+              <span className="check" />
+              <span className="grow">{t.text}</span>
+            </button>
+            <button type="button" className={`icon-btn star-btn${todos.isStar(t) ? ' on' : ''}`} aria-pressed={todos.isStar(t)} aria-label={`${todos.isStar(t) ? 'Tirar prioridade de' : 'Priorizar'}: ${t.text}`} onClick={() => todos.star(t, todos.open)}>{todos.isStar(t) ? '★' : '☆'}</button>
+            <button type="button" className="icon-btn" aria-label={`Descartar: ${t.text}`} onClick={() => todos.remove(t)}>✕</button>
+          </div>
+        )} />
+      <TodoList items={todos.doneToday} onToggle={todos.toggle} />
       <TodoAdd onAdd={(text) => todos.add(text)} placeholder="Acrescentar para hoje…" />
       {todos.later.length > 0 && (
         <>
@@ -148,6 +208,7 @@ export function TodosToday() {
           <TodoList items={todos.later} onRemove={todos.remove} />
         </>
       )}
+      <Recurring todos={todos} />
     </section>
   );
 }
