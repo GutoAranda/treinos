@@ -188,6 +188,7 @@ export function TodosToday() {
       </div>
       {todos.error && <p className="error small" role="alert">{todos.error.message}</p>}
       {todos.loaded && total === 0 && <p className="muted small">Nada pendente. O que você anotar no checkout da noite aparece aqui no dia seguinte.</p>}
+      <a className="btn sm" href="#/agenda" style={{ alignSelf: 'flex-start' }}>Organizar o dia na agenda</a>
       <SortList items={todos.open} keyOf={(t) => t.id} label="pendência" className="todo-sort" onMove={(from, to) => todos.move(todos.open, from, to)}
         renderItem={(t, i, handle) => (
           <div className={`todo-row${todos.isStar(t) ? ' star' : ''}`}>

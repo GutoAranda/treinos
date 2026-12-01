@@ -176,6 +176,7 @@ export const SETTINGS_DEFAULTS = {
   cycle: null, // { preset, start: segunda-feira da 1ª semana }
   profile: { name: '', birth: '', figure: 'male' }, // figure: desenho do mapa muscular
   todo_recurring: [], // [{ id, text, days: [0..6], last: 'AAAA-MM-DD' }]
+  todo_plan: {}, // { [id da pendência]: { date, start, dur, remind } } (agenda do dia)
   todo_order: [], // ids das pendências na ordem escolhida
   todo_star: [], // ids das pendências marcadas como prioridade
   week_notes: {}, // { [segunda-feira da semana]: intenção escrita na revisão }
