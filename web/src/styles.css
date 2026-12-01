@@ -808,3 +808,24 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .trail-row i { z-index: 1; }
 .trail-hero::before { z-index: 1; }
 .trail-today.has-next::after { content: ''; position: absolute; left: 14px; top: 32px; bottom: -10px; width: 2px; background: var(--surface-3); }
+
+/* Rotinas em pôster: carrossel lateral, figura ampliada na região trabalhada */
+.poster-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px 8px; scroll-padding-left: 16px; }
+.poster-row::-webkit-scrollbar { display: none; }
+.poster { --body-muscle: color-mix(in srgb, var(--text) 13%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 7%, var(--surface)); position: relative; flex: none; width: min(62%, 250px); aspect-ratio: 3 / 4.5; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; scroll-snap-align: start; }
+.poster.today { box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }
+.poster-link { position: absolute; inset: 0; display: flex; flex-direction: column; color: inherit; }
+.poster-fig { position: absolute; inset: 0; }
+.bodyfig { display: block; width: 100%; height: 100%; }
+.bodyfig path { stroke: var(--surface); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.bodyfig .skin, .bodyfig .outline { fill: var(--body-skin); }
+.bodyfig .outline { stroke: none; }
+.poster-top { position: relative; padding: 14px 16px 0; display: flex; justify-content: space-between; align-items: flex-start; }
+.poster-letter { font: 800 2.8rem/0.85 var(--display); letter-spacing: -0.04em; }
+.poster-tag { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 3px 9px; }
+.poster-bottom { position: relative; margin-top: auto; padding: 34px 64px 14px 16px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(transparent, var(--surface) 38%); }
+.poster-bottom b { font: 700 1rem/1.2 var(--display); text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.poster-bottom span { font-size: 0.76rem; color: var(--muted); }
+.poster-go { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+.poster-go svg { width: 16px; height: 16px; fill: currentColor; margin-left: 2px; }
+@media (min-width: 900px) { .poster-row { margin: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; } .poster { width: 220px; } }

@@ -5,6 +5,8 @@ import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmt
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
+import { BodyFigure, figureFocus } from '../components/BodyMap.jsx';
+import { useLibrary } from '../library.js';
 import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
 
@@ -15,17 +17,40 @@ const estimate = (r) => {
   return { sets, minutes };
 };
 
-/** Uma rotina em uma linha: tocar no nome abre a rotina; o botão inicia o treino. */
-function RoutineCard({ r, onError }) {
+/** Séries planejadas por músculo em uma rotina (principais contam 1; secundários, meio). */
+function routineLoad(lib, r) {
+  const load = {};
+  for (const x of r.exercises) {
+    const entry = lib?.find(x.name);
+    if (!entry) continue;
+    for (const m of entry.primary) load[m] = (load[m] ?? 0) + x.target_sets;
+    for (const m of entry.secondary) load[m] = (load[m] ?? 0) + x.target_sets * 0.5;
+  }
+  return load;
+}
+
+/**
+ * Rotina como cartão-pôster: a figura ampliada na região mais trabalhada, a sigla, o nome e o botão de iniciar.
+ * Tocar no cartão abre a rotina.
+ */
+function RoutineCard({ r, lib, today, onError }) {
+  const load = routineLoad(lib, r);
+  const focus = figureFocus(load);
+  // Sigla: a letra de "Treino A" ou de "A · Peito"; senão, a inicial do nome.
+  const parts = r.name.split(/\s*[·—–]\s*/);
+  const head = parts[0].replace(/^treino\s+/i, '').trim();
+  const sigla = head.length <= 3 ? head.toUpperCase() : r.name.trim()[0].toUpperCase();
+  const title = parts.length > 1 && head.length <= 3 ? parts.slice(1).join(' · ') : r.name;
   return (
-    <div className="card routine-row">
-      <a className="grow" href={`#/rotinas/${r.id}`} aria-label={`Abrir a rotina ${r.name}`}>
-        <b>{r.name}</b>
-        <span className="muted small">
-          {r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · ~{estimate(r).minutes} min
-        </span>
+    <div className={`poster${today ? ' today' : ''}`}>
+      <a className="poster-link" href={`#/rotinas/${r.id}`} aria-label={`Abrir a rotina ${r.name}`}>
+        <span className="poster-fig">{lib && <BodyFigure load={load} side={focus.side} crop={focus.crop} label={`Músculos trabalhados em ${r.name}`} />}</span>
+        <span className="poster-top"><span className="poster-letter">{sigla}</span>{today && <span className="poster-tag">hoje</span>}</span>
+        <span className="poster-bottom"><b>{title}</b><span>{r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · ~{estimate(r).minutes} min</span></span>
       </a>
-      <button className="btn sm" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))} aria-label={`Iniciar treino ${r.name}`}>Iniciar</button>
+      <button className="poster-go" onClick={() => startWorkout(r.id).catch((e) => onError(e.message))} aria-label={`Iniciar treino ${r.name}`}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>
+      </button>
     </div>
   );
 }
@@ -161,6 +186,7 @@ export function Routines() {
   const { data: schedule, reload: reloadSchedule } = useLoad('/schedule');
   const { data: workouts } = useLoad('/workouts');
   const { data: active } = useLoad('/workouts/active');
+  const lib = useLibrary();
   const [err, setErr] = useState('');
   const [closed, setClosed] = useState({});
   const [models, setModels] = useState(false);
@@ -204,7 +230,7 @@ export function Routines() {
                 <span aria-hidden="true">{closed[folder] ? '▸' : '▾'}</span> {folder} · {list.length}
               </button>
             )}
-            {!closed[folder] && <div className="stack tight">{list.map((r) => <RoutineCard key={r.id} r={r} onError={setErr} />)}</div>}
+            {!closed[folder] && <div className="poster-row">{[...list].sort((a, b) => (b.id === todayRoutine?.id) - (a.id === todayRoutine?.id)).map((r) => <RoutineCard key={r.id} r={r} lib={lib} today={r.id === todayRoutine?.id} onError={setErr} />)}</div>}
           </div>
         ))}
       </div>
