@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, useLoad } from '../api.js';
+import { api, startWorkout, useLoad } from '../api.js';
+import { workoutBlock } from '../data/today.js';
+import { syncWorkoutPush } from '../push-sync.js';
 import { TodoAdd, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
 import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, nextFreeSlot, planToIcs, snap } from '../data/plan.js';
 import { addDays, dateKey } from '../util.js';
@@ -32,14 +34,32 @@ export default function Agenda() {
   const date = dateKey(tomorrow ? addDays(new Date(), 1) : new Date());
   useEffect(() => { const t = setInterval(() => setNow(nowMin()), 30000); return () => clearInterval(t); }, []);
 
+  // O treino de hoje aparece como um compromisso a mais, que também se arrasta e se estica.
+  const { data: schedule } = useLoad('/schedule');
+  const { data: routines } = useLoad('/routines');
+  const { data: workouts } = useLoad('/workouts');
+  const todayKey = dateKey(new Date());
+  const routine = !tomorrow ? (routines ?? []).find((r) => r.id === (schedule ?? []).find((x) => x.weekday === new Date().getDay())?.routine_id) : null;
+  const wBlock = prefs && routine && workouts ? workoutBlock({ prefs, routine, today: todayKey, trained: workouts.some((w) => dateKey(w.started_at) === todayKey) }) : null;
   const plan = prefs?.todo_plan ?? {};
   const pool = tomorrow ? todos.later : todos.open;
-  const blocks = useMemo(() => pool.filter((t) => plan[t.id]?.date === date).map((t) => ({ id: t.id, text: t.text, todo: t, remind: null, ...plan[t.id], ...(live?.id === t.id ? live : {}) })), [pool, plan, date, live]);
+  const blocks = useMemo(() => [
+    ...pool.filter((t) => plan[t.id]?.date === date).map((t) => ({ id: t.id, text: t.text, todo: t, remind: null, ...plan[t.id], ...(live?.id === t.id ? live : {}) })),
+    ...(wBlock ? [{ ...wBlock, text: `Treino: ${wBlock.text}`, todo: null, ...(live?.id === 'treino' ? live : {}) }] : []),
+  ], [pool, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind]);
   const loose = pool.filter((t) => plan[t.id]?.date !== date);
   const columns = useMemo(() => layoutColumns(blocks), [blocks]);
 
   const savePlan = async (next) => { await api('/settings', { method: 'PUT', body: { todo_plan: next } }); reload(); window.dispatchEvent(new Event('treinos:data')); };
-  const setBlock = (id, patch) => savePlan({ ...plan, [id]: { date, remind: null, ...plan[id], ...patch } });
+  const setBlock = async (id, patch) => {
+    if (id === 'treino') {
+      const next = { date: todayKey, start: wBlock.start, dur: wBlock.dur, remind: wBlock.remind, ...patch };
+      await api('/settings', { method: 'PUT', body: { workout_today: next } });
+      reload(); window.dispatchEvent(new Event('treinos:data')); syncWorkoutPush(next);
+      return;
+    }
+    await savePlan({ ...plan, [id]: { date, remind: null, ...plan[id], ...patch } });
+  };
   const unplan = (id) => { const next = { ...plan }; delete next[id]; return savePlan(next); };
   const place = (t, at = null) => setBlock(t.id, { date, ...fitBlock({ start: at ?? nextFreeSlot(blocks, tomorrow ? 8 * 60 : now), dur: 30 }) });
 
@@ -102,7 +122,7 @@ export default function Agenda() {
     if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: null, ...fitBlock({ start: draftAt ?? nextFreeSlot(blocks, tomorrow ? 8 * 60 : now), dur: 30 }) } });
     setDraftAt(null);
   };
-  const editingBlock = blocks.find((b) => b.id === editing);
+  const editingBlock = blocks.find((b) => b.id === editing && b.todo);
   const hours = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i);
 
   return (
@@ -140,17 +160,19 @@ export default function Agenda() {
             const c = columns.get(b.id) ?? { col: 0, cols: 1 };
             const past = !tomorrow && b.start + b.dur <= now;
             return (
-              <div key={b.id} className={`agenda-block${live?.id === b.id ? ' live' : ''}${past ? ' past' : ''}${b.dur <= 30 ? ' tiny' : ''}`}
+              <div key={b.id} className={`agenda-block${b.workout ? ' workout' : ''}${live?.id === b.id ? ' live' : ''}${past ? ' past' : ''}${b.dur <= 30 ? ' tiny' : ''}`}
                 style={{ top: (b.start - DAY_START) * PX, height: Math.max(26, b.dur * PX - 2), left: `calc(52px + (100% - 58px) * ${c.col / c.cols})`, width: `calc((100% - 58px) / ${c.cols} - 3px)` }}>
                 <button type="button" className="agenda-grip" onPointerDown={start(b, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keyMove(b)}
                   aria-label={`Mover ${b.text}, ${hhmm(b.start)} a ${hhmm(b.start + b.dur)}. Arraste, ou use as setas; com Shift, muda a duração.`}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1.4" /><circle cx="11" cy="3" r="1.4" /><circle cx="5" cy="8" r="1.4" /><circle cx="11" cy="8" r="1.4" /><circle cx="5" cy="13" r="1.4" /><circle cx="11" cy="13" r="1.4" /></svg>
                 </button>
-                <button type="button" className="agenda-body" onClick={() => setEditing(b.id)} aria-label={`Ajustar ${b.text}`}>
+                <button type="button" className="agenda-body" onClick={() => (b.workout ? startWorkout(b.routine_id) : setEditing(b.id))} aria-label={b.workout ? `Iniciar ${b.text}` : `Ajustar ${b.text}`}>
                   <b>{b.text}</b>
-                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}{todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}</span>
+                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.workout ? ' · toque para iniciar' : ''}</span>
                 </button>
-                <button type="button" className="agenda-check" onClick={() => todos.toggle(b.todo)} aria-label={`Concluir: ${b.text}`}><span className="check" /></button>
+                {b.workout
+                  ? <span className="agenda-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg></span>
+                  : <button type="button" className="agenda-check" onClick={() => todos.toggle(b.todo)} aria-label={`Concluir: ${b.text}`}><span className="check" /></button>}
                 <div className="agenda-resize" onPointerDown={start(b, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="separator" aria-label={`Esticar ${b.text}`} />
               </div>
             );

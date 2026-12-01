@@ -7,6 +7,8 @@ import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
 import { BodyFigure } from '../components/BodyMap.jsx';
 import { routineFocus, useLibrary } from '../library.js';
+import { workoutBlock } from '../data/today.js';
+import { hhmm } from '../data/plan.js';
 import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
 
@@ -85,7 +87,7 @@ function Templates({ onDone, onError }) {
  * Semana de treino em trilha vertical: uma linha por treino da semana e, no dia de hoje, um bloco em destaque
  * com o botão de iniciar. Tocar em um treino de outro dia troca a rotina daquele dia.
  */
-function WeekTrail({ routines, schedule, workouts, active, onStart, onChanged }) {
+function WeekTrail({ routines, schedule, workouts, active, onStart, onChanged, time }) {
   const [editing, setEditing] = useState(null); // dia da semana em edição, ou 'all'
   const days = Object.fromEntries((schedule ?? []).map((s) => [s.weekday, s.routine_id]));
   const monday = startOfWeek(new Date());
@@ -117,7 +119,7 @@ function WeekTrail({ routines, schedule, workouts, active, onStart, onChanged })
     return (
       <div className={`trail-today${rows.slice(0, todayIdx).some((x) => x.routine || x.done) ? ' linked' : ''}${rows.slice(todayIdx + 1).some((x) => x.routine || x.done) ? ' has-next' : ''}`} key="hoje">
         <div className={`trail-hero${todayRow.done && !active ? ' done' : ''}`}>
-          <span className="k">Hoje · {WEEKDAYS_LONG[todayDow].toLowerCase()}</span>
+          <span className="k">Hoje · {WEEKDAYS_LONG[todayDow].toLowerCase()}{time && !todayRow.done && !active ? ` · ${time}` : ''}</span>
           <b>{title}</b>
           <span className="s">{sub}</span>
           <div className="row wrap">
@@ -198,7 +200,7 @@ export function Routines() {
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {msg && <p className="banner" role="status">{msg}</p>}
 
-      {routines?.length > 0 && <WeekTrail routines={routines} schedule={schedule} workouts={workouts} active={active} onStart={start} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />}
+      {routines?.length > 0 && <WeekTrail routines={routines} schedule={schedule} workouts={workouts} active={active} onStart={start} time={(() => { const b = workoutBlock({ prefs, routine: todayRoutine, today: dateKey(new Date()), trained }); return b ? hhmm(b.start) : ''; })()} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />}
       {routines?.length === 0 && <div><button className="btn" onClick={() => start(null)}>Treino livre</button></div>}
 
       <div className="stack tight">

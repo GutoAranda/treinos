@@ -69,6 +69,17 @@ function Training() {
   };
   return (
     <Section title="Treino e rotina do dia" hint="ciclo, deload, RIR, horário do checkout">
+      <div className="row wrap">
+        <label className="field grow">Horário padrão do treino
+          <input type="time" step={900} value={prefs.workout_default?.time ?? ''} onChange={(e) => save({ workout_default: { ...prefs.workout_default, time: e.target.value } })} />
+        </label>
+        <label className="field grow">Lembrete do treino
+          <select value={prefs.workout_default?.remind ?? ''} onChange={(e) => save({ workout_default: { ...prefs.workout_default, remind: e.target.value === '' ? null : Number(e.target.value) } })}>
+            <option value="">Sem lembrete</option><option value={0}>Na hora</option><option value={10}>10 min antes</option><option value={15}>15 min antes</option><option value={30}>30 min antes</option><option value={60}>1 hora antes</option>
+          </select>
+        </label>
+      </div>
+      <p className="muted small">Em dia de treino, ele entra na agenda nesse horário. O check-in da manhã pergunta a hora de hoje e, se você mudar, vale a do check-in. Deixe o horário vazio para não agendar sozinho.</p>
       <label className="field">Ciclo de treino
         <select value={prefs.cycle?.preset ?? ''} onChange={(e) => api('/training/cycle', { method: 'POST', body: { preset: e.target.value } }).then(reload)}>
           <option value="">Sem ciclo (o app só sugere o deload)</option>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { dueReminders, hhmm } from '../data/plan.js';
+import { workoutBlock } from '../data/today.js';
 import { dateKey } from '../util.js';
 
 const STORE = 'treinos.lembretes';
@@ -22,6 +23,11 @@ export default function PlanReminders() {
         const now = new Date().getHours() * 60 + new Date().getMinutes();
         const byId = new Map(todos.filter((t) => !t.done).map((t) => [String(t.id), t]));
         const blocks = Object.entries(prefs.todo_plan ?? {}).filter(([id, p]) => p.date === today && byId.has(id)).map(([id, p]) => ({ ...p, key: `${id}@${p.start}`, text: byId.get(id).text }));
+        // O treino de hoje também é um compromisso com lembrete.
+        const [schedule, routines, workouts] = await Promise.all([api('/schedule'), api('/routines'), api('/workouts')]);
+        const routine = routines.find((r) => r.id === schedule.find((x) => x.weekday === new Date().getDay())?.routine_id);
+        const w = workoutBlock({ prefs, routine, today, trained: workouts.some((x) => dateKey(x.started_at) === today) });
+        if (w) blocks.push({ ...w, key: `treino@${w.start}`, text: `Treino: ${w.text}` });
         const fired = firedToday(today);
         const due = dueReminders(blocks, now, fired);
         if (!due.length || !alive) return;

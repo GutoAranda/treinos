@@ -6,6 +6,9 @@ import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
 import { HabitsToday, MedsToday } from './Health.jsx';
 import { TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
+import { fitBlock, fromHhmm, hhmm } from '../data/plan.js';
+import { routineMinutes } from '../data/today.js';
+import { syncWorkoutPush } from '../push-sync.js';
 
 const MOODS = [
   { v: 3, name: 'Elevação grave' },
@@ -73,6 +76,17 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const todos = useTodos();
   const { data: meds } = useLoad('/medications');
   const { data: habits } = useLoad('/habits');
+  // Treino de hoje como compromisso: o check-in define a hora (ou que hoje não há treino).
+  const { data: schedule } = useLoad('/schedule');
+  const { data: routines } = useLoad('/routines');
+  const { data: workouts } = useLoad('/workouts');
+  const { data: prefs } = useLoad('/settings');
+  const todayRoutine = isToday ? (routines ?? []).find((r) => r.id === (schedule ?? []).find((x) => x.weekday === new Date().getDay())?.routine_id) : null;
+  const trainedToday = (workouts ?? []).some((w) => dateKey(w.started_at) === date);
+  const askWorkout = morning && !!todayRoutine && !trainedToday && !!prefs;
+  const [wk, setWk] = useState(null); // { time: 'HH:MM', remind, skip }
+  const saved = prefs?.workout_today?.date === date ? prefs.workout_today : null;
+  const workout = wk ?? { time: saved?.start != null ? hhmm(saved.start) : (prefs?.workout_default?.time || '18:00'), remind: saved ? saved.remind ?? null : prefs?.workout_default?.remind ?? null, skip: !!saved?.skip };
   const hasMeds = (meds ?? []).some((m) => m.active);
   const hasHabits = (habits ?? []).some((h) => h.active);
   // A tela de sobras só existe se havia algo aberto quando o checkout começou (não some no meio do caminho).
@@ -82,6 +96,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const steps = useMemo(() => (morning ? [
     { key: 'sleep', title: 'Quanto você dormiu?', optional: true },
     { key: 'wake', title: 'Como você acordou?', optional: true },
+    ...(askWorkout ? [{ key: 'workout', title: 'A que horas você treina hoje?', hint: `${todayRoutine.name} · cerca de ${routineMinutes(todayRoutine)} min. O treino entra na sua agenda nesse horário.`, optional: true }] : []),
     ...(isToday ? [{ key: 'todos', title: 'O que ficou para hoje', hint: 'O que você anotou ontem à noite. Dá para acrescentar ou descartar.', optional: true }] : []),
     ...(isToday && hasMeds ? [{ key: 'routine', title: 'Medicações de hoje', hint: 'Marque as doses que já tomou.', optional: true }] : []),
   ] : [
@@ -98,7 +113,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     ...(isToday ? [{ key: 'tomorrow', title: 'O que fica para amanhã?', hint: 'Tire da cabeça. Amanhã cedo o app mostra de volta.', optional: true }] : []),
     ...(isToday && (hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: 'Medicações e hábitos de hoje.', optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
-  ]), [morning, mixed, isToday, hasMeds, hasHabits, hadOpen]);
+  ]), [morning, mixed, isToday, hasMeds, hasHabits, hadOpen, askWorkout, todayRoutine?.id]);
   const step = steps[Math.min(i, steps.length - 1)];
   const last = i >= steps.length - 1;
   const computed = sleepBetween(a.bed_time, a.wake_time);
@@ -128,6 +143,12 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     setBusy(true);
     try {
       if (morning) await api('/checkin', { method: 'POST', body: { date, sleep_hours: sleep, bed_time: a.bed_time, wake_time: a.wake_time, wake_feeling: a.wake_feeling } });
+      if (morning && askWorkout) {
+        const start = fromHhmm(workout.time);
+        const block = workout.skip || start == null ? { date, skip: true } : { date, ...fitBlock({ start, dur: routineMinutes(todayRoutine) }), remind: workout.remind };
+        await api('/settings', { method: 'PUT', body: { workout_today: block } });
+        if (!block.skip) syncWorkoutPush(block);
+      }
       else await api('/mood', { method: 'POST', body: { ...a, alcohol: !!a.alcohol, date } });
       onSaved();
     } catch (x) { setError(x.message); setBusy(false); }
@@ -197,6 +218,22 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
               ) : <button type="button" className="disclose" onClick={() => setTimes(true)}>Informar horário de dormir e acordar</button>}
             </div>
           )}
+          {step.key === 'workout' && (
+            <div className="stack">
+              {!workout.skip && (
+                <>
+                  <label className="field">Horário<input type="time" step={900} value={workout.time} onChange={(e) => { setTouched(true); setWk({ ...workout, time: e.target.value }); }} style={{ fontSize: '1.4rem', fontWeight: 700, textAlign: 'center' }} /></label>
+                  <label className="field">Lembrete
+                    <select value={workout.remind ?? ''} onChange={(e) => { setTouched(true); setWk({ ...workout, remind: e.target.value === '' ? null : Number(e.target.value) }); if (e.target.value !== '' && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }}>
+                      <option value="">Sem lembrete</option><option value={0}>Na hora</option><option value={10}>10 min antes</option><option value={15}>15 min antes</option><option value={30}>30 min antes</option><option value={60}>1 hora antes</option>
+                    </select>
+                  </label>
+                </>
+              )}
+              <button type="button" className="disclose" onClick={() => { setTouched(true); setWk({ ...workout, skip: !workout.skip }); }}>{workout.skip ? 'Vou treinar hoje, sim' : 'Hoje não vou treinar'}</button>
+              {workout.skip && <p className="muted">Sem treino hoje: ele sai da agenda e o app não lembra.</p>}
+            </div>
+          )}
           {step.key === 'todos' && (
             <>
               {todos.loaded && todos.open.length + todos.doneToday.length === 0 && <p className="empty">Nada pendente para hoje.</p>}
@@ -240,7 +277,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
         <div className="flow-foot">
           {last
             ? <button type="button" className="btn primary block" onClick={finish} disabled={busy || !canAdvance}>{busy ? 'Salvando…' : `Concluir ${name}`}</button>
-            : <button type="button" className="btn primary block" onClick={next} disabled={!canAdvance}>{step.optional && !answered[step.key] && !['todos', 'leftover', 'tomorrow', 'routine'].includes(step.key) ? 'Pular' : 'Próxima'}</button>}
+            : <button type="button" className="btn primary block" onClick={next} disabled={!canAdvance}>{step.optional && !answered[step.key] && !['todos', 'leftover', 'tomorrow', 'routine', 'workout'].includes(step.key) ? 'Pular' : 'Próxima'}</button>}
         </div>
       </div>
     </div>

@@ -7,7 +7,8 @@ import { useMeasureStatus } from '../components/MeasureReminder.jsx';
 import { useTodos } from '../components/Todos.jsx';
 import { useHealthRows } from '../components/HealthInsights.jsx';
 import { attentionSignals, habitStatus, stockLeft } from '../data/health-insights.js';
-import { nextAction } from '../data/today.js';
+import { nextAction, workoutBlock } from '../data/today.js';
+import { hhmm } from '../data/plan.js';
 import { fromHhmm } from '../data/plan.js';
 import { fmtHours } from '../util.js';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
@@ -109,8 +110,11 @@ export default function Home() {
   const blocks = todos.open.filter((t) => plan[t.id]?.date === todayKey).map((t) => ({ id: t.id, text: t.text, start: plan[t.id].start, dur: plan[t.id].dur }));
   const todoTotal = todos.open.length + todos.doneToday.length;
 
+  // O treino de hoje como compromisso com horário (check-in ou padrão dos Ajustes).
+  const wBlock = ready ? workoutBlock({ prefs, routine, today: todayKey, trained }) : null;
+  const skipped = prefs?.workout_today?.date === todayKey && !!prefs.workout_today.skip;
   const action = ready ? nextAction({
-    now, checkoutHour: prefs.checkout_hour ?? 17, active, inDone, outDone, blocks, doses, trained, todos: todos.open,
+    now, checkoutHour: prefs.checkout_hour ?? 17, active, inDone, outDone, blocks, doses, trained, todos: todos.open, workout: wBlock, skipped,
     plan: routine ? { routine_id: routine.id, name: routine.name, detail: `${routine.exercises.length} exercícios` } : null,
   }) : null;
   const act = async () => {
@@ -171,7 +175,7 @@ export default function Home() {
             <a className="tile" href="#/rotinas">
               <span className="t">Treino<span aria-hidden="true">›</span></span>
               <b className="truncate">{trained ? 'Feito' : routine ? routine.name.split(/\s*[·—–]\s*/)[0] : 'Dia livre'}</b>
-              <span className="s">{trained ? 'treino de hoje concluído' : routine ? `${routine.exercises.length} exercícios` : 'nada planejado'}</span>
+              <span className="s">{trained ? 'treino de hoje concluído' : skipped ? 'hoje sem treino' : routine ? `${wBlock ? `às ${hhmm(wBlock.start)} · ` : ''}${routine.exercises.length} exercícios` : 'nada planejado'}</span>
             </a>
             <a className="tile" href="#/pendencias">
               <span className="t">Pendências<span aria-hidden="true">›</span></span>
