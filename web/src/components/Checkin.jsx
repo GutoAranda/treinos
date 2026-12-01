@@ -31,8 +31,8 @@ export const PRODUCTIVITY = [
 const labelOf = (options, v) => options.find((o) => o.value === v)?.label.toLowerCase();
 const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, energy: null, bed_time: '', wake_time: '', sleep_hours: null, alcohol: null, note: '', wake_feeling: null, productivity: null };
 const noon = (date) => `${date}T12:00`;
-const moodColor = (v) => (v < 0 ? 'var(--down)' : v > 0 ? 'var(--up)' : 'var(--accent)');
-const moodOf = (m) => (m.depression > 0 && m.elevation > 0 ? null : m.elevation - m.depression);
+export const moodColor = (v) => (v < 0 ? 'var(--down)' : v > 0 ? 'var(--up)' : 'var(--accent)');
+export const moodOf = (m) => (m.depression > 0 && m.elevation > 0 ? null : m.elevation - m.depression);
 export const moodTitle = (m) => (moodOf(m) === null ? 'Estado misto' : MOODS.find((x) => x.v === moodOf(m)).name);
 
 /** Lista de opções grandes; tocar em uma responde a pergunta. */

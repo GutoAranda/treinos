@@ -1,102 +1,104 @@
 import { adherence } from '../data/logic.js';
 import { dateKey, fmtShort } from '../util.js';
-import { moodSummary } from './Health.jsx';
 
 const noon = (date) => `${date}T12:00`;
-const W = 340, L = 34, R = 6;
+const W = 340, L = 62, R = 6;
+const SHORT_NIGHT = 6;
 
 /**
- * Visão combinada, dia a dia: humor (elevação para cima, depressão para baixo), horas de sono,
- * horário de dormir/acordar, doses de medicação tomadas e dias de treino.
- * Linhas tracejadas verticais marcam mudanças de medicação.
+ * Linha do tempo da saúde, dia a dia, em faixas separadas e rotuladas por extenso:
+ * humor (elevação para cima, depressão para baixo), horas de sono, medicação e treino.
+ * Com onSelect, tocar em um dia o destaca; o detalhe é mostrado por quem usa o gráfico.
  */
-export default function MoodChart({ days, entries = [], meds = [], logs = [], workouts = [], events = [] }) {
+export default function MoodChart({ days, entries = [], meds = [], logs = [], workouts = [], events = [], selected = null, onSelect }) {
   const byDate = new Map(entries.map((m) => [m.date, m]));
   const trained = new Set(workouts.map((w) => dateKey(w.started_at)));
-  const hasWindow = entries.some((m) => m.bed_time && m.wake_time && days.includes(m.date));
   const hasMeds = meds.some((m) => !m.as_needed);
+  const changes = new Set(events.map((e) => e.date));
   const n = days.length;
   const slot = (W - L - R) / n;
-  const bw = Math.max(1.5, slot * 0.7);
+  const bw = Math.min(14, Math.max(1.6, slot * 0.68));
   const x = (i) => L + slot * i + (slot - bw) / 2;
+  const cx = (i) => L + slot * i + slot / 2;
 
-  // Faixas empilhadas; cada uma só aparece se houver o que mostrar.
-  const mid = 50, unit = 13;
-  let y = mid + 3 * unit + 14;
-  const sleep = { top: y, h: 40, max: 12 }; y += sleep.h + 20;
-  const win = hasWindow ? { top: y, h: 44 } : null; if (win) y += win.h + 12;
-  const medRow = hasMeds ? y + 5 : null; if (hasMeds) y += 16;
-  const gymRow = y + 5; y += 16;
+  // Faixas empilhadas, cada uma com seu título à esquerda.
+  const unit = 11;
+  const mood = { top: 24, mid: 24 + 3 * unit, bottom: 24 + 6 * unit };
+  const sleep = { top: mood.bottom + 34, h: 44, max: 12 };
+  let y = sleep.top + sleep.h + 22;
+  const medRow = hasMeds ? y : null; if (hasMeds) y += 20;
+  const gymRow = y; y += 16;
   const H = y + 14;
+  const sleepY = (hours) => sleep.top + sleep.h * (1 - Math.min(sleep.max, hours) / sleep.max);
+  const dot = Math.min(3.6, Math.max(1.4, slot * 0.34));
 
-  // Janela de sono: eixo das 18h às 14h do dia seguinte.
-  const fromEvening = (t) => ((Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - 18 * 60 + 1440) % 1440) / (20 * 60);
-  const label = (text, yy) => <text x={L - 4} y={yy + 3} textAnchor="end">{text}</text>;
+  const title = (text, yy) => <text className="band" x={0} y={yy + 3.5}>{text}</text>;
+  const tick = (text, yy) => <text x={L - 5} y={yy + 3.5} textAnchor="end">{text}</text>;
   const ticks = [...new Set([0, Math.round((n - 1) / 3), Math.round(((n - 1) * 2) / 3), n - 1])];
+  const sel = selected ? days.indexOf(selected) : -1;
 
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Humor, sono, medicações e treinos em ${n} dias`}>
-      {[-3, 0, 3].map((v) => <line key={v} className="grid" x1={L} x2={W - R} y1={mid - v * unit} y2={mid - v * unit} />)}
-      {label('+3', mid - 3 * unit)}{label('0', mid)}{label('−3', mid + 3 * unit)}
+    <svg className="chart timeline" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Humor, sono, medicação e treinos em ${n} dias`}>
+      {sel >= 0 && <rect className="sel" x={L + slot * sel} y={16} width={slot} height={H - 32} rx={Math.min(4, slot / 2)} />}
 
-      <line className="grid" x1={L} x2={W - R} y1={sleep.top + sleep.h} y2={sleep.top + sleep.h} />
-      <line className="grid" x1={L} x2={W - R} y1={sleep.top + sleep.h * (1 - 8 / sleep.max)} y2={sleep.top + sleep.h * (1 - 8 / sleep.max)} strokeDasharray="2 3" />
-      {label('8h', sleep.top + sleep.h * (1 - 8 / sleep.max))}{label('sono', sleep.top + sleep.h)}
+      {title('Humor', mood.top - 14)}
+      <line className="grid" x1={L} x2={W - R} y1={mood.top} y2={mood.top} strokeDasharray="2 3" />
+      <line className="grid strong" x1={L} x2={W - R} y1={mood.mid} y2={mood.mid} />
+      <line className="grid" x1={L} x2={W - R} y1={mood.bottom} y2={mood.bottom} strokeDasharray="2 3" />
+      {tick('elevação', mood.top + 8)}{tick('estável', mood.mid)}{tick('depressão', mood.bottom - 8)}
 
-      {win && (
-        <>
-          {[0, 0.3, 0.6, 1].map((f) => <line key={f} className="grid" x1={L} x2={W - R} y1={win.top + win.h * f} y2={win.top + win.h * f} strokeDasharray={f === 0 || f === 1 ? undefined : '2 3'} />)}
-          {label('18h', win.top)}{label('0h', win.top + win.h * 0.3)}{label('6h', win.top + win.h * 0.6)}{label('14h', win.top + win.h)}
-        </>
-      )}
-      {medRow != null && label('med.', medRow)}
-      {label('treino', gymRow)}
+      {title('Sono', sleep.top - 12)}
+      <line className="grid strong" x1={L} x2={W - R} y1={sleep.top + sleep.h} y2={sleep.top + sleep.h} />
+      <line className="grid" x1={L} x2={W - R} y1={sleepY(8)} y2={sleepY(8)} strokeDasharray="2 3" />
+      {tick('8 h', sleepY(8))}{tick('0', sleep.top + sleep.h)}
 
-      {events.map((e) => {
-        const i = days.indexOf(e.date);
-        if (i < 0) return null;
-        return (
-          <line key={e.id} x1={x(i) + bw / 2} x2={x(i) + bw / 2} y1={4} y2={H - 14} stroke="var(--danger)" strokeWidth="1" strokeDasharray="3 3">
-            <title>{`${fmtShort(noon(e.date))} — ${e.medication_name}: ${e.description}`}</title>
-          </line>
-        );
-      })}
+      {medRow != null && title('Medicação', medRow)}
+      {title('Treino', gymRow)}
 
       {days.map((d, i) => {
         const m = byDate.get(d);
         const adh = medRow != null ? adherence(meds, logs, d, d) : null;
-        const hours = m?.sleep_hours == null ? null : Math.min(sleep.max, m.sleep_hours);
-        let bar = null;
-        if (win && m?.bed_time && m?.wake_time) {
-          const a = fromEvening(m.bed_time), b = fromEvening(m.wake_time);
-          if (b > a && b <= 1) bar = <rect x={x(i)} y={win.top + win.h * a} width={bw} height={Math.max(1, win.h * (b - a))} rx="1.5" fill="var(--down)" opacity="0.75" />;
-        }
+        const hours = m?.sleep_hours;
         return (
           <g key={d}>
-            <title>{`${fmtShort(noon(d))}${m ? ` — ${moodSummary(m)}` : ''}${adh?.expected ? ` · Medicação: ${adh.done}/${adh.expected}` : ''}${trained.has(d) ? ' · Treino' : ''}`}</title>
-            {m && m.elevation > 0 && <rect x={x(i)} y={mid - m.elevation * unit} width={bw} height={m.elevation * unit} rx="1.5" fill="var(--up)" />}
-            {m && m.depression > 0 && <rect x={x(i)} y={mid} width={bw} height={m.depression * unit} rx="1.5" fill="var(--down)" />}
-            {m && !m.sleepOnly && m.elevation === 0 && m.depression === 0 && <circle cx={x(i) + bw / 2} cy={mid} r={Math.min(2, bw / 2)} fill="var(--accent)" />}
-            {hours != null && <rect x={x(i)} y={sleep.top + sleep.h * (1 - hours / sleep.max)} width={bw} height={Math.max(1, sleep.h * (hours / sleep.max))} rx="1.5" fill="var(--muted)" />}
-            {bar}
+            {changes.has(d) && <line x1={cx(i)} x2={cx(i)} y1={16} y2={H - 16} stroke="var(--danger)" strokeWidth="1" strokeDasharray="3 3" />}
+            {m && m.elevation > 0 && <rect x={x(i)} y={mood.mid - m.elevation * unit} width={bw} height={m.elevation * unit} rx={Math.min(2, bw / 2)} fill="var(--up)" />}
+            {m && m.depression > 0 && <rect x={x(i)} y={mood.mid} width={bw} height={m.depression * unit} rx={Math.min(2, bw / 2)} fill="var(--down)" />}
+            {m && !m.sleepOnly && m.elevation === 0 && m.depression === 0 && <circle cx={cx(i)} cy={mood.mid} r={Math.min(2.4, dot)} fill="var(--accent)" />}
+            {hours != null && <rect x={x(i)} y={sleepY(hours)} width={bw} height={Math.max(1, sleep.top + sleep.h - sleepY(hours))} rx={Math.min(2, bw / 2)} fill={hours < SHORT_NIGHT ? 'var(--warn)' : 'var(--sleep)'} />}
             {adh?.expected > 0 && (
-              <rect x={x(i)} y={medRow - bw / 2} width={bw} height={bw} rx="1.5"
-                fill={adh.done === adh.expected ? 'var(--accent)' : adh.done > 0 ? 'var(--warn)' : 'none'} stroke={adh.done === 0 ? 'var(--muted)' : 'none'} strokeWidth="0.8" />
+              <circle cx={cx(i)} cy={medRow} r={dot} fill={adh.done === adh.expected ? 'var(--accent)' : adh.done > 0 ? 'var(--warn)' : 'none'} stroke={adh.done === 0 ? 'var(--muted)' : 'none'} strokeWidth="0.9" />
             )}
-            {trained.has(d) && <circle cx={x(i) + bw / 2} cy={gymRow} r={Math.min(3, bw / 2)} fill="var(--accent)" />}
+            {trained.has(d) && <circle cx={cx(i)} cy={gymRow} r={dot} fill="var(--text)" />}
+            {onSelect && (
+              <rect className="hit" x={L + slot * i} y={0} width={slot} height={H - 14} fill="transparent" onClick={() => onSelect(d)}>
+                <title>{fmtShort(noon(d))}</title>
+              </rect>
+            )}
           </g>
         );
       })}
-      {ticks.map((i) => <text key={i} x={x(i) + bw / 2} y={H - 3} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{fmtShort(noon(days[i]))}</text>)}
+      {ticks.map((i) => <text key={i} x={cx(i)} y={H - 3} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{fmtShort(noon(days[i]))}</text>)}
     </svg>
   );
 }
 
-export function ChartLegend() {
-  const sw = (color) => <span style={{ color }}>■</span>;
+/** Legenda em itens separados, na mesma ordem das faixas do gráfico. */
+export function ChartLegend({ meds = true }) {
+  const box = (color) => <i style={{ background: color }} />;
+  const ring = (color, hollow) => <i className="round" style={hollow ? { boxShadow: `inset 0 0 0 1.5px ${color}` } : { background: color }} />;
   return (
-    <p className="small muted">
-      {sw('var(--up)')} elevação · {sw('var(--down)')} depressão e janela de sono · {sw('var(--muted)')} horas de sono · {sw('var(--accent)')} doses completas e treino · {sw('var(--warn)')} doses parciais · <span style={{ color: 'var(--danger)' }}>┆</span> mudança de medicação
-    </p>
+    <ul className="legend" aria-label="Legenda do gráfico">
+      <li>{box('var(--up)')}elevação</li>
+      <li>{box('var(--down)')}depressão</li>
+      <li>{ring('var(--accent)')}estável</li>
+      <li>{box('var(--sleep)')}sono</li>
+      <li>{box('var(--warn)')}menos de {SHORT_NIGHT} h</li>
+      {meds && <li>{ring('var(--accent)')}doses completas</li>}
+      {meds && <li>{ring('var(--warn)')}parciais</li>}
+      {meds && <li>{ring('var(--muted)', true)}nenhuma</li>}
+      <li>{ring('var(--text)')}treino</li>
+      <li><i className="dash" />mudança de medicação</li>
+    </ul>
   );
 }

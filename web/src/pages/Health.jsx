@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
-import Checkin from '../components/Checkin.jsx';
-import { ENERGY, HabitsToday, LEVELS, MedsToday, mergeSleep, moodSummary } from '../components/Health.jsx';
+import Checkin, { moodColor, moodOf, moodTitle, PRODUCTIVITY, WAKE } from '../components/Checkin.jsx';
+import { ENERGY, HabitsToday, MedsToday, mergeSleep } from '../components/Health.jsx';
 import { readAppleSleep } from '../data/apple-health.js';
 import { nightsFromSegments, parseAppleSleep, parseSleepCsv } from '../data/logic.js';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
 import { adherence } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
-import { addDays, dateKey } from '../util.js';
+import { addDays, dateKey, fmtHours } from '../util.js';
 import { ask } from '../components/Dialog.jsx';
 
 const noon = (date) => `${date}T12:00`;
 const fmtDay = (date, opts = { weekday: 'short', day: '2-digit', month: '2-digit' }) => new Date(noon(date)).toLocaleDateString('pt-BR', opts);
-const DAYS = 30;
+const PERIODS = [7, 30, 90];
+const DEGREE = ['nenhuma', 'leve', 'moderada', 'grave']; // irritabilidade e ansiedade são femininas
+const lower = (options, v) => options.find((o) => o.value === v)?.label.toLowerCase();
+const moodBar = (m) => (moodOf(m) === null ? 'linear-gradient(180deg, var(--up) 50%, var(--down) 50%)' : moodColor(moodOf(m)));
 export const lastDays = (n, end = new Date()) => Array.from({ length: n }, (_, i) => dateKey(addDays(end, i - n + 1)));
 
 function download(name, type, text) {
@@ -50,51 +53,122 @@ function exportIcs(meds) {
   download('lembretes-medicacoes.ics', 'text/calendar;charset=utf-8', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//treinos//pt-BR', ...events, 'END:VCALENDAR'].join('\r\n'));
 }
 
-function Overview({ version }) {
-  const days = useMemo(() => lastDays(DAYS), []);
+/** Resumo do período, linha do tempo e o detalhe do dia tocado no gráfico. */
+function Overview({ version, onOpen }) {
+  const [period, setPeriod] = useState(30);
+  const days = useMemo(() => lastDays(period), [period]);
+  const [picked, setPicked] = useState(null);
   const { data: entries } = useLoad('/mood', [version]);
   const { data: meds } = useLoad('/medications', [version]);
-  const { data: logs } = useLoad(`/medication-logs?since=${days[0]}`, [version]);
+  const { data: logs } = useLoad(`/medication-logs?since=${lastDays(90)[0]}`, [version]);
   const { data: events } = useLoad('/medication-events', [version]);
   const { data: workouts } = useLoad('/workouts');
   const { data: sleep } = useLoad('/sleep', [version]);
+  const { data: dayLogs } = useLoad('/days', [version]);
+  const merged = useMemo(() => mergeSleep(entries, sleep), [entries, sleep]);
+  const inPeriod = merged.filter((m) => m.date >= days[0]);
+  const moods = inPeriod.filter((m) => !m.sleepOnly);
+  const nights = inPeriod.filter((m) => m.sleep_hours != null);
+  const stable = moods.filter((m) => m.depression === 0 && m.elevation === 0).length;
+  const adh = meds && logs ? adherence(meds, logs, days[0], days.at(-1)) : null;
+  const hasMeds = (meds ?? []).some((m) => !m.as_needed);
+  // Dia em destaque: o tocado, ou o mais recente com algum registro.
+  const selected = picked && days.includes(picked) ? picked : (inPeriod.at(-1)?.date ?? days.at(-1));
+  const m = merged.find((e) => e.date === selected);
+  const log = (dayLogs ?? []).find((d) => d.date === selected);
+  const dayAdh = hasMeds && logs ? adherence(meds, logs, selected, selected) : null;
+  const trained = (workouts ?? []).filter((w) => dateKey(w.started_at) === selected);
+  const changes = (events ?? []).filter((e) => e.date === selected);
+  const facts = [
+    m?.sleep_hours != null && `${fmtHours(m.sleep_hours)} h de sono${m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}`,
+    log?.wake_feeling != null && `acordou ${lower(WAKE, log.wake_feeling)}`,
+    m && !m.sleepOnly && m.irritability > 0 && `irritabilidade ${DEGREE[m.irritability]}`,
+    m && !m.sleepOnly && m.anxiety > 0 && `ansiedade ${DEGREE[m.anxiety]}`,
+    m?.energy != null && `energia ${ENERGY[m.energy + 2].label.toLowerCase()}`,
+    log?.productivity != null && `produtividade ${lower(PRODUCTIVITY, log.productivity)}`,
+    m?.alcohol && 'álcool/substâncias',
+    dayAdh?.expected > 0 && `medicação ${dayAdh.done}/${dayAdh.expected}`,
+    ...trained.map((w) => `treino: ${w.name}`),
+  ].filter(Boolean);
+
   return (
-    <section className="card stack">
+    <section className="card stack" aria-label="Visão do período">
       <div className="card-title">
-        <h2>Últimos {DAYS} dias</h2>
-        <a className="btn sm" href="#/saude/relatorio">Relatório</a>
+        <h2>Visão geral</h2>
+        <div className="seg sm" role="group" aria-label="Período">
+          {PERIODS.map((p) => <button key={p} type="button" className={period === p ? 'on' : ''} aria-pressed={period === p} onClick={() => setPeriod(p)}>{p} dias</button>)}
+        </div>
       </div>
-      <MoodChart days={days} entries={mergeSleep(entries, sleep)} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} />
-      <ChartLegend />
+
+      <div className="tiles">
+        <div><b>{moods.length}<small>/{period}</small></b><span>dias com registro</span></div>
+        <div><b>{moods.length ? stable : '–'}</b><span>dias de humor estável</span></div>
+        <div><b>{nights.length ? `${fmtHours(Math.round((nights.reduce((a, n) => a + Number(n.sleep_hours), 0) / nights.length) * 10) / 10)} h` : '–'}</b><span>sono médio</span></div>
+        {hasMeds && <div><b>{adh?.percent != null ? `${adh.percent}%` : '–'}</b><span>das doses tomadas</span></div>}
+      </div>
+
+      {entries && inPeriod.length === 0
+        ? <p className="empty">Sem registros neste período. Os dias aparecem aqui conforme você faz o check-in e o checkout.</p>
+        : (
+          <>
+            <MoodChart days={days} entries={merged} meds={meds ?? []} logs={logs ?? []} workouts={workouts ?? []} events={events ?? []} selected={selected} onSelect={setPicked} />
+            <div className="day-detail" aria-live="polite">
+              <div className="row" style={{ gap: 12, alignItems: 'stretch' }}>
+                {m && !m.sleepOnly && <i className="mood-chip" style={{ background: moodBar(m), height: 'auto' }} />}
+                <div className="grow">
+                  <p className="eyebrow" data-cap="">{fmtDay(selected, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+                  <b>{m && !m.sleepOnly ? moodTitle(m) : 'Sem registro de humor'}</b>
+                  {facts.length > 0 && <p className="muted small" data-cap="">{facts.join(' · ')}</p>}
+                  {changes.map((e) => <p key={e.id} className="small" style={{ color: 'var(--danger)' }}>Mudança de medicação: {e.medication_name}, {e.description}</p>)}
+                  {m?.note && <p className="small">{m.note}</p>}
+                </div>
+              </div>
+              <button className="btn sm" onClick={() => onOpen(selected)}>Abrir este dia</button>
+            </div>
+            <p className="muted small">Toque em um dia do gráfico para ver o detalhe.</p>
+            <ChartLegend meds={hasMeds} />
+          </>
+        )}
+      <a className="btn block" href="#/saude/relatorio">Relatório para a consulta</a>
     </section>
   );
 }
 
-/** Registros recentes de humor; tocar em um dia abre esse dia no check-in. */
+/** Dias registrados, do mais recente ao mais antigo; tocar em um dia o abre para edição. */
 function Records({ version, onPick, onChange }) {
   const { data: entries } = useLoad('/mood', [version]);
-  const recent = [...(entries ?? [])].reverse().slice(0, 10);
+  const { data: sleep } = useLoad('/sleep', [version]);
+  const [all, setAll] = useState(false);
   if (!entries?.length) return null;
+  const list = mergeSleep(entries, sleep).filter((m) => !m.sleepOnly).reverse();
+  const shown = all ? list.slice(0, 60) : list.slice(0, 7);
   return (
-    <section className="card stack tight">
-      <div className="card-title">
-        <h2>Registros</h2>
-        <button className="btn sm" onClick={() => exportCsv(entries)}>Exportar CSV</button>
-      </div>
+    <section className="card stack tight" aria-label="Dias registrados">
+      <div className="card-title"><h2>Dias registrados</h2><span className="tag tabnum">{list.length}</span></div>
       <div className="list">
-        {recent.map((m) => (
-          <div key={m.id} className="list-item">
-            <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0 }} onClick={() => onPick(m.date)} title="Editar este dia">
-              <b className="tabnum" data-cap="">{fmtDay(m.date)}</b>
-              <span className="muted small" style={{ display: 'block' }}>
-                {moodSummary(m)}{m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}{m.irritability ? ` · Irritabilidade: ${LEVELS[m.irritability].toLowerCase()}` : ''}{m.anxiety ? ` · Ansiedade: ${LEVELS[m.anxiety].toLowerCase()}` : ''}{m.energy != null ? ` · Energia: ${ENERGY[m.energy + 2].label.toLowerCase()}` : ''}{m.alcohol ? ' · Álcool/substâncias' : ''}
-              </span>
-              {m.note && <span className="small" style={{ display: 'block' }}>{m.note}</span>}
-            </button>
-            <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (await ask('Excluir este registro de humor?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
-          </div>
-        ))}
+        {shown.map((m) => {
+          const flags = [
+            m.sleep_hours != null && `${fmtHours(m.sleep_hours)} h de sono`,
+            m.irritability > 0 && 'irritabilidade',
+            m.anxiety > 0 && 'ansiedade',
+            m.alcohol && 'álcool/substâncias',
+          ].filter(Boolean);
+          return (
+            <div key={m.id} className="list-item">
+              <button className="record grow" onClick={() => onPick(m.date)} aria-label={`Abrir ${fmtDay(m.date)}`}>
+                <i className="mood-chip" style={{ background: moodBar(m) }} />
+                <span className="grow">
+                  <span className="row between" style={{ gap: 8 }}><b>{moodTitle(m)}</b><span className="muted small tabnum" data-cap="">{fmtDay(m.date)}</span></span>
+                  {flags.length > 0 && <span className="muted small" data-cap="" style={{ display: 'block' }}>{flags.join(' · ')}</span>}
+                  {m.note && <span className="small truncate" style={{ display: 'block' }}>{m.note}</span>}
+                </span>
+              </button>
+              <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (await ask('Excluir o registro de humor deste dia?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
+            </div>
+          );
+        })}
       </div>
+      {list.length > 7 && <button className="btn sm" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Mostrar mais (${Math.min(60, list.length) - 7})`}</button>}
     </section>
   );
 }
@@ -205,11 +279,8 @@ function Medications({ version, bump }) {
       <div className="stack">
       <MedsToday version={version} onChange={bump} />
       {week?.percent != null && (
-        <div className="stat"><b>{week.percent}%</b><span>das doses com horário fixo tomadas nos últimos 7 dias ({week.done} de {week.expected})</span></div>
+        <p className="muted small" style={{ padding: '0 4px' }}><b style={{ color: 'var(--text)' }}>{week.percent}%</b> das doses com horário fixo tomadas nos últimos 7 dias ({week.done} de {week.expected}).</p>
       )}
-      <MedicationHistory version={version} onChange={bump} />
-      </div>
-      <div className="stack">
       <div className="card-title">
         <h2>Minhas medicações</h2>
         <button className="btn sm primary" onClick={() => setEditing('new')}>+ Nova</button>
@@ -234,6 +305,9 @@ function Medications({ version, bump }) {
           </div>
         </div>
       )))}
+      </div>
+      <div className="stack">
+      <MedicationHistory version={version} onChange={bump} />
       {scheduled && (
         <div className="card flat stack">
           <h2>Alarmes pelo calendário</h2>
@@ -312,8 +386,8 @@ function SleepImport({ onChange }) {
     setBusy('');
   };
   return (
-    <section className="card stack">
-      <div className="card-title"><h2>Sono do relógio ou celular</h2>{sleep?.length > 0 && <span className="tag">{sleep.length} noites</span>}</div>
+    <div className="stack tight">
+      <div className="row between"><b>Importar sono do relógio ou celular</b>{sleep?.length > 0 && <span className="tag">{sleep.length} noites</span>}</div>
       <p className="muted small">Traga o sono já medido, em vez de digitar. As noites importadas entram no gráfico e já vêm preenchidas no check-in da manhã. O arquivo é lido neste aparelho e não é enviado a lugar nenhum.</p>
       <div className="row wrap">
         <select className="select-inline" value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="Período a importar">
@@ -330,11 +404,30 @@ function SleepImport({ onChange }) {
         <p style={{ marginTop: 6 }}><b>iPhone / Apple Watch:</b> app Saúde → sua foto no canto → "Exportar Todos os Dados de Saúde". Escolha aqui o arquivo .zip gerado (pode ser grande; a leitura leva de segundos a alguns minutos).</p>
         <p style={{ marginTop: 6 }}><b>Outros aparelhos:</b> um arquivo .csv com as colunas <code>data;deitou;acordou;horas</code>, uma noite por linha (ex.: <code>30/11/2026;23:30;07:00;7,5</code>).</p>
       </details>
-    </section>
+    </div>
   );
 }
 
-const TABS = [['', 'Humor'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Medidas']];
+/** Tarefas raras (importar e exportar), recolhidas para não disputar espaço com o dia a dia. */
+function DataTools({ version, onChange }) {
+  const { data: entries } = useLoad('/mood', [version]);
+  return (
+    <details className="card fold">
+      <summary><h2>Importar e exportar</h2><span className="muted small">sono, planilha</span></summary>
+      <div className="stack" style={{ marginTop: 14 }}>
+        <SleepImport onChange={onChange} />
+        <hr />
+        <div className="stack tight">
+          <b>Exportar registros de humor</b>
+          <p className="muted small">Planilha (.csv) com todos os dias registrados, para abrir no Excel ou enviar a quem acompanha você.</p>
+          <div><button className="btn sm" disabled={!entries?.length} onClick={() => exportCsv(entries)}>Baixar planilha</button></div>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+const TABS = [['', 'Diário'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Medidas']];
 
 export default function Health({ tab = '' }) {
   // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).
@@ -342,6 +435,7 @@ export default function Health({ tab = '' }) {
   const [date, setDate] = useState(dateKey(new Date()));
   const bump = () => setVersion((v) => v + 1);
   const current = TABS.some(([t]) => t === tab) ? tab : '';
+  const openDay = (d) => { setDate(d); document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   return (
     <>
       <header className="stack tight">
@@ -352,13 +446,15 @@ export default function Health({ tab = '' }) {
       </header>
 
       {current === '' && (
-        <div className="cols side">
-          <div className="stack">
-            <Overview version={version} />
-            <SleepImport onChange={bump} />
-            <Records version={version} onChange={bump} onPick={(d) => { setDate(d); document.getElementById('checkin')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
+        <div className="cols side health">
+          <div className="stack h-day">
+            <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
           </div>
-          <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
+          <div className="stack h-main">
+            <Overview version={version} onOpen={openDay} />
+            <Records version={version} onChange={bump} onPick={openDay} />
+            <DataTools version={version} onChange={bump} />
+          </div>
         </div>
       )}
       {current === 'medicacoes' && <div className="cols even"><Medications version={version} bump={bump} /></div>}
