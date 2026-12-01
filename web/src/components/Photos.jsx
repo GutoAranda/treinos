@@ -5,14 +5,13 @@ import { ask } from './Dialog.jsx';
 
 const br = (date) => new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: '2-digit' });
 
-function Thumb({ id, alt, onClick, selected }) {
+export function Thumb({ id, alt, onClick, selected }) {
   const [src, setSrc] = useState(null);
   useEffect(() => { let alive = true; getPhoto(id).then((d) => alive && setSrc(d)); return () => { alive = false; }; }, [id]);
-  return (
-    <button type="button" className={`photo${selected ? ' on' : ''}`} onClick={onClick} aria-pressed={selected} aria-label={alt}>
-      {src ? <img src={src} alt="" loading="lazy" /> : <span className="skeleton" />}
-    </button>
-  );
+  const inner = src ? <img src={src} alt={onClick ? '' : alt} loading="lazy" /> : <span className="skeleton" />;
+  // Sem ação, é só a imagem (pode ficar dentro de outro botão).
+  if (!onClick) return <span className="photo">{inner}</span>;
+  return <button type="button" className={`photo${selected ? ' on' : ''}`} onClick={onClick} aria-pressed={selected} aria-label={alt}>{inner}</button>;
 }
 
 /** Fotos de progresso: guardar por data e comparar duas lado a lado. Ficam só neste aparelho. */

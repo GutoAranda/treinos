@@ -752,3 +752,10 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .fold > summary, .fold-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
 .fold > summary > :not(:first-child), .fold-head > :not(:first-child) { grid-column: 1; }
 .fold > summary::after, .fold-head::after { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; font-size: 1.1rem; }
+
+/* Registro corporal: medidas e fotos do mesmo dia */
+.body-record.on { background: var(--accent-soft); border-radius: 12px; }
+.body-record .record { align-items: center; padding: 4px; }
+.record-photos { display: flex; gap: 4px; flex: none; }
+.record-photos .photo { width: 40px; border-radius: 8px; }
+.empty-photo { display: grid; place-items: center; color: var(--muted); font-size: 0.8rem; }

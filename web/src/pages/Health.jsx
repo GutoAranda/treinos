@@ -515,7 +515,7 @@ function DataTools({ version, onChange }) {
   );
 }
 
-const TABS = [['', 'Diário'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Medidas']];
+const TABS = [['', 'Diário'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Corpo']];
 
 export default function Health({ tab = '' }) {
   // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).

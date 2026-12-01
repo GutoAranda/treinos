@@ -17,9 +17,12 @@ export function useMeasureStatus() {
   const photo = daysSince(photos?.[0]?.date);
   const ready = !!prefs && !!measures && !!photos;
   const snoozed = prefs?.measure_snooze && prefs.measure_snooze >= dateKey(new Date());
-  const lateMeasure = measure == null || measure >= every;
-  const latePhoto = photo == null || photo >= every;
-  return { ready, every, measure, photo, lateMeasure, latePhoto, due: ready && every > 0 && !snoozed && (lateMeasure || latePhoto), reload };
+  // Medidas e fotos são um registro só: conta o mais recente dos dois.
+  const last = [measure, photo].filter((v) => v != null).sort((a, b) => a - b)[0] ?? null;
+  const late = last == null || last >= every;
+  const lateMeasure = late;
+  const latePhoto = late;
+  return { ready, every, measure, photo, last, lateMeasure, latePhoto, due: ready && every > 0 && !snoozed && late, reload };
 }
 
 /** Aviso na tela inicial: hora de registrar medidas e tirar as fotos de progresso. */
@@ -46,14 +49,14 @@ export function MeasureReminderSetting() {
   if (!st.ready) return null;
   const save = async (e) => { await api('/settings', { method: 'PUT', body: { measure_every: Number(e.target.value), measure_snooze: null } }); st.reload(); window.dispatchEvent(new Event('treinos:data')); };
   return (
-    <label className="field">Lembrar de medidas e fotos
+    <label className="field">Lembrar de fazer um novo registro
       <select value={st.every} onChange={save}>
         <option value={0}>Não lembrar</option>
         <option value={7}>Toda semana</option>
         <option value={14}>A cada 2 semanas</option>
         <option value={30}>Todo mês</option>
       </select>
-      <span className="muted small">{st.every > 0 ? 'O lembrete aparece na tela inicial quando passar esse tempo desde a última medida ou a última foto.' : 'Sem lembrete.'}</span>
+      <span className="muted small">{st.every > 0 ? 'O aviso aparece em "Vale observar", na tela Hoje, quando passar esse tempo desde o último registro.' : 'Sem lembrete.'}</span>
     </label>
   );
 }
