@@ -1116,12 +1116,28 @@ body:has(.shell.focus) { background: #3C4047; }
 .shell.focus { background: var(--bg); min-height: 100vh; }
 .shell.focus .clock { font: 600 2.1rem/1 var(--display); letter-spacing: -0.02em; }
 .shell.focus .setrow input { font: 600 1.25rem var(--display); font-variant-numeric: tabular-nums; text-align: center; }
-.series-wave { display: block; width: 100%; height: 14px; margin-top: 6px; }
-.series-wave .todo { stroke: var(--surface-3); } .series-wave .done { stroke: var(--treino); }
-.rest-wave { display: block; width: 100%; height: 18px; margin-top: 10px; }
-.rest-wave path { stroke: currentColor; opacity: 0.85; }
-.setrow.pr { background: var(--gold-soft); box-shadow: inset 0 0 0 1.5px var(--gold); border-radius: 14px; }
-.setrow.pr .set-no { background: var(--gold); color: #2B2214; }
-.pr-tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
-.toast.pr { background: #D9AE5A; color: #2B2214; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
-.toast.pr::before { content: 'Novo recorde · '; font-weight: 700; }
+/* Progresso: uma peça por série; as feitas ganham a onda verde, o recorde a onda dourada. */
+.series-wave { display: flex; gap: 5px; margin: 4px 0 2px; flex-basis: 100%; order: 4; }
+.sw-tile { flex: 1; height: 22px; border-radius: 6px; background: var(--surface-2); position: relative; }
+.sw-tile svg { position: absolute; left: -4px; right: -4px; top: 1px; width: calc(100% + 8px); height: 20px; overflow: visible; }
+.sw-tile.done path { stroke: var(--accent); } .sw-tile.pr path { stroke: var(--gold); }
+.shell.focus .workout-bar { flex-wrap: wrap; row-gap: 4px; }
+.shell.focus .workout-bar > .grow { order: 3; flex-basis: 100%; }
+.shell.focus .workout-bar > .btn.primary { margin-left: auto; }
+.shell.focus .clock { font: 600 2.9rem/1 var(--display); letter-spacing: -0.02em; }
+/* Recorde: ouro fundo na série e um aviso escrito no cartão. */
+.setrow.done.pr { background: #5E4A26; }
+.setrow.done.pr .set-check { background: var(--gold); border-color: var(--gold); color: #2B2214; }
+.setrow.done.pr input { background: rgba(217, 174, 90, 0.18); }
+.pr-banner { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 14px; background: #4F3F22; color: #F1E6CF; font-size: 0.95rem; }
+.pr-banner svg { fill: var(--gold); flex: none; }
+.pr-banner b { color: var(--gold); font-weight: 600; } .pr-banner span { opacity: 0.9; }
+/* Descanso: cartão escuro com a onda que assenta; ao zerar, verde com "Vamos". */
+.rest.in-workout .rest-inner { background: #2A2D31; color: #F1F2F3; }
+.rest.in-workout .rest-inner.over { background: #2F7D4F; color: #fff; }
+.rest.in-workout .rest-inner .btn { background: rgba(255, 255, 255, 0.14); color: inherit; }
+.rest.in-workout .rest-inner .btn.primary { background: #F1F2F3; color: #1F1E1C; }
+.rest-txt { display: flex; flex-direction: column; min-width: 0; }
+.rest.in-workout .rest-time { font: 600 2rem/1 var(--display); }
+.rest-wave { display: block; width: 100%; height: 26px; margin-top: 8px; }
+.rest-wave .rest { stroke: rgba(255, 255, 255, 0.28); } .rest-wave .past { stroke: #fff; }

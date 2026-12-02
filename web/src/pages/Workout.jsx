@@ -137,24 +137,31 @@ const REASONS = {
 };
 
 /** Recorde de carga ou de 1RM estimado em relação aos treinos anteriores (nunca na primeira vez). */
-/** Ondas do calçadão que avançam a cada série concluída. */
-function SeriesWave({ done, total }) {
-  const W = 300, per = 12, cut = total ? (done / total) * W : 0;
-  let d = `M0 7`; for (let x = 0; x < W; x += per) d += ` q${per / 4} -6 ${per / 2} 0 t${per / 2} 0`;
+/** Uma peça por série; as feitas ganham a onda (dourada no recorde), que avança pelo treino. */
+function SeriesWave({ states }) {
   return (
-    <svg className="series-wave" viewBox={`0 0 ${W} 14`} preserveAspectRatio="none" aria-hidden="true">
-      <defs><clipPath id="sw-done"><rect x="0" y="0" width={cut} height="14" /></clipPath></defs>
-      <path d={d} className="todo" fill="none" strokeWidth="3" />
-      <path d={d} className="done" fill="none" strokeWidth="3" clipPath="url(#sw-done)" />
-    </svg>
+    <div className="series-wave" aria-hidden="true">
+      {states.map((st, i) => (
+        <span key={i} className={`sw-tile ${st}`}>
+          {st !== 'todo' && <svg viewBox="0 0 40 20" preserveAspectRatio="none"><path d="M-4 10q6 -8 12 0t12 0 12 0 12 0" fill="none" strokeWidth="3.2" strokeLinecap="round" /></svg>}
+        </span>
+      ))}
+    </div>
   );
 }
 
-/** Descanso como onda: vai se aplainando até virar linha reta. */
+/** Descanso como onda: o traço avança com o tempo e a onda vai assentando até virar linha reta. */
 function RestWave({ ratio }) {
-  const W = 300, per = 20, amp = Math.max(0, Math.min(1, ratio)) * 7;
-  let d = `M0 9`; for (let x = 0; x < W; x += per) d += ` q${per / 4} ${-amp} ${per / 2} 0 t${per / 2} 0`;
-  return <svg className="rest-wave" viewBox={`0 0 ${W} 18`} preserveAspectRatio="none" aria-hidden="true"><path d={d} fill="none" strokeWidth="2.5" /></svg>;
+  const r = Math.max(0, Math.min(1, ratio)), W = 300, per = 40, amp = 3 + r * 9;
+  let d = `M0 14`; for (let x = 0; x < W; x += per) d += ` q${per / 4} ${-amp} ${per / 2} 0 t${per / 2} 0`;
+  if (r <= 0) d = `M0 14H${W}`;
+  return (
+    <svg className="rest-wave" viewBox={`0 0 ${W} 28`} preserveAspectRatio="none" aria-hidden="true">
+      <defs><clipPath id="rw-done"><rect x="0" y="0" width={(1 - r) * W} height="28" /></clipPath></defs>
+      <path d={d} className="rest" fill="none" strokeWidth="3" strokeLinecap="round" />
+      <path d={d} className="past" fill="none" strokeWidth="3" strokeLinecap="round" clipPath="url(#rw-done)" />
+    </svg>
+  );
 }
 
 function isRecord(set, best) {
@@ -353,7 +360,7 @@ export default function Workout() {
       const nextIdx = [...order.filter((i) => i > xi), ...order.filter((i) => i < xi)].find((i) => w.exercises[i].sets.some((s) => !s.done));
       if (nextIdx != null) setTimeout(() => setFocus(nextIdx), 500);
     }
-    if (record) say(ex.name, 'pr');
+    
     // Em um superset, só há descanso depois do último exercício do grupo.
     if (ex.superset && w.exercises[xi + 1]) timerApi.stop();
     else timerApi.start(ex.rest_seconds, ex.name);
@@ -459,12 +466,13 @@ export default function Workout() {
         <a className="icon-btn" href="#/" aria-label="Sair da tela de treino (o treino continua em andamento)"><Icon name="voltar" /></a>
         <div className="grow">
           <div className="clock">{fmtClock((now - new Date(w.started_at).getTime()) / 1000)}</div>
-          <div className="muted small tabnum">{doneSets.length}/{totalSets} séries · {fmtVolume(volume)} · {saved}</div>
-          <SeriesWave done={doneSets.length} total={totalSets} />
+          <div className="muted small tabnum">{doneSets.length} de {totalSets} séries · {fmtVolume(volume)} · {saved}</div>
+
         </div>
         {/* Com o teclado aberto o timer do rodapé some; o descanso continua visível aqui em cima. */}
         {timerApi.rest && <span className={`rest-chip${timerApi.remaining <= 0 ? ' over' : ''}`} aria-hidden="true">{timerApi.remaining > 0 ? fmtClock(Math.ceil(timerApi.remaining)) : 'Vamos!'}</span>}
         <button className="btn primary" onClick={finish}>Finalizar</button>
+        <SeriesWave states={w.exercises.flatMap((x) => x.sets.map((st) => (!st.done ? 'todo' : isRecord(st, x.best) ? 'pr' : 'done')))} />
       </div>
 
       <input value={w.name} onChange={(e) => update((n) => { n.name = e.target.value; })} aria-label="Nome do treino" maxLength={80} style={{ fontWeight: 700, fontSize: '1.15rem' }} />
@@ -547,6 +555,7 @@ export default function Workout() {
                 </div>
               )}
               {x.pinned?.note && <p className="hint small">📌 {x.pinned.note}</p>}
+              {(() => { const pr = x.sets.find((st) => st.done && isRecord(st, x.best)); return pr ? <p className="pr-banner"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M0 20V0A20 20 0 0 1 20 20Z" /></svg><b>Novo recorde</b><span>· {cardio ? `${shown(pr.km)} km` : `${shown(pr.weight)} ${unit} × ${shown(pr.reps)}`}</span></p> : null; })()}
               <div className="setgrid">
                 <div className={`setrow head${rir || timed ? ' rir' : ''}`}>
                   <span>Série</span><span>{cardio ? 'min' : side ? `${unit}/lado` : unit}</span><span>{cardio ? 'km' : timed ? 'Seg' : side ? 'Reps/lado' : 'Reps'}</span>{rir ? <span title="Repetições em reserva: quantas ainda daria para fazer">RIR</span> : timed ? <span>Relógio</span> : <span />}<span>Feita</span>
@@ -658,8 +667,9 @@ export default function Workout() {
         <div className="rest in-workout" role="timer" aria-label="Timer de descanso">
           <div className={`rest-inner${remaining <= 0 ? ' over' : ''}`}>
             <div className="row">
-              <div className="rest-time">{remaining > 0 ? fmtClock(Math.ceil(remaining)) : 'Vamos!'}</div>
-              <div className="grow muted small rest-label">{remaining > 0 ? rest.label : 'Descanso encerrado'}</div>
+              <div className="rest-txt"><div className="rest-time">{remaining > 0 ? fmtClock(Math.ceil(remaining)) : 'Vamos'}</div>
+              <div className="muted small rest-label">{remaining > 0 ? `Descanso · ${rest.label}` : 'próxima série'}</div></div>
+              <span className="grow" />
               <button className="btn sm" onClick={() => timerApi.adjust(-15)} disabled={remaining <= 0} aria-label="Menos 15 segundos">−15</button>
               <button className="btn sm" onClick={() => timerApi.adjust(15)} aria-label="Mais 15 segundos">+15</button>
               <button className="btn sm primary" onClick={timerApi.stop}>{remaining > 0 ? 'Pular' : 'OK'}</button>
