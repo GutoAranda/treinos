@@ -972,10 +972,20 @@ body.kb-open .rest-chip { display: inline-block; }
 :root[data-theme="dark"] :is(.bodymap, .bodymap ~ *, .poster, .body-guide, .pose-row) { --body-muscle: color-mix(in srgb, var(--text) 34%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 20%, var(--surface)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.bodymap, .bodymap ~ *, .poster, .body-guide, .pose-row) { --body-muscle: color-mix(in srgb, var(--text) 34%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 20%, var(--surface)); } }
 
-/* Fechamento do checkout: uma linha, sem gráfico nem metáfora. */
-.flow-done { justify-content: center; align-items: flex-start; gap: 6px; }
-.flow-done h1 { font-size: clamp(1.9rem, 1.5rem + 2vw, 2.6rem); }
-.flow-done p { font-size: 1.1rem; }
+/* Abertura (manhã) e fechamento (noite): arte em tela inteira, texto por cima sobre um véu. */
+.flow.day-end { position: relative; overflow: hidden; padding: 0; gap: 0; }
+.flow.day-end.is-m { background: #F3F2EE; color: #1F1E1C; --veil: 243, 242, 238; --soft: #4A4740; }
+.flow.day-end.is-n { background: #141A2B; color: #F1F2F3; --veil: 20, 26, 43; --soft: #D5D9DE; }
+.day-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.flow.day-end::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 52%; background: linear-gradient(rgba(var(--veil), 0), rgba(var(--veil), .82) 38%, rgba(var(--veil), .94)); pointer-events: none; }
+.de-top { position: relative; z-index: 2; display: flex; justify-content: flex-end; padding: calc(10px + env(safe-area-inset-top)) 12px 0; }
+.de-top .icon-btn { color: var(--soft); background: rgba(var(--veil), .6); }
+.de-txt { position: relative; z-index: 2; margin-top: auto; padding: 0 24px; animation: de-in .8s ease-out 1.6s both; }
+.de-txt h1 { font-size: clamp(2rem, 1.6rem + 2vw, 2.7rem); } .de-txt p { color: var(--soft); font-size: 1.1rem; margin-top: 4px; }
+.flow.day-end .de-btn { position: relative; z-index: 2; margin: 20px 20px calc(18px + env(safe-area-inset-bottom)); width: auto; align-self: stretch; }
+.flow.day-end.is-m .de-btn { background: #1F1E1C; color: #F3F2EE; } .flow.day-end.is-n .de-btn { background: #F1F2F3; color: #141A2B; }
+@keyframes de-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .de-txt { animation: none; } }
 
 /* Cartão de hoje nas rotinas: o contorno fica por cima do desenho de anatomia, contornando o cartão inteiro. */
 .poster.today { box-shadow: var(--shadow); }
