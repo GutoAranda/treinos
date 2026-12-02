@@ -177,7 +177,7 @@ export default function App() {
       <ConfirmHost />
       <PlanReminders />
       <main className={`app stack${narrow ? '' : ' wide'}`} id="app-main">
-        {tab != null && !narrow && <div className="tab-strip no-print" style={{ backgroundImage: STRIPS[tab] }} aria-hidden="true" />}
+        {tab != null && !narrow && <div className="tab-strip no-print" data-tab={tab || "hoje"} style={{ backgroundImage: STRIPS[tab] }} aria-hidden="true" />}
         {sync.blocked === 'schema' && (
           <div className="banner danger no-print" role="alert">
             <b>O banco de dados precisa de uma atualização.</b> Seus registros estão seguros no aparelho, mas só serão enviados depois que o arquivo de atualização mais recente da pasta <code>supabase/</code> for executado no SQL Editor.
