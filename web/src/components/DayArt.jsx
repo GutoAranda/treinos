@@ -78,7 +78,7 @@ function luar(t, ids) {
   }
   return `<defs><clipPath id="${ids.sky}"><rect width="${W}" height="${HZ}"/></clipPath><clipPath id="${ids.band}"><path d="M208 ${HZ} L232 ${HZ} L262 ${H} L178 ${H} Z"/></clipPath></defs>
     <rect width="${W}" height="${H}" fill="${bgc}"/>${starField(1, 46, HZ - 30, 0, 7)}
-    <g clip-path="url(#${ids.sky})">${moon(220, 112, 24, bgc)}</g>
+    <g clip-path="url(#${ids.sky})">${moon(220, 186, 24, bgc)}</g>
     <rect y="${HZ}" width="${W}" height="${H - HZ}" fill="#101A38"/>${w}<g clip-path="url(#${ids.band})">${wl}</g>`;
 }
 
@@ -103,7 +103,7 @@ export default function DayArt({ mode, date }) {
   }, [mode, reduce]);
   const inner = kind === 'luar' ? luar(t, ids) : kind === 'janela' ? janela(t) : morning(kind, t);
   return (
-    <svg className="day-art" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true"
+    <svg className="day-art" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={kind === 'luar' ? 'xMidYMid slice' : 'xMidYMin slice'} aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: `<defs><clipPath id="${ids.clip}"><rect width="${W}" height="${H}"/></clipPath></defs><g clip-path="url(#${ids.clip})">${inner}</g>` }} />
   );
 }

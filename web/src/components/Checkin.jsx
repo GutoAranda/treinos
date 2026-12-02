@@ -147,14 +147,18 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const finish = async () => {
     setBusy(true);
     try {
-      if (morning) await api('/checkin', { method: 'POST', body: { date, sleep_hours: sleep, bed_time: a.bed_time, wake_time: a.wake_time, wake_feeling: a.wake_feeling } });
-      if (morning && askWorkout) {
-        const start = fromHhmm(workout.time);
-        const block = workout.skip || start == null ? { date, skip: true } : { date, ...fitBlock({ start, dur: routineMinutes(todayRoutine) }), remind: workout.remind };
-        await api('/settings', { method: 'PUT', body: { workout_today: block } });
-        if (!block.skip) syncWorkoutPush(block);
+      if (morning) {
+        await api('/checkin', { method: 'POST', body: { date, sleep_hours: sleep, bed_time: a.bed_time, wake_time: a.wake_time, wake_feeling: a.wake_feeling } });
+        // Horário do treino de hoje: só quando há treino previsto e a pergunta apareceu.
+        if (askWorkout) {
+          const start = fromHhmm(workout.time);
+          const block = workout.skip || start == null ? { date, skip: true } : { date, ...fitBlock({ start, dur: routineMinutes(todayRoutine) }), remind: workout.remind };
+          await api('/settings', { method: 'PUT', body: { workout_today: block } });
+          if (!block.skip) syncWorkoutPush(block);
+        }
+      } else {
+        await api('/mood', { method: 'POST', body: { ...a, alcohol: !!a.alcohol, date } });
       }
-      else await api('/mood', { method: 'POST', body: { ...a, alcohol: !!a.alcohol, date } });
       setBusy(false); setClosed(true);
     } catch (x) { setError(x.message); setBusy(false); }
   };
