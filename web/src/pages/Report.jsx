@@ -60,7 +60,7 @@ export default function Report() {
     <div className="report stack">
       <div className="no-print stack">
         <a className="back" href="#/saude">← Saúde</a>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
+        <div className="row wrap report-range" style={{ alignItems: 'flex-end' }}>
           <label className="field grow">De<input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
           <label className="field grow">Até<input type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
           <button className="btn primary" onClick={() => window.print()}>Imprimir / PDF</button>

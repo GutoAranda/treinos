@@ -637,7 +637,7 @@ export default function Workout() {
           <div className={`rest-inner${remaining <= 0 ? ' over' : ''}`}>
             <div className="row">
               <div className="rest-time">{remaining > 0 ? fmtClock(Math.ceil(remaining)) : 'Vamos!'}</div>
-              <div className="grow muted small" style={{ lineHeight: 1.2 }}>{remaining > 0 ? rest.label : 'Descanso encerrado'}</div>
+              <div className="grow muted small rest-label">{remaining > 0 ? rest.label : 'Descanso encerrado'}</div>
               <button className="btn sm" onClick={() => timerApi.adjust(-15)} disabled={remaining <= 0} aria-label="Menos 15 segundos">−15</button>
               <button className="btn sm" onClick={() => timerApi.adjust(15)} aria-label="Mais 15 segundos">+15</button>
               <button className="btn sm primary" onClick={timerApi.stop}>{remaining > 0 ? 'Pular' : 'OK'}</button>

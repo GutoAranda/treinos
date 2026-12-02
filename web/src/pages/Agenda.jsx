@@ -145,7 +145,7 @@ export default function Agenda() {
       </header>
 
       <details className="card fold" open={loose.length > 0 || pool.length === 0 || draftAt != null} aria-label="Sem horário">
-        <summary><h2>Sem horário</h2><span className="muted small">{loose.length ? `${loose.length} para encaixar` : 'criar atividade'}</span></summary>
+        <summary><h2>Sem horário</h2><span className="muted small">{loose.length ? `${loose.length} para encaixar` : 'nova atividade'}</span></summary>
         <div className="stack tight" style={{ marginTop: 12 }}>
         {loose.length === 0 && <p className="muted small">{pool.length ? 'Tudo já tem horário.' : `Nenhuma pendência para ${tomorrow ? 'amanhã' : 'hoje'}. Crie uma abaixo.`}</p>}
         {loose.length > 0 && <p className="muted small">Toque para colocar no próximo horário livre.</p>}

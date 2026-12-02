@@ -37,8 +37,9 @@ export function nextAction({ now, checkoutHour = 17, active = null, inDone = fal
   const scheduled = new Set(blocks.map((b) => b.id));
   const loose = todos.filter((t) => !scheduled.has(t.id));
   const after = (skip) => {
-    const b = upcoming.find((x) => x !== skip);
-    if (b) return `Depois: ${b.workout ? `treino ${b.text}` : b.text} às ${hhmm(b.start)}`;
+    // Com um treino em andamento, o próprio treino não é anunciado de novo como "depois".
+    const b = upcoming.find((x) => x !== skip && !(active && x.workout));
+    if (b) return `Depois: ${b.text} às ${hhmm(b.start)}`;
     if (nextDose) return `Depois: ${nextDose.label} às ${hhmm(nextDose.time)}`;
     if (plan && !trained && !active && !workout && !skipped) return `Depois: treino ${plan.name}`;
     if (!evening && !outDone) return `Checkout a partir das ${checkoutHour}h`;

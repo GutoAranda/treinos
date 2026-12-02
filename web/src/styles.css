@@ -884,3 +884,25 @@ body.kb-open .shell .app, body.kb-open .shell.focus .app { padding-bottom: 45vh;
 .rest-chip { display: none; font: 700 0.95rem var(--display); font-variant-numeric: tabular-nums; background: var(--text); color: var(--bg); border-radius: 999px; padding: 6px 12px; }
 .rest-chip.over { background: var(--accent); color: var(--accent-ink); }
 body.kb-open .rest-chip { display: inline-block; }
+
+/* ---- Varredura de telas ---- */
+/* Gráficos de linha do tempo: em telas largas o desenho não cresce além do legível (o texto acompanhava a escala). */
+.chart { max-width: 520px; }
+/* Timer de descanso: o nome do exercício encolhe e corta, sem passar por baixo dos botões. */
+.rest-inner .row { gap: 8px; }
+.rest-label { min-width: 0; line-height: 1.2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rest-inner .btn { flex: none; }
+/* Grades de dois: o último cartão sozinho ocupa a linha inteira. */
+@media (max-width: 599px) {
+  .tiles-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .report-range > .field { flex: 1 1 40%; min-width: 0; }
+  .report-range > .btn { flex: 1 1 100%; }
+}
+/* Editor de rotina: o seletor de descanso precisa de mais espaço que os números. */
+.ex-targets > .field { flex: 1 1 0; min-width: 0; }
+.ex-targets > .field:last-child { flex: 1.5 1 0; }
+.ex-targets select, .ex-targets input { width: 100%; min-width: 0; }
+/* Agenda: em blocos curtos o nome tem prioridade sobre o horário. */
+.agenda-block.tiny .agenda-body b { flex: 0 1 auto; }
+.agenda-block.tiny .agenda-body span { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 899px) { .stats.wrap2 > :last-child:nth-child(odd) { grid-column: 1 / -1; } }

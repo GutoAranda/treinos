@@ -318,7 +318,7 @@ export function RoutineEditor({ id }) {
             {lib?.find(x.name) && <button type="button" className="btn sm" onClick={() => setSheet(x)}>Ver execução</button>}
             <button type="button" className="btn sm" onClick={() => setSwapping(i)}>Substituir</button>
           </div>
-          <div className="row">
+          <div className="row ex-targets">
             <label className="field grow">Séries
               <input type="number" min="1" max="20" inputMode="numeric" value={x.target_sets} onChange={(e) => setEx(i, { target_sets: e.target.value })} />
             </label>

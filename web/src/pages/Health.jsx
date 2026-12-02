@@ -400,7 +400,7 @@ function Habits({ version, bump }) {
     <>
       <HabitsToday version={version} onChange={bump} />
       <form className="row" onSubmit={add}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Novo hábito (ex.: beber 2 L de água)" aria-label="Nome do novo hábito" maxLength={60} required />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Novo hábito" aria-label="Nome do novo hábito" maxLength={60} required />
         <button className="btn">Adicionar</button>
       </form>
       {(error || err) && <p className="error small" role="alert">{error?.message || err}</p>}
