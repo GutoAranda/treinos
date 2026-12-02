@@ -3,7 +3,7 @@ import { api, startWorkout, useLoad } from '../api.js';
 import { workoutBlock } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
 import { TodoAdd, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
-import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, nextFreeSlot, planToIcs, snap } from '../data/plan.js';
+import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, planToIcs, snap } from '../data/plan.js';
 import { addDays, dateKey } from '../util.js';
 
 const PX = 1.2; // pixels por minuto
@@ -27,7 +27,8 @@ export default function Agenda() {
   const [tomorrow, setTomorrow] = useState(false);
   const [live, setLive] = useState(null); // bloco sendo arrastado: { id, start, dur }
   const [editing, setEditing] = useState(null);
-  const [draftAt, setDraftAt] = useState(null);
+  // Linha guia: fixa no meio da janela; o dia rola por trás dela. É nesse horário que as atividades entram.
+  const [guide, setGuide] = useState(null);
   const [now, setNow] = useState(nowMin());
   const scroller = useRef(null);
   const drag = useRef(null);
@@ -67,13 +68,23 @@ export default function Agenda() {
     await savePlan({ ...plan, [id]: { date, remind: null, ...plan[id], ...patch } });
   };
   const unplan = (id) => { const next = { ...plan }; delete next[id]; return savePlan(next); };
-  const place = (t, at = null) => setBlock(t.id, { date, ...fitBlock({ start: at ?? nextFreeSlot(blocks, tomorrow ? 8 * 60 : now), dur: 30 }) });
+  const guideAt = guide ?? (tomorrow ? 8 * 60 : snap(now));
+  const place = (t) => setBlock(t.id, { date, ...fitBlock({ start: guideAt, dur: 30 }) });
 
   // Abre a agenda já na hora atual (ou às 8h, para amanhã).
   const ready = !!prefs && todos.loaded;
   useEffect(() => {
-    if (ready && scroller.current) scroller.current.scrollTop = Math.max(0, ((tomorrow ? 8 * 60 : now) - DAY_START - 60) * PX);
+    if (!ready || !scroller.current) return;
+    const at = fitBlock({ start: tomorrow ? 8 * 60 : now, dur: 30 }).start;
+    scroller.current.scrollTop = (at - DAY_START) * PX; // a grade tem meia janela de folga em cima: rolagem 0 = início do dia sob a linha
+    setGuide(at);
   }, [ready, tomorrow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const frame = useRef(0);
+  const onScroll = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => { if (scroller.current) setGuide(fitBlock({ start: DAY_START + scroller.current.scrollTop / PX, dur: 30 }).start); });
+  };
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // Limpa da agenda o que já foi concluído ou descartado.
   useEffect(() => {
@@ -115,18 +126,12 @@ export default function Agenda() {
     setBlock(b.id, e.shiftKey ? { dur: Math.max(MIN_DUR, b.dur + step) } : fitBlock({ start: b.start + step, dur: b.dur }));
   };
 
-  const tapEmpty = (e) => {
-    if (e.target !== e.currentTarget) return;
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-    setDraftAt(fitBlock({ start: Math.floor((y / PX + DAY_START) / 30) * 30, dur: 30 }).start);
-  };
   const addNew = async (text) => {
     const before = new Set(pool.map((t) => t.id));
     await todos.add(text, tomorrow);
     const list = await api('/todos');
     const created = list.find((t) => !before.has(t.id) && t.text === text.trim());
-    if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: null, ...fitBlock({ start: draftAt ?? nextFreeSlot(blocks, tomorrow ? 8 * 60 : now), dur: 30 }) } });
-    setDraftAt(null);
+    if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: null, ...fitBlock({ start: guideAt, dur: 30 }) } });
   };
   const editingBlock = blocks.find((b) => b.id === editing && b.todo && !b.done);
   const hours = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i);
@@ -144,24 +149,25 @@ export default function Agenda() {
         </div>
       </header>
 
-      <details className="card fold" open={loose.length > 0 || pool.length === 0 || draftAt != null} aria-label="Sem horário">
+      <details className="card fold" open={loose.length > 0 || pool.length === 0} aria-label="Sem horário">
         <summary><h2>Sem horário</h2><span className="muted small">{loose.length ? `${loose.length} para encaixar` : 'nova atividade'}</span></summary>
         <div className="stack tight" style={{ marginTop: 12 }}>
         {loose.length === 0 && <p className="muted small">{pool.length ? 'Tudo já tem horário.' : `Nenhuma pendência para ${tomorrow ? 'amanhã' : 'hoje'}. Crie uma abaixo.`}</p>}
-        {loose.length > 0 && <p className="muted small">Toque para colocar no próximo horário livre.</p>}
+        {loose.length > 0 && <p className="muted small">Toque para colocar às <b className="tabnum">{hhmm(guideAt)}</b>, o horário da linha pontilhada.</p>}
         <div className="agenda-tray">
           {loose.map((t) => <button key={t.id} type="button" className="chip" onClick={() => place(t)} aria-label={`Colocar na agenda: ${t.text}`}>＋ {t.text}</button>)}
         </div>
-        <TodoAdd onAdd={addNew} placeholder={draftAt != null ? `Nova atividade às ${hhmm(draftAt)}…` : 'Nova atividade…'} autoFocus={draftAt != null} key={draftAt ?? 'novo'} />
-        {draftAt != null && <button type="button" className="disclose" onClick={() => setDraftAt(null)}>Cancelar o horário das {hhmm(draftAt)}</button>}
+        <TodoAdd onAdd={addNew} placeholder={`Nova atividade às ${hhmm(guideAt)}…`} />
         </div>
       </details>
 
-      <div className="agenda" ref={scroller} aria-label="Linha do tempo do dia">
-        <div className="agenda-grid" style={{ height: (DAY_END - DAY_START) * PX }} onClick={tapEmpty}>
+      <div className="agenda-wrap">
+      <div className="agenda-guide" aria-hidden="true"><span className="tabnum">{hhmm(guideAt)}</span></div>
+      <div className="agenda" ref={scroller} onScroll={onScroll} tabIndex={0} aria-label={`Linha do tempo do dia. Linha guia às ${hhmm(guideAt)}.`}>
+        <div className="agenda-grid" style={{ height: (DAY_END - DAY_START) * PX }}>
           {hours.map((h) => <div key={h} className="agenda-hour" style={{ top: (h * 60 - DAY_START) * PX }}><span>{String(h).padStart(2, '0')}:00</span></div>)}
           {!tomorrow && now >= DAY_START && <div className="agenda-now" style={{ top: (now - DAY_START) * PX }} aria-hidden="true" />}
-          {draftAt != null && <div className="agenda-draft" style={{ top: (draftAt - DAY_START) * PX, height: 30 * PX }} aria-hidden="true">{hhmm(draftAt)}</div>}
+          <div className="agenda-draft" style={{ top: (guideAt - DAY_START) * PX, height: 30 * PX }} aria-hidden="true" />
           {blocks.map((b) => {
             const c = columns.get(b.id) ?? { col: 0, cols: 1 };
             // Estado pela cor: concluída, atrasada (passou e não foi feita), agora ou a fazer.
@@ -186,11 +192,12 @@ export default function Agenda() {
           })}
         </div>
       </div>
+      </div>
 
       <ul className="legend agenda-legend" aria-label="Cores da agenda">
         <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li>
       </ul>
-      <p className="muted small">Arraste pela alça para mudar o horário e pela borda de baixo para esticar. Toque em um espaço vazio para criar uma atividade naquele horário.</p>
+      <p className="muted small">Role o dia até o horário ficar na linha pontilhada e toque numa pendência (ou escreva uma nova) para colocá-la ali. Depois, arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
       <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done)))}>Levar para o calendário do celular</button></div>
 
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
