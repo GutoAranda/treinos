@@ -137,13 +137,21 @@ const REASONS = {
 };
 
 /** Recorde de carga ou de 1RM estimado em relação aos treinos anteriores (nunca na primeira vez). */
-/** Uma peça por série; as feitas ganham a onda (dourada no recorde), que avança pelo treino. */
-function SeriesWave({ states }) {
+/**
+ * Uma peça por exercício: a onda avança dentro dela conforme as séries são feitas
+ * (fica dourada se houve recorde). Com muitas séries, o número de peças não explode.
+ */
+const WAVE = `M0 10${' q3.125 -8 6.25 0 t6.25 0'.repeat(8)}`;
+function SeriesWave({ items }) {
   return (
     <div className="series-wave" aria-hidden="true">
-      {states.map((st, i) => (
-        <span key={i} className={`sw-tile ${st}`}>
-          {st !== 'todo' && <svg viewBox="0 0 40 20" preserveAspectRatio="none"><path d="M-4 10q6 -8 12 0t12 0 12 0 12 0" fill="none" strokeWidth="3.2" strokeLinecap="round" /></svg>}
+      {items.map((it, i) => (
+        <span key={i} className={`sw-tile${it.pr ? ' pr' : it.done >= it.total && it.total ? ' full' : ''}`}>
+          {it.done > 0 && (
+            <svg viewBox="0 0 100 20" preserveAspectRatio="none" style={{ clipPath: `inset(0 ${100 - Math.round((it.done / it.total) * 100)}% 0 0)` }}>
+              <path d={WAVE} fill="none" strokeWidth="3.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+          )}
         </span>
       ))}
     </div>
@@ -481,7 +489,7 @@ export default function Workout() {
           )}
         </div>
         <button className="btn primary" onClick={finish}>Finalizar</button>
-        <SeriesWave states={w.exercises.flatMap((x) => x.sets.map((st) => (!st.done ? 'todo' : isRecord(st, x.best) ? 'pr' : 'done')))} />
+        {w.exercises.length > 0 && <SeriesWave items={w.exercises.map((x) => ({ total: x.sets.length, done: x.sets.filter((st) => st.done).length, pr: x.sets.some((st) => st.done && isRecord(st, x.best)) }))} />}
       </div>
 
       {renaming && <input value={w.name} onChange={(e) => update((n) => { n.name = e.target.value; })} onBlur={() => setRenaming(false)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(false)} aria-label="Nome do treino" maxLength={80} autoFocus style={{ fontWeight: 600, fontSize: '1.15rem' }} />}
