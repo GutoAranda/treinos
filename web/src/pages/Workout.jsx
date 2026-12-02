@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import PlateCalc from '../components/PlateCalc.jsx';
@@ -31,6 +32,23 @@ function readRest() {
 }
 
 /** Timer de descanso: guarda o instante final, então sobrevive a recarregar a página. */
+/**
+ * Altura do teclado virtual, em px (0 se fechado). No iPhone, um elemento fixo no rodapé fica atrás do teclado
+ * ou "solto" no meio da tela enquanto se digita; com isso o timer acompanha a borda de cima do teclado.
+ */
+function useKeyboardLift(active) {
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv) { setLift(0); return undefined; }
+    const measure = () => { const kb = Math.round(window.innerHeight - vv.height - vv.offsetTop); setLift(kb > 80 ? kb : 0); };
+    measure();
+    vv.addEventListener('resize', measure); vv.addEventListener('scroll', measure);
+    return () => { vv.removeEventListener('resize', measure); vv.removeEventListener('scroll', measure); };
+  }, [active]);
+  return lift;
+}
+
 function useRestTimer(alertRef) {
   const [rest, setRest] = useState(readRest);
   const audio = useRef(null);
@@ -235,6 +253,7 @@ export default function Workout() {
   const alertRef = useRef(false);
   const clockFired = useRef(null); // evita concluir duas vezes a mesma contagem regressiva
   const timerApi = useRestTimer(alertRef);
+  const lift = useKeyboardLift(!!timerApi.rest);
   const now = useNow(1000);
   const unit = getUnit();
 
@@ -448,7 +467,7 @@ export default function Workout() {
       {toast && <div className="toast" role="status">{toast}</div>}
 
       {w.exercises.length === 0 && <p className="empty">Adicione exercícios para começar a registrar.</p>}
-      <SortList className="stack" items={w.exercises} keyOf={(x) => `${x.exercise_id}-${w.exercises.indexOf(x)}`} label="exercício" onMove={(from, to) => update((n) => { n.exercises = moved(n.exercises, from, to); })} renderItem={(x, xi, handle) => {
+      <SortList className="stack" items={w.exercises} keyOf={(x) => `${x.exercise_id}-${w.exercises.indexOf(x)}`} label="exercício" hold onMove={(from, to) => update((n) => { n.exercises = moved(n.exercises, from, to); })} renderItem={(x, xi, handle) => {
         const cardio = isCardio(x);
         const timed = x.mode === 'time';
         const side = x.mode === 'side';
@@ -628,8 +647,8 @@ export default function Workout() {
       )}
 
       {rest && <div style={{ height: 84 }} aria-hidden="true" />}
-      {rest && (
-        <div className="rest" role="timer" aria-label="Timer de descanso">
+      {rest && createPortal(
+        <div className="rest in-workout" role="timer" aria-label="Timer de descanso" style={lift ? { bottom: lift + 8 } : undefined}>
           <div className={`rest-inner${remaining <= 0 ? ' over' : ''}`}>
             <div className="row">
               <div className="rest-time">{remaining > 0 ? fmtClock(Math.ceil(remaining)) : 'Vamos!'}</div>
@@ -641,7 +660,7 @@ export default function Workout() {
             <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, (remaining / rest.total) * 100))}%` }} /></div>
           </div>
         </div>
-      )}
+      , document.body)}
     </>
   );
 }

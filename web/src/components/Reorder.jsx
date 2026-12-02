@@ -4,11 +4,19 @@ import { useRef } from 'react';
  * Lista que se reordena arrastando pela alça (⠿). Funciona com dedo e com mouse; a rolagem da página
  * continua normal fora da alça. No teclado, com o foco na alça, as setas para cima e para baixo movem o item.
  *
+ * Com `hold`, no toque é preciso segurar a alça por um instante antes de arrastar: evita mover um item sem querer
+ * ao rolar a tela ou esbarrar na alça.
+ *
  * renderItem(item, índice, alça) devolve o conteúdo; `alça` é o botão pronto para ser colocado onde convier.
  */
-export default function SortList({ items, keyOf, onMove, renderItem, className = '', itemClassName = '', as: Tag = 'div', label = 'item' }) {
+const HOLD_MS = 280;
+const HOLD_SLOP = 8;
+
+export default function SortList({ items, keyOf, onMove, renderItem, className = '', itemClassName = '', as: Tag = 'div', label = 'item', hold = false }) {
   const list = useRef(null);
   const drag = useRef(null);
+  const pending = useRef(null);
+  const cancelPending = () => { if (pending.current) { clearTimeout(pending.current.timer); pending.current.el.classList.remove('arming'); pending.current = null; } };
 
   const children = () => [...list.current.children];
   const clear = () => {
@@ -41,11 +49,24 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
   const down = (i) => (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    const target = e.currentTarget;
+    try { target.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
+    if (hold && e.pointerType !== 'mouse') {
+      cancelPending();
+      const p = { id: e.pointerId, x: e.clientX, y: e.clientY, el: target };
+      target.classList.add('arming');
+      p.timer = setTimeout(() => { pending.current = null; target.classList.remove('arming'); begin(i, p.id, p.y); }, HOLD_MS);
+      pending.current = p;
+      return;
+    }
+    begin(i, e.pointerId, e.clientY);
+  };
+  const begin = (i, pointerId, clientY) => {
+    const e = { pointerId, clientY };
     const els = children();
     const rects = els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + window.scrollY, height: r.height }; });
     const gap = rects.length > 1 ? Math.max(0, rects[1].top - (rects[0].top + rects[0].height)) : 0;
     drag.current = { id: e.pointerId, from: i, to: i, startY: e.clientY, lastY: e.clientY, scrollY: window.scrollY, rects, gap };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
     els[i].classList.add('dragging');
     document.body.classList.add('sorting');
     navigator.vibrate?.(8);
@@ -59,12 +80,16 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
     }, 16);
   };
   const move = (e) => {
+    const p = pending.current;
+    // Mexeu antes de completar o tempo: era rolagem ou esbarrão, não um arrasto.
+    if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HOLD_SLOP) cancelPending();
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     d.lastY = e.clientY;
     layout(e.clientY);
   };
   const up = (e) => {
+    cancelPending();
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     const { from, to } = d;
@@ -84,7 +109,7 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
       {items.map((item, i) => {
         const handle = (
           <button type="button" className="drag-handle" aria-label={`Mover ${label} ${i + 1} de ${items.length}. Arraste, ou use as setas para cima e para baixo.`}
-            onPointerDown={down(i)} onPointerMove={move} onPointerUp={up} onPointerCancel={clear} onKeyDown={key(i)}>
+            onPointerDown={down(i)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { cancelPending(); clear(); }} onContextMenu={(e) => e.preventDefault()} onKeyDown={key(i)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1.4" /><circle cx="11" cy="3" r="1.4" /><circle cx="5" cy="8" r="1.4" /><circle cx="11" cy="8" r="1.4" /><circle cx="5" cy="13" r="1.4" /><circle cx="11" cy="13" r="1.4" /></svg>
           </button>
         );
