@@ -990,3 +990,9 @@ body.kb-open .rest-chip { display: inline-block; }
 /* Cartão de hoje nas rotinas: o contorno fica por cima do desenho de anatomia, contornando o cartão inteiro. */
 .poster.today { box-shadow: var(--shadow); }
 .poster.today::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; z-index: 3; }
+
+/* Ícones: estilo de linha arredondada em todo o app. */
+.ico { flex: none; display: inline-block; vertical-align: -0.2em; }
+.tile .t .tl { display: inline-flex; align-items: center; gap: 6px; }
+.card-title h2 .ico { margin-right: 6px; vertical-align: -0.18em; }
+.icon-btn .ico { display: block; }

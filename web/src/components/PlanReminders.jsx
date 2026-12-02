@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { dueReminders, hhmm } from '../data/plan.js';
 import { workoutBlock } from '../data/today.js';
 import { dateKey } from '../util.js';
+import Icon from './Icon.jsx';
 
 const STORE = 'treinos.lembretes';
 const firedToday = (today) => { try { const s = JSON.parse(localStorage.getItem(STORE) ?? '{}'); return s.date === today ? new Set(s.keys) : new Set(); } catch { return new Set(); } };
@@ -53,7 +54,7 @@ export default function PlanReminders() {
     <div className="reminder-toast" role="alert">
       <span className="grow" style={{ whiteSpace: 'pre-line' }}><b>Lembrete</b>{'\n'}{toast}</span>
       <a className="btn sm" href="#/agenda" onClick={() => setToast(null)}>Ver agenda</a>
-      <button className="icon-btn" onClick={() => setToast(null)} aria-label="Fechar lembrete">✕</button>
+      <button className="icon-btn" onClick={() => setToast(null)} aria-label="Fechar lembrete"><Icon name="fechar" /></button>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
 import { SET_TYPES, getUnit, isCardio, mapWeights, toDisplay, toKg } from '../util.js';
 import { Loading } from '../components/Dialog.jsx';
+import Icon from '../components/Icon.jsx';
 
 const TYPE_CYCLE = ['normal', 'warmup', 'drop', 'failure'];
 
@@ -81,7 +82,7 @@ export default function EditWorkout({ id }) {
           <section key={`${x.exercise_id}-${xi}`} className="card stack">
             <div className="row between">
               <h2 className="truncate grow">{x.name}</h2>
-              <button type="button" className="icon-btn" aria-label={`Remover ${x.name}`} onClick={() => update((n) => { n.exercises.splice(xi, 1); })}>✕</button>
+              <button type="button" className="icon-btn" aria-label={`Remover ${x.name}`} onClick={() => update((n) => { n.exercises.splice(xi, 1); })}><Icon name="fechar" /></button>
             </div>
             <table className="sets">
               <thead><tr><th style={{ width: 40 }}>Série</th><th>{isCardio(x) ? 'min' : getUnit()}</th><th>{isCardio(x) ? 'km' : 'Reps'}</th><th style={{ width: 46 }} /></tr></thead>

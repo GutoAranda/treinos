@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { imageUrl, norm, useLibrary } from '../library.js';
+import Icon from './Icon.jsx';
 
 const MAX_SHOWN = 80;
 
@@ -109,7 +110,7 @@ export default function ExercisePicker({ onAdd, onClose, single = false, group =
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="row between">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button>
         </div>
         {creating ? (
           <ExerciseForm

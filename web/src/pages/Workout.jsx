@@ -11,6 +11,7 @@ import { epley } from '../data/logic.js';
 import { fmtNum } from '../util.js';
 import { fmtClock, fmtKg, fmtRest, fmtSet, fmtVolume, getUnit, isCardio, mapWeights, REST_OPTIONS, SET_TYPES, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
+import Icon from '../components/Icon.jsx';
 
 const TYPE_CYCLE = ['normal', 'warmup', 'drop', 'failure'];
 const REST_KEY = 'treinos.rest';
@@ -163,7 +164,7 @@ function PinnedNote({ exercise, onClose, onSaved }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <form className="modal" style={{ height: 'auto' }} onClick={(e) => e.stopPropagation()} onSubmit={save} role="dialog" aria-label={`Anotação fixa de ${exercise.name}`}>
-        <div className="row between"><h2>{exercise.name}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
+        <div className="row between"><h2>{exercise.name}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
         <label className="field">Anotação fixa
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} autoFocus placeholder="Ex.: banco no furo 4, pegada na marca do meio" />
         </label>
@@ -187,7 +188,7 @@ function HistorySheet({ exercise, onClose }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" style={{ height: 'auto', maxHeight: '86vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Histórico de ${exercise.name}`}>
-        <div className="row between"><h2>{exercise.name}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
+        <div className="row between"><h2>{exercise.name}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
         {error && <p className="error small" role="alert">{error}</p>}
         {!stats && !error && <p className="muted">Carregando…</p>}
         {stats && recent.length === 0 && <p className="empty">Você ainda não registrou este exercício.</p>}
@@ -435,7 +436,7 @@ export default function Workout() {
   return (
     <>
       <div className="workout-bar">
-        <a className="icon-btn" href="#/" aria-label="Sair da tela de treino (o treino continua em andamento)">←</a>
+        <a className="icon-btn" href="#/" aria-label="Sair da tela de treino (o treino continua em andamento)"><Icon name="voltar" /></a>
         <div className="grow">
           <div className="clock">{fmtClock((now - new Date(w.started_at).getTime()) / 1000)}</div>
           <div className="muted small tabnum">{doneSets.length}/{totalSets} séries · {fmtVolume(volume)} · {saved}</div>

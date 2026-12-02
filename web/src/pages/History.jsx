@@ -5,6 +5,7 @@ import { addDays, dateKey, fmtDate, fmtDuration, fmtSet, fmtTime, fmtVolume, SET
 import { Loading, ask } from '../components/Dialog.jsx';
 import BodyMap from '../components/BodyMap.jsx';
 import { muscleLoad, useLibrary } from '../library.js';
+import Icon from '../components/Icon.jsx';
 
 function MonthCalendar({ workouts, selected, onSelect }) {
   // Abre no mês do treino mais recente (um mês vazio não ajuda ninguém).
@@ -18,9 +19,9 @@ function MonthCalendar({ workouts, selected, onSelect }) {
   return (
     <div className="card stack">
       <div className="row between">
-        <button className="icon-btn" onClick={() => shift(-1)} aria-label="Mês anterior">‹</button>
+        <button className="icon-btn" onClick={() => shift(-1)} aria-label="Mês anterior"><Icon name="voltar" /></button>
         <b data-cap="">{month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</b>
-        <button className="icon-btn" onClick={() => shift(1)} aria-label="Próximo mês">›</button>
+        <button className="icon-btn" onClick={() => shift(1)} aria-label="Próximo mês"><Icon name="avancar" /></button>
       </div>
       <div className="week">
         {WEEK_ORDER.map((d) => <div key={d} className="center muted" style={{ fontSize: '0.7rem' }}>{WEEKDAYS[d]}</div>)}

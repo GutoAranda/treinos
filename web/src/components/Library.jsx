@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CATEGORIES, LEVELS, MUSCLE_NAMES, imageUrl, useInstructions } from '../library.js';
+import Icon from './Icon.jsx';
 
 /** As duas fotos do exercício (início e fim do movimento) alternando; tocar pausa. */
 export function ExerciseMedia({ entry, size }) {
@@ -63,7 +64,7 @@ export function SheetModal({ entry, title, onClose }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Como fazer: ${title}`}>
-        <div className="row between"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
+        <div className="row between"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
         <div className="modal-body"><ExerciseSheet entry={entry} /></div>
       </div>
     </div>

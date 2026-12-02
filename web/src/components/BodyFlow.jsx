@@ -4,6 +4,7 @@ import { addPhoto } from '../photos.js';
 import { dateKey, fmtNum } from '../util.js';
 import { BodyFigure } from './BodyMap.jsx';
 import { ask } from './Dialog.jsx';
+import Icon from './Icon.jsx';
 
 /**
  * Medidas do registro guiado, na ordem em que são perguntadas.
@@ -109,11 +110,11 @@ export default function BodyFlow({ last = null, onClose, onSaved }) {
     <div className="flow-bg" onClick={close}>
       <div className="flow" role="dialog" aria-modal="true" aria-label="Registro do corpo" onClick={(e) => e.stopPropagation()}>
         <div className="flow-top">
-          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Tela anterior">←</button>
+          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Tela anterior"><Icon name="voltar" /></button>
           <div className="flow-bar" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={i + 1} aria-label={`Tela ${i + 1} de ${steps.length}`}>
             {steps.map((s, n) => <i key={s.key} className={n <= i ? 'on' : ''} />)}
           </div>
-          <button type="button" className="icon-btn" onClick={close} aria-label="Fechar o registro">✕</button>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Fechar o registro"><Icon name="fechar" /></button>
         </div>
 
         <div className="flow-body" key={step.key}>

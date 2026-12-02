@@ -20,6 +20,7 @@ import { addPhoto, listPhotos, removePhoto } from '../photos.js';
 import { ask } from '../components/Dialog.jsx';
 import { MeasureReminderSetting } from '../components/MeasureReminder.jsx';
 import BodyFlow, { BODY_STEPS, POSES, poseLabel } from '../components/BodyFlow.jsx';
+import Icon from '../components/Icon.jsx';
 
 /**
  * Registro corporal: medidas e fotos do mesmo dia são um registro só.
@@ -105,7 +106,7 @@ export function Measurements({ start = false }) {
                 </span>
                 {r.photos.length > 0 && <span className="record-photos">{r.photos.slice(0, 3).map((p) => <Thumb key={p.id} id={p.id} alt="" />)}</span>}
               </button>
-              <button className="icon-btn" aria-label={`Excluir o registro de ${br(r.date)}`} onClick={() => remove(r)}>✕</button>
+              <button className="icon-btn" aria-label={`Excluir o registro de ${br(r.date)}`} onClick={() => remove(r)}><Icon name="fechar" /></button>
             </div>
           ))}
         </div>

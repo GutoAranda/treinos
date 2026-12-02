@@ -6,6 +6,7 @@ import { useTodos } from '../components/Todos.jsx';
 import { dayRows, habitStatus } from '../data/health-insights.js';
 import { addDays, dateKey, fmtDuration, fmtHours, fmtVolume, startOfWeek } from '../util.js';
 import { Loading } from '../components/Dialog.jsx';
+import Icon from '../components/Icon.jsx';
 
 const noon = (date) => `${date}T12:00`;
 const short = (date) => new Date(noon(date)).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
@@ -63,8 +64,8 @@ export default function Week() {
           <h1>Revisão da semana</h1>
         </div>
         <div className="row" style={{ gap: 2 }}>
-          <button className="icon-btn" onClick={() => { setOffset(offset - 1); setDraft(null); setSaved(false); }} aria-label="Semana anterior">‹</button>
-          <button className="icon-btn" disabled={current} onClick={() => { setOffset(offset + 1); setDraft(null); setSaved(false); }} aria-label="Semana seguinte">›</button>
+          <button className="icon-btn" onClick={() => { setOffset(offset - 1); setDraft(null); setSaved(false); }} aria-label="Semana anterior"><Icon name="voltar" /></button>
+          <button className="icon-btn" disabled={current} onClick={() => { setOffset(offset + 1); setDraft(null); setSaved(false); }} aria-label="Semana seguinte"><Icon name="avancar" /></button>
         </div>
       </header>
 

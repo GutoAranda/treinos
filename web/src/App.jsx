@@ -36,7 +36,7 @@ const TABS = [
 // Abas internas de cada seção: aparecem no topo das telas de lista, não nas de detalhe.
 const SECTIONS = {
   rotinas: [['rotinas', 'Rotinas'], ['progresso', 'Progresso'], ['saude/medidas', 'Corpo']],
-  saude: [['saude', 'Diário'], ['saude/medicacoes', 'Medicações'], ['saude/relatorio', 'Relatório']],
+  saude: [['saude', 'Diário'], ['saude/sono', 'Sono'], ['saude/medicacoes', 'Medicações'], ['saude/relatorio', 'Relatório']],
   agenda: [['agenda', 'Agenda'], ['pendencias', 'Pendências'], ['saude/habitos', 'Hábitos'], ['semana', 'Semana']],
 };
 

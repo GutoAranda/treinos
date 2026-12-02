@@ -3,6 +3,7 @@ import { api, useLoad } from '../api.js';
 import { addDays, dateKey } from '../util.js';
 import SortList, { moved } from './Reorder.jsx';
 import { fitBlock, fromHhmm, hhmm, nextFreeSlot } from '../data/plan.js';
+import Icon from './Icon.jsx';
 
 // Pendências: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
 // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem na virada do dia.
@@ -206,7 +207,7 @@ export function TodoSheet({ todo, todos, onClose }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" style={{ height: 'auto', maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Detalhes de ${todo.text}`}>
-        <div className="row between"><h2>Pendência</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
+        <div className="row between"><h2>Pendência</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
         <label className="field">O que é
           <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onBlur={() => todos.rename(todo, text)} />
         </label>

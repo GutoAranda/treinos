@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { fmtNum, getUnit } from '../util.js';
+import Icon from './Icon.jsx';
 
 const PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
 
@@ -27,7 +28,7 @@ export default function PlateCalc({ initial, onClose }) {
       <div className="modal" style={{ height: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Calculadora de anilhas">
         <div className="row between">
           <h2>Calculadora de anilhas</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button>
         </div>
         <div className="row">
           <label className="field grow">Carga total ({unit})

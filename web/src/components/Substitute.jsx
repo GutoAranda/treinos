@@ -3,6 +3,7 @@ import { api, useLoad } from '../api.js';
 import { imageUrl, norm, suggestSubstitutes, MUSCLE_NAMES } from '../library.js';
 import { materialize } from './ExercisePicker.jsx';
 import { ExerciseSheet } from './Library.jsx';
+import Icon from './Icon.jsx';
 
 const MECHANIC = { compound: 'composto', isolation: 'isolado' };
 
@@ -51,7 +52,7 @@ export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPic
             <h2>Substituir {exercise.name}</h2>
             {entry && <p className="muted small">Mesmo músculo principal: {MUSCLE_NAMES[entry.primary[0]]}. Os mais parecidos vêm primeiro.</p>}
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button>
         </div>
 
         {preview ? (

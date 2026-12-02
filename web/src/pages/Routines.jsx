@@ -13,6 +13,7 @@ import { workoutBlock } from '../data/today.js';
 import { hhmm } from '../data/plan.js';
 import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
+import Icon from '../components/Icon.jsx';
 
 /** Duração aproximada: cada série leva cerca de 40 s de execução mais o descanso. */
 const estimate = (r) => {
@@ -312,7 +313,7 @@ export function RoutineEditor({ id }) {
               ? <button type="button" className="ex-thumb" onClick={() => setSheet(x)} aria-label={`Ver a execução de ${x.name}`}><img src={imageUrl(lib.find(x.name).id, 0)} alt="" loading="lazy" /></button>
               : <span className="ex-thumb none" aria-hidden="true" />}
             <div className="grow" style={{ minWidth: 0 }}><b className="truncate" style={{ display: 'block' }}>{x.name}</b><span className="muted small">{x.muscle_group}</span></div>
-            <button type="button" className="icon-btn" onClick={() => setR({ ...r, exercises: r.exercises.filter((_, j) => j !== i) })} aria-label={`Remover ${x.name}`}>✕</button>
+            <button type="button" className="icon-btn" onClick={() => setR({ ...r, exercises: r.exercises.filter((_, j) => j !== i) })} aria-label={`Remover ${x.name}`}><Icon name="fechar" /></button>
           </div>
           <div className="row wrap" style={{ gap: 6 }}>
             {lib?.find(x.name) && <button type="button" className="btn sm" onClick={() => setSheet(x)}>Ver execução</button>}

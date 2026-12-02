@@ -5,7 +5,9 @@ import { ENERGY, HabitsToday, MedsToday, mergeSleep } from '../components/Health
 import { readAppleHealth } from '../data/apple-health.js';
 import { nightsFromSegments, parseAppleSleep, parseSleepCsv } from '../data/logic.js';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
-import { Patterns, Signals, SleepSchedule } from '../components/HealthInsights.jsx';
+import { Patterns, Signals, SleepSchedule, useHealthRows } from '../components/HealthInsights.jsx';
+import { sleepRegularity } from '../data/health-insights.js';
+import Icon from '../components/Icon.jsx';
 import { habitStatus, stockLeft } from '../data/health-insights.js';
 import { adherence, DAY_SIGNALS, LIBIDO } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
@@ -175,7 +177,7 @@ function Records({ version, onPick, onChange }) {
                   {m.note && <span className="small truncate" style={{ display: 'block' }}>{m.note}</span>}
                 </span>
               </button>
-              <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (await ask('Excluir o registro de humor deste dia?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
+              <button className="icon-btn" aria-label={`Excluir registro de ${m.date}`} onClick={async () => { if (await ask('Excluir o registro de humor deste dia?')) { await api(`/mood/${m.id}`, { method: 'DELETE' }); onChange(); } }}><Icon name="fechar" /></button>
             </div>
           );
         })}
@@ -209,7 +211,7 @@ function MedicationForm({ initial, onSaved, onCancel }) {
           {form.times.map((t, i) => (
             <div key={i} className="row">
               <input type="time" value={t} onChange={(e) => setTime(i, e.target.value)} aria-label={`Horário ${i + 1}`} required />
-              <button type="button" className="icon-btn" disabled={form.times.length === 1} aria-label={`Remover horário ${i + 1}`} onClick={() => setForm({ ...form, times: form.times.filter((_, j) => j !== i) })}>✕</button>
+              <button type="button" className="icon-btn" disabled={form.times.length === 1} aria-label={`Remover horário ${i + 1}`} onClick={() => setForm({ ...form, times: form.times.filter((_, j) => j !== i) })}><Icon name="fechar" /></button>
             </div>
           ))}
           <button type="button" className="btn sm" onClick={() => setForm({ ...form, times: [...form.times, '20:00'] })}>+ Adicionar horário</button>
@@ -261,7 +263,7 @@ function MedicationHistory({ version, onChange }) {
               <span className="tabnum small muted">{fmtDay(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span> <b>{e.medication_name}</b>
               <span className="small" style={{ display: 'block' }}>{e.description}</span>
             </span>
-            <button className="icon-btn" aria-label="Excluir anotação" onClick={async () => { if (await ask('Excluir esta entrada do histórico?')) { await api(`/medication-events/${e.id}`, { method: 'DELETE' }); onChange(); } }}>✕</button>
+            <button className="icon-btn" aria-label="Excluir anotação" onClick={async () => { if (await ask('Excluir esta entrada do histórico?')) { await api(`/medication-events/${e.id}`, { method: 'DELETE' }); onChange(); } }}><Icon name="fechar" /></button>
           </div>
         ))}
       </div>
@@ -418,7 +420,7 @@ function Habits({ version, bump }) {
                   {st.streak > 1 ? ` · ${st.streak} ${st.unit === 'dia' ? 'dias seguidos' : 'semanas seguidas'}` : ''}{h.active ? '' : ' · pausado'}
                 </span>
               </span>
-              <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (await ask(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}>✕</button>
+              <button className="icon-btn" aria-label={`Excluir hábito ${h.name}`} onClick={async () => { if (await ask(`Excluir o hábito "${h.name}" e seu histórico?`)) { await api(`/habits/${h.id}`, { method: 'DELETE' }); bump(); } }}><Icon name="fechar" /></button>
             </div>
             <div className="row wrap">
               <select className="select-inline" value={goal} onChange={(e) => setGoal(h.id, Number(e.target.value))} aria-label={`Meta de ${h.name}`}>
@@ -501,6 +503,30 @@ function SleepImport({ onChange }) {
 }
 
 /** Tarefas raras (importar e exportar), recolhidas para não disputar espaço com o dia a dia. */
+/** Resumo do sono: última noite, média da semana, noites curtas e regularidade dos horários. */
+function SleepSummary({ version }) {
+  const { rows } = useHealthRows(14, version);
+  if (!rows) return null;
+  const slept = rows.filter((r) => r.sleep != null);
+  const week = rows.slice(-7).filter((r) => r.sleep != null);
+  const last = slept.at(-1);
+  const avg = week.length ? week.reduce((a, r) => a + Number(r.sleep), 0) / week.length : null;
+  const short = week.filter((r) => Number(r.sleep) < 6).length;
+  const reg = sleepRegularity(rows);
+  if (!slept.length) return <p className="empty">Ainda não há noites registradas. O sono entra pelo check-in da manhã ou pela importação do Apple Saúde, logo abaixo.</p>;
+  return (
+    <section className="card stack" aria-label="Resumo do sono">
+      <div className="card-title"><h2><Icon name="sono" tone="mente" /> Resumo</h2></div>
+      <div className="tiles">
+        <div><b>{fmtHours(last.sleep)} h</b><span>última noite{last.date === dateKey(new Date()) ? '' : ` (${new Date(`${last.date}T12:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})`}</span></div>
+        <div><b>{avg == null ? '—' : `${fmtHours(Math.round(avg * 2) / 2)} h`}</b><span>média dos últimos 7 dias</span></div>
+        <div><b>{short}</b><span>{short === 1 ? 'noite abaixo de 6 h' : 'noites abaixo de 6 h'} na semana</span></div>
+        <div><b>{reg ? reg.label.split(' ').at(-1) : '—'}</b><span>{reg ? `horários ${reg.label}` : 'horários: poucos dados'}</span></div>
+      </div>
+    </section>
+  );
+}
+
 function DataTools({ version, onChange }) {
   const { data: entries } = useLoad('/mood', [version]);
   return (
@@ -519,7 +545,7 @@ function DataTools({ version, onChange }) {
   );
 }
 
-const TABS = [['', 'Diário'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Corpo']];
+const TABS = [['', 'Diário'], ['sono', 'Sono'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Corpo']];
 
 export default function Health({ tab = '', sub = null }) {
   // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).
@@ -532,7 +558,7 @@ export default function Health({ tab = '', sub = null }) {
   return (
     <>
       <header className="stack tight">
-        <h1>{{ '': 'Mente', medicacoes: 'Medicações', habitos: 'Hábitos', medidas: 'Corpo' }[current]}</h1>
+        <h1>{{ '': 'Mente', sono: 'Sono', medicacoes: 'Medicações', habitos: 'Hábitos', medidas: 'Corpo' }[current]}</h1>
       </header>
 
       {current === '' && (
@@ -549,8 +575,6 @@ export default function Health({ tab = '', sub = null }) {
           {part === 'tendencias' && (
             <>
               <Overview version={version} onOpen={openDay} />
-              <SleepSchedule version={version} />
-              <DataTools version={version} onChange={bump} />
             </>
           )}
           {part === 'padroes' && (
@@ -559,6 +583,13 @@ export default function Health({ tab = '', sub = null }) {
               <Patterns version={version} />
             </>
           )}
+        </div>
+      )}
+      {current === 'sono' && (
+        <div className="stack" style={{ maxWidth: 760 }}>
+          <SleepSummary version={version} />
+          <SleepSchedule version={version} />
+          <DataTools version={version} onChange={bump} />
         </div>
       )}
       {current === 'medicacoes' && <div className="stack" style={{ maxWidth: 720 }}><Medications version={version} bump={bump} /></div>}

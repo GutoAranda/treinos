@@ -11,6 +11,7 @@ import { nextAction, workoutBlock } from '../data/today.js';
 import { hhmm } from '../data/plan.js';
 import { fromHhmm } from '../data/plan.js';
 import { fmtHours } from '../util.js';
+import Icon from '../components/Icon.jsx';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -33,7 +34,7 @@ function Notices({ items, onClose }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" style={{ height: 'auto', maxHeight: '86vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Avisos de hoje">
-        <div className="row between"><h2>Vale observar</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button></div>
+        <div className="row between"><h2>Vale observar</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
         <ul className="signals">
           {items.map((n) => (
             <li key={n.key} className={n.level ?? ''}>
@@ -102,6 +103,10 @@ export default function Home() {
   const entry = (mood ?? []).find((m) => m.date === todayKey);
   const night = (sleep ?? []).find((n) => n.date === todayKey);
   const sleepHours = night?.hours ?? entry?.sleep_hours ?? null;
+  const weekSleep = (rows ?? []).slice(-7).filter((r) => r.sleep != null);
+  const lastSleep = [...(rows ?? [])].reverse().find((r) => r.sleep != null);
+  const sleepShown = sleepHours ?? lastSleep?.sleep ?? null;
+  const sleepAvg = weekSleep.length >= 3 ? Math.round((weekSleep.reduce((a, r) => a + r.sleep, 0) / weekSleep.length) * 2) / 2 : null;
   const inDone = !!dayLog?.checkin_at;
   const outDone = !!entry;
 
@@ -174,19 +179,19 @@ export default function Home() {
           <p className="section-title" style={{ marginTop: 0 }}>Seu dia</p>
           <div className="tiles-grid">
             <a className="tile" href="#/rotinas">
-              <span className="t">Treino<span aria-hidden="true">›</span></span>
+              <span className="t"><span className="tl"><Icon name="treino" size={15} tone="treino" />Treino</span><span aria-hidden="true">›</span></span>
               <b className="truncate">{trained ? 'Feito' : routine ? routine.name.split(/\s*[·—–]\s*/)[0] : 'Dia livre'}</b>
               <span className="s">{trained ? 'treino de hoje concluído' : skipped ? 'hoje sem treino' : routine ? `${wBlock ? `às ${hhmm(wBlock.start)} · ` : ''}${routine.exercises.length} exercícios` : 'nada planejado'}</span>
             </a>
             <a className="tile" href="#/pendencias">
-              <span className="t">Pendências<span aria-hidden="true">›</span></span>
+              <span className="t"><span className="tl"><Icon name="pendencias" size={15} tone="rotina" />Pendências</span><span aria-hidden="true">›</span></span>
               <b className="tabnum">{todoTotal ? `${todos.doneToday.length} de ${todoTotal}` : 'Nenhuma'}</b>
               <span className="s">{todos.open[0] ? `próxima: ${todos.open[0].text}` : todos.later.length ? `${todos.later.length} para amanhã` : 'nada em aberto'}</span>
               {todoTotal > 0 && bar(todos.doneToday.length, todoTotal)}
             </a>
             {doses.length > 0 && (
               <a className="tile" href="#/saude/medicacoes">
-                <span className="t">Medicações<span aria-hidden="true">›</span></span>
+                <span className="t"><span className="tl"><Icon name="meds" size={15} tone="mente" />Medicações</span><span aria-hidden="true">›</span></span>
                 <b className="tabnum">{dosesDone} de {doses.length}</b>
                 <span className="s">{nextDose ? `próxima dose às ${nextDose.slot}` : 'todas tomadas hoje'}</span>
                 {bar(dosesDone, doses.length)}
@@ -194,20 +199,25 @@ export default function Home() {
             )}
             {activeHabits.length > 0 && (
               <a className="tile" href="#/saude/habitos">
-                <span className="t">Hábitos<span aria-hidden="true">›</span></span>
+                <span className="t"><span className="tl"><Icon name="habitos" size={15} tone="rotina" />Hábitos</span><span aria-hidden="true">›</span></span>
                 <b className="tabnum">{habitsDone} de {activeHabits.length}</b>
                 <span className="s">{habitHint()}</span>
                 {bar(habitsDone, activeHabits.length)}
               </a>
             )}
+            <a className="tile" href="#/saude/sono">
+              <span className="t"><span className="tl"><Icon name="sono" size={15} tone="mente" />Sono</span><span aria-hidden="true">›</span></span>
+              <b className="tabnum">{sleepShown != null ? `${fmtHours(sleepShown)} h` : '—'}</b>
+              <span className="s">{sleepHours == null && lastSleep ? `última registrada · ${fmtDate(`${lastSleep.date}T12:00`, { day: '2-digit', month: '2-digit' })}` : sleepHours != null ? (sleepAvg != null ? `média da semana ${fmtHours(sleepAvg)} h` : 'última noite') : 'registre no check-in'}</span>
+            </a>
             <a className="tile" href="#/saude">
-              <span className="t">{sleepHours != null ? 'Sono' : 'Diário'}<span aria-hidden="true">›</span></span>
-              <b className="tabnum">{sleepHours != null ? `${fmtHours(sleepHours)} h` : inDone || outDone ? 'Em dia' : 'A fazer'}</b>
-              <span className="s">{[inDone ? 'check-in feito' : 'check-in pendente', outDone ? 'checkout feito' : null].filter(Boolean).join(' · ')}</span>
+              <span className="t"><span className="tl"><Icon name="diario" size={15} tone="mente" />Diário</span><span aria-hidden="true">›</span></span>
+              <b className="tabnum">{inDone && outDone ? 'Em dia' : inDone ? 'Check-in feito' : 'A fazer'}</b>
+              <span className="s">{[inDone ? 'check-in feito' : 'check-in pendente', outDone ? 'checkout feito' : 'checkout à noite'].join(' · ')}</span>
             </a>
             {urgent && (
               <button type="button" className={`tile ${urgent.level === 'info' ? '' : 'warn'}`} onClick={() => setNotices(true)}>
-                <span className="t">Vale observar<span aria-hidden="true">›</span></span>
+                <span className="t"><span className="tl"><Icon name="aviso" size={15} />Vale observar</span><span aria-hidden="true">›</span></span>
                 <b className="tabnum">{items.length} {items.length === 1 ? 'aviso' : 'avisos'}</b>
                 <span className="s">{urgent.title}</span>
               </button>

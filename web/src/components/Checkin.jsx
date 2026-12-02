@@ -10,6 +10,7 @@ import { fitBlock, fromHhmm, hhmm } from '../data/plan.js';
 import { routineMinutes } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
 import DayArt from './DayArt.jsx';
+import Icon from './Icon.jsx';
 
 const MOODS = [
   { v: 3, name: 'Elevação grave' },
@@ -180,7 +181,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
       <div className="flow-bg">
         <div className={`flow day-end ${morning ? 'is-m' : 'is-n'}`} role="dialog" aria-modal="true" aria-label={morning ? 'Check-in feito' : 'Dia registrado'}>
           <DayArt mode={morning ? 'm' : 'n'} date={date} />
-          <div className="de-top"><button type="button" className="icon-btn" onClick={onSaved} aria-label="Fechar">✕</button></div>
+          <div className="de-top"><button type="button" className="icon-btn" onClick={onSaved} aria-label="Fechar"><Icon name="fechar" /></button></div>
           <div className="de-txt"><h1>{morning ? 'Check-in feito.' : 'Dia registrado.'}</h1><p>{morning ? 'Bom dia.' : 'Boa noite.'}</p></div>
           <button type="button" className="btn block de-btn" onClick={onSaved} autoFocus>Fechar</button>
         </div>
@@ -192,11 +193,11 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     <div className="flow-bg" onClick={close}>
       <div className="flow" role="dialog" aria-modal="true" aria-label={morning ? 'Check-in da manhã' : 'Checkout da noite'} onClick={(e) => e.stopPropagation()}>
         <div className="flow-top">
-          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Pergunta anterior">←</button>
+          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Pergunta anterior"><Icon name="voltar" /></button>
           <div className="flow-bar" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={i + 1} aria-label={`Pergunta ${i + 1} de ${steps.length}`}>
             {steps.map((s, n) => <i key={s.key} className={n <= i ? 'on' : ''} />)}
           </div>
-          <button type="button" className="icon-btn" onClick={close} aria-label={`Fechar ${name}`}>✕</button>
+          <button type="button" className="icon-btn" onClick={close} aria-label={`Fechar ${name}`}><Icon name="fechar" /></button>
         </div>
 
         <div className="flow-body" key={step.key}>
@@ -435,9 +436,9 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
       <div className="card-title">
         {onDate ? (
           <div className="row" style={{ gap: 2 }}>
-            <button className="icon-btn" onClick={() => onDate(dateKey(addDays(new Date(noon(date)), -1)))} aria-label="Dia anterior">‹</button>
+            <button className="icon-btn" onClick={() => onDate(dateKey(addDays(new Date(noon(date)), -1)))} aria-label="Dia anterior"><Icon name="voltar" /></button>
             <h2 data-cap="">{isToday ? 'Hoje' : new Date(noon(date)).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
-            <button className="icon-btn" disabled={isToday} onClick={() => onDate(dateKey(addDays(new Date(noon(date)), 1)))} aria-label="Dia seguinte">›</button>
+            <button className="icon-btn" disabled={isToday} onClick={() => onDate(dateKey(addDays(new Date(noon(date)), 1)))} aria-label="Dia seguinte"><Icon name="avancar" /></button>
           </div>
         ) : <h2>Seu dia</h2>}
       </div>
