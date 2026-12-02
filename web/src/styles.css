@@ -876,3 +876,11 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .care-note a { color: var(--text); font-weight: 600; }
 
 .ex-title { border: 0; background: none; padding: 0; margin: 0; text-align: left; color: inherit; font: inherit; width: 100%; }
+
+/* Teclado aberto no celular: o que é fixo no rodapé sai da frente e a página ganha folga para o último campo subir. */
+body.kb-open .nav, body.kb-open .rest, body.kb-open .reminder-toast { display: none; }
+body.kb-open .sticky-foot { position: static; }
+body.kb-open .shell .app, body.kb-open .shell.focus .app { padding-bottom: 45vh; }
+.rest-chip { display: none; font: 700 0.95rem var(--display); font-variant-numeric: tabular-nums; background: var(--text); color: var(--bg); border-radius: 999px; padding: 6px 12px; }
+.rest-chip.over { background: var(--accent); color: var(--accent-ink); }
+body.kb-open .rest-chip { display: inline-block; }

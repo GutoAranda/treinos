@@ -32,23 +32,6 @@ function readRest() {
 }
 
 /** Timer de descanso: guarda o instante final, então sobrevive a recarregar a página. */
-/**
- * Altura do teclado virtual, em px (0 se fechado). No iPhone, um elemento fixo no rodapé fica atrás do teclado
- * ou "solto" no meio da tela enquanto se digita; com isso o timer acompanha a borda de cima do teclado.
- */
-function useKeyboardLift(active) {
-  const [lift, setLift] = useState(0);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!active || !vv) { setLift(0); return undefined; }
-    const measure = () => { const kb = Math.round(window.innerHeight - vv.height - vv.offsetTop); setLift(kb > 80 ? kb : 0); };
-    measure();
-    vv.addEventListener('resize', measure); vv.addEventListener('scroll', measure);
-    return () => { vv.removeEventListener('resize', measure); vv.removeEventListener('scroll', measure); };
-  }, [active]);
-  return lift;
-}
-
 function useRestTimer(alertRef) {
   const [rest, setRest] = useState(readRest);
   const audio = useRef(null);
@@ -253,7 +236,6 @@ export default function Workout() {
   const alertRef = useRef(false);
   const clockFired = useRef(null); // evita concluir duas vezes a mesma contagem regressiva
   const timerApi = useRestTimer(alertRef);
-  const lift = useKeyboardLift(!!timerApi.rest);
   const now = useNow(1000);
   const unit = getUnit();
 
@@ -458,6 +440,8 @@ export default function Workout() {
           <div className="clock">{fmtClock((now - new Date(w.started_at).getTime()) / 1000)}</div>
           <div className="muted small tabnum">{doneSets.length}/{totalSets} séries · {fmtVolume(volume)} · {saved}</div>
         </div>
+        {/* Com o teclado aberto o timer do rodapé some; o descanso continua visível aqui em cima. */}
+        {timerApi.rest && <span className={`rest-chip${timerApi.remaining <= 0 ? ' over' : ''}`} aria-hidden="true">{timerApi.remaining > 0 ? fmtClock(Math.ceil(timerApi.remaining)) : 'Vamos!'}</span>}
         <button className="btn primary" onClick={finish}>Finalizar</button>
       </div>
 
@@ -649,7 +633,7 @@ export default function Workout() {
 
       {rest && <div style={{ height: 84 }} aria-hidden="true" />}
       {rest && createPortal(
-        <div className="rest in-workout" role="timer" aria-label="Timer de descanso" style={lift ? { bottom: lift + 8 } : undefined}>
+        <div className="rest in-workout" role="timer" aria-label="Timer de descanso">
           <div className={`rest-inner${remaining <= 0 ? ' over' : ''}`}>
             <div className="row">
               <div className="rest-time">{remaining > 0 ? fmtClock(Math.ceil(remaining)) : 'Vamos!'}</div>
