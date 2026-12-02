@@ -16,8 +16,9 @@ export function useHealthRows(n, version = 0) {
   const { data: meds } = useLoad('/medications', [version]);
   const { data: logs } = useLoad(`/medication-logs?since=${days[0]}`, [version, days[0]]);
   const { data: workouts } = useLoad('/workouts');
-  const ready = mood && sleep && dayLogs && meds && logs && workouts;
-  const rows = useMemo(() => (ready ? dayRows({ days, mood: mergeSleep(mood, sleep), dayLogs, meds, logs, workouts }) : null), [ready, days, mood, sleep, dayLogs, meds, logs, workouts]);
+  const { data: extras } = useLoad('/extras', [version]);
+  const ready = mood && sleep && dayLogs && meds && logs && workouts && extras;
+  const rows = useMemo(() => (ready ? dayRows({ days, mood: mergeSleep(mood, sleep), dayLogs, meds, logs, workouts, extras }) : null), [ready, days, mood, sleep, dayLogs, meds, logs, workouts, extras]);
   return { rows, meds, logs };
 }
 

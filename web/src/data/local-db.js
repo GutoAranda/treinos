@@ -6,9 +6,9 @@
 // Conflito entre aparelhos: vale o último envio, registro a registro.
 import { createMemoryDb, UNIQUES } from './memory-db.js';
 
-export const TABLES = ['exercises', 'routines', 'workouts', 'schedule', 'measurements', 'mood_entries', 'medications', 'medication_logs', 'medication_events', 'habits', 'habit_logs', 'sleep_logs', 'user_settings', 'day_logs', 'todos', 'activity_logs'];
+export const TABLES = ['exercises', 'routines', 'workouts', 'schedule', 'measurements', 'mood_entries', 'medications', 'medication_logs', 'medication_events', 'habits', 'habit_logs', 'sleep_logs', 'user_settings', 'day_logs', 'todos', 'activity_logs', 'day_extras'];
 // Tabelas com uma linha por chave natural: o envio usa essa chave, e não o id gerado no aparelho.
-const NATURAL = { mood_entries: ['date'], measurements: ['date'], schedule: ['weekday'], habit_logs: ['habit_id', 'date'], sleep_logs: ['date'], user_settings: [], day_logs: ['date'], activity_logs: ['date'] };
+const NATURAL = { mood_entries: ['date'], measurements: ['date'], schedule: ['weekday'], habit_logs: ['habit_id', 'date'], sleep_logs: ['date'], user_settings: [], day_logs: ['date'], activity_logs: ['date'], day_extras: ['date'] };
 const STAMPED = ['routines', 'medications', 'habits', 'todos'];
 const PAGE = 1000;
 const OUTDATED = ['428C9', 'PGRST204', 'PGRST205', '42P01', '42703'];

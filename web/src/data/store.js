@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras,
 } from './logic.js';
 
 const today = () => {
@@ -276,10 +276,13 @@ export function createStore(db) {
       const entry = await run(db.from('mood_entries').upsert(cleanMood(body), { onConflict: 'user_id,date' }).select().single());
       const p = num(body.productivity, -2, 2);
       await saveDay(entry.date, { productivity: p === null ? null : Math.round(p), checkout_at: new Date().toISOString() });
+      // Sinais do dia e libido: guardados à parte, só quando a tela do checkout os enviou.
+      if ('signals' in body || 'libido' in body || 'harm' in body) await run(db.from('day_extras').upsert({ date: entry.date, data: cleanExtras(body) }, { onConflict: 'user_id,date' }));
       return entry;
     }],
     // Check-in da manhã: sono da noite e como acordou.
     ['GET', 'days', () => run(db.from('day_logs').select('*').order('date'))],
+    ['GET', 'extras', () => run(db.from('day_extras').select('*').order('date'))],
     ['POST', 'checkin', async ({ body }) => {
       const c = cleanCheckin(body);
       if (c.sleep_hours != null) {
@@ -456,6 +459,7 @@ export function createStore(db) {
           habit_logs: await all('habit_logs', 'date'),
           sleep_logs: await all('sleep_logs', 'date'),
           day_logs: await all('day_logs', 'date'),
+          day_extras: await all('day_extras', 'date'),
           activity_logs: await all('activity_logs', 'date'),
           todos: (await all('todos', 'created_at')).filter((t) => !t.done),
           user_settings: await run(db.from('user_settings').select('*')),
@@ -513,6 +517,7 @@ export function createStore(db) {
 
       await upsert('sleep_logs', (t.sleep_logs ?? []).map(strip), 'user_id,date');
       await upsert('day_logs', (t.day_logs ?? []).map(strip), 'user_id,date');
+      await upsert('day_extras', (t.day_extras ?? []).map(strip), 'user_id,date');
       await upsert('activity_logs', (t.activity_logs ?? []).map(strip), 'user_id,date');
       const haveTodos = new Set((await run(db.from('todos').select('*').order('created_at'))).map((x) => `${x.date}|${x.text}`));
       await insertAll('todos', (t.todos ?? []).map(strip).filter((x) => !x.done && !haveTodos.has(`${x.date}|${x.text}`)).map((x) => ({ date: x.date, text: x.text, done: false })));

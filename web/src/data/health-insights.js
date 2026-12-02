@@ -15,9 +15,10 @@ const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-
  * Uma linha por dia do período, juntando tudo o que foi registrado.
  * mood: registros de humor já com o sono mesclado (mergeSleep); dayLogs: como acordou e produtividade.
  */
-export function dayRows({ days, mood = [], dayLogs = [], meds = [], logs = [], workouts = [] }) {
+export function dayRows({ days, mood = [], dayLogs = [], meds = [], logs = [], workouts = [], extras = [] }) {
   const byMood = new Map(mood.map((m) => [m.date, m]));
   const byLog = new Map(dayLogs.map((d) => [d.date, d]));
+  const byExtra = new Map(extras.map((d) => [d.date, d.data ?? {}]));
   const trained = new Set(workouts.map((w) => localDay(w.started_at)));
   const scheduled = meds.some((m) => !m.as_needed);
   return days.map((date) => {
@@ -41,6 +42,12 @@ export function dayRows({ days, mood = [], dayLogs = [], meds = [], logs = [], w
       productivity: log?.productivity ?? null,
       trained: trained.has(date),
       doses: adh?.expected ? { done: adh.done, expected: adh.expected } : null,
+      signals: byExtra.get(date)?.signals ?? [],
+      libido: byExtra.get(date)?.libido ?? null,
+      libido_risk: !!byExtra.get(date)?.libido_risk,
+      harm: !!byExtra.get(date)?.harm,
+      // Pouca necessidade de sono: dormiu menos de 6 h e mesmo assim acordou bem. Diferente de insônia.
+      lowSleepNeed: m?.sleep_hours != null && Number(m.sleep_hours) < SHORT_NIGHT && (log?.wake_feeling ?? 0) >= 1,
     };
   });
 }
@@ -74,6 +81,20 @@ export function attentionSignals(rows) {
 
   const last = rated.at(-1);
   if (last?.rated && (last.depression >= 3 || last.elevation >= 3)) out.push({ key: 'severe', level: 'alert', title: `Último registro: ${last.depression >= 3 ? 'depressão' : 'elevação'} grave`, text: 'Se estiver difícil, procure quem acompanha você. Em crise, ligue 188 (CVV, 24h) ou 192 (SAMU).' });
+
+  // Sinais marcados no checkout e o cruzamento de sono com disposição.
+  const three = rows.slice(-3);
+  const count = (test) => three.filter(test).length;
+  if (count((r) => r.lowSleepNeed) >= 2) out.push({ key: 'low-sleep-need', level: 'warn', title: `Dormiu pouco e acordou bem em ${count((r) => r.lowSleepNeed)} dos últimos 3 dias`, text: 'Precisar de menos sono sem sentir falta costuma ser um dos primeiros sinais de elevação.' });
+  const racing = trailing(rated, (r) => (r.rated ? (r.signals ?? []).includes('racing') : null));
+  if (racing >= 2) out.push({ key: 'racing', level: short >= 2 || count((r) => r.lowSleepNeed) >= 2 ? 'alert' : 'warn', title: `Pensamento acelerado há ${racing} dias`, text: 'Vale observar o sono e comentar com quem acompanha você.' });
+  const impulse = count((r) => (r.signals ?? []).includes('impulse'));
+  if (impulse >= 2) out.push({ key: 'impulse', level: 'warn', title: `Impulsividade em ${impulse} dos últimos 3 dias`, text: 'Se puder, adie decisões grandes e gastos por alguns dias.' });
+  const low = count((r) => (r.signals ?? []).includes('anhedonia') || (r.signals ?? []).includes('isolation'));
+  if (low >= 3) out.push({ key: 'withdrawal', level: 'warn', title: 'Perda de prazer ou isolamento nos últimos 3 dias', text: 'Observe como seguem os próximos dias e, se persistir, converse com quem acompanha você.' });
+  const libidoUp = trailing(rated, (r) => (r.rated ? (r.libido ?? 0) >= 1 : null));
+  if (libidoUp >= 3 || three.some((r) => r.libido_risk)) out.push({ key: 'libido', private: true, level: three.some((r) => r.libido_risk) ? 'alert' : 'warn', title: three.some((r) => r.libido_risk) ? 'Você registrou ter se exposto a risco' : `Libido acima do habitual há ${libidoUp} dias`, text: 'Junto de pouco sono ou aceleração, costuma fazer parte de uma elevação. Vale comentar com quem acompanha você.' });
+  if (three.some((r) => r.harm)) out.push({ key: 'harm', private: true, level: 'alert', title: 'Você registrou pensamentos de morte ou de se machucar', text: 'Você não precisa passar por isso só. Fale com quem acompanha você; se estiver difícil agora, ligue 188 (CVV, 24h) ou 192 (SAMU).' });
 
   const recent = rows.slice(-4, -1).filter((r) => r.doses); // três dias fechados, sem contar hoje
   const missed = recent.reduce((a, r) => a + (r.doses.expected - r.doses.done), 0);

@@ -135,7 +135,8 @@ export default function Home() {
   if (training?.deload.active && !training.cycle) items.push({ key: 'deload-on', level: 'info', title: 'Semana de deload', text: 'Metade das séries, carga cerca de 10% menor.', actions: [{ label: 'Cancelar o deload', run: () => deload('stop') }] });
   if (measure.due) items.push({ key: 'measure', level: 'info', title: 'Hora de um novo registro de medidas e fotos', text: measure.last == null ? 'Você ainda não fez nenhum registro.' : `O último foi há ${measure.last} dias.`, actions: [{ label: 'Registrar agora', href: '#/saude/medidas' }] });
   if ([0, 1].includes(today.getDay())) items.push({ key: 'week', level: 'info', title: 'Revisão da semana', text: 'Como foi a semana e o que você quer para a próxima.', actions: [{ label: 'Abrir a revisão', href: '#/semana' }] });
-  for (const s of rows ? attentionSignals(rows) : []) items.push({ ...s, actions: [{ label: 'Ver na Saúde', href: '#/saude' }] });
+  // Itens reservados (libido, segurança) ficam só na aba Saúde: a tela inicial pode ser vista por outras pessoas.
+  for (const s of rows ? attentionSignals(rows).filter((x) => !x.private) : []) items.push({ ...s, actions: [{ label: 'Ver na Saúde', href: '#/saude' }] });
   for (const m of activeMeds) { const st = stockLeft(m, prefs?.med_stock?.[m.id], medLogs ?? []); if (st?.low) items.push({ key: `stock-${m.id}`, level: st.days <= 2 ? 'alert' : 'warn', title: `${m.name}: estoque para ${st.days} ${st.days === 1 ? 'dia' : 'dias'}`, text: 'Vale providenciar a reposição.', actions: [{ label: 'Ver medicações', href: '#/saude/medicacoes' }] }); }
   const urgent = items.find((n) => n.level === 'alert') ?? items.find((n) => n.level === 'warn') ?? items[0];
 

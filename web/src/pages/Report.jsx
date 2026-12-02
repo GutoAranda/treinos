@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLoad } from '../api.js';
 import { ENERGY, LEVELS, mergeSleep } from '../components/Health.jsx';
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
-import { adherence } from '../data/logic.js';
+import { adherence, DAY_SIGNALS, LIBIDO } from '../data/logic.js';
 import { addDays, dateKey, fmtDuration, fmtHours, fmtNum } from '../util.js';
 import { Loading } from '../components/Dialog.jsx';
 import { Patterns, SleepSchedule } from '../components/HealthInsights.jsx';
@@ -32,7 +32,8 @@ export default function Report() {
   const { data: measurements } = useLoad('/measurements');
   const { data: sleep } = useLoad('/sleep');
   const { data: dayLogs } = useLoad('/days');
-  const ready = mood && meds && logs && events && workouts && measurements && sleep && dayLogs;
+  const { data: extras } = useLoad('/extras');
+  const ready = mood && meds && logs && events && workouts && measurements && sleep && dayLogs && extras;
   if (!ready) return <Loading />;
   if (days.length === 0) return <p className="error">Período inválido: a data inicial é posterior à final.</p>;
 
@@ -47,7 +48,10 @@ export default function Report() {
   const slept = withSleep.filter((m) => m.sleep_hours != null);
   const avgSleep = slept.length ? slept.reduce((a, m) => a + Number(m.sleep_hours), 0) / slept.length : null;
   const count = (fn) => entries.filter(fn).length;
-  const rows = dayRows({ days, mood: withSleep, dayLogs, meds, logs: periodLogs, workouts: periodWorkouts });
+  const rows = dayRows({ days, mood: withSleep, dayLogs, meds, logs: periodLogs, workouts: periodWorkouts, extras });
+  const extraOf = new Map(extras.map((d) => [d.date, d.data ?? {}]));
+  const signalsOf = (date) => { const x = extraOf.get(date) ?? {}; return [...DAY_SIGNALS.filter((o) => (x.signals ?? []).includes(o.key)).map((o) => o.short), x.harm && 'pensamentos de morte ou de se machucar'].filter(Boolean).join(', '); };
+  const libidoOf = (date) => { const x = extraOf.get(date) ?? {}; return [x.libido == null ? null : LIBIDO.find((o) => o.value === x.libido).label.replace(' do habitual', ''), x.libido_risk && 'exposição a risco'].filter(Boolean).join(' · '); };
   const logOf = new Map(dayLogs.map((d) => [d.date, d]));
   const level = (options, v) => (v == null ? '—' : options.find((o) => o.value === v).label);
   const asNeeded = meds.filter((m) => m.as_needed).map((m) => ({ m, n: periodLogs.filter((l) => l.medication_id === m.id).length })).filter((x) => x.n > 0);
@@ -106,7 +110,7 @@ export default function Report() {
 
       <h2>Registros diários</h2>
       <div className="scroll-x"><table className="table">
-        <thead><tr><th>Dia</th><th>Dep.</th><th>Elev.</th><th>Irrit.</th><th>Ans.</th><th>Energia</th><th>Produtiv.</th><th>Sono</th><th>Acordou</th><th>Anotações</th></tr></thead>
+        <thead><tr><th>Dia</th><th>Dep.</th><th>Elev.</th><th>Irrit.</th><th>Ans.</th><th>Energia</th><th>Produtiv.</th><th>Sono</th><th>Acordou</th><th>Sinais</th><th>Libido</th><th>Anotações</th></tr></thead>
         <tbody>
           {entries.map((m) => (
             <tr key={m.id}>
@@ -116,10 +120,12 @@ export default function Report() {
               <td>{level(PRODUCTIVITY, logOf.get(m.date)?.productivity)}</td>
               <td className="tabnum">{m.sleep_hours == null ? '—' : `${fmtHours(m.sleep_hours)} h`}{m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}</td>
               <td>{level(WAKE, logOf.get(m.date)?.wake_feeling)}</td>
+              <td>{signalsOf(m.date) || '—'}</td>
+              <td>{libidoOf(m.date) || '—'}</td>
               <td>{[m.alcohol && 'Álcool/substâncias', m.note].filter(Boolean).join('. ')}</td>
             </tr>
           ))}
-          {entries.length === 0 && <tr><td colSpan="10" className="muted">Nenhum registro no período.</td></tr>}
+          {entries.length === 0 && <tr><td colSpan="12" className="muted">Nenhum registro no período.</td></tr>}
         </tbody>
       </table></div>
 

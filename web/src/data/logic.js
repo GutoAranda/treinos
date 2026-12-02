@@ -602,3 +602,25 @@ export function ruleDue(rule, todayKey) {
   }
   return Array.isArray(rule.days) && rule.days.includes(today.getUTCDay());
 }
+
+/** Sinais do dia que a pessoa marca no checkout (um toque em cada um que aconteceu). */
+export const DAY_SIGNALS = [
+  { key: 'racing', label: 'Pensamento ou fala acelerados', short: 'pensamento acelerado' },
+  { key: 'impulse', label: 'Impulsividade', hint: 'Gastos, riscos ou decisões de repente', short: 'impulsividade' },
+  { key: 'anhedonia', label: 'Perda de prazer nas coisas', short: 'perda de prazer' },
+  { key: 'isolation', label: 'Isolamento', hint: 'Evitou pessoas ou compromissos', short: 'isolamento' },
+  { key: 'appetite', label: 'Apetite alterado', hint: 'Bem mais ou bem menos que o habitual', short: 'apetite alterado' },
+];
+/** Desejo sexual em relação ao habitual da própria pessoa. */
+export const LIBIDO = [
+  { value: -1, label: 'Abaixo do habitual' }, { value: 0, label: 'Habitual' }, { value: 1, label: 'Acima do habitual' }, { value: 2, label: 'Muito acima do habitual' },
+];
+
+/** Normaliza os indicadores extras do dia; devolve nulo se nada foi informado. */
+export function cleanExtras(body) {
+  const known = new Set(DAY_SIGNALS.map((x) => x.key));
+  const signals = [...new Set((Array.isArray(body?.signals) ? body.signals : []).filter((k) => known.has(k)))];
+  const lib = num(body?.libido, -1, 2);
+  const data = { signals, libido: lib === null ? null : Math.round(lib), libido_risk: !!body?.libido_risk, harm: !!body?.harm };
+  return data;
+}

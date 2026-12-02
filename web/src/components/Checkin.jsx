@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { sleepBetween } from '../data/logic.js';
+import { DAY_SIGNALS, LIBIDO, sleepBetween } from '../data/logic.js';
 import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
@@ -32,7 +32,7 @@ export const PRODUCTIVITY = [
   { value: 2, label: 'Muito alta' }, { value: 1, label: 'Alta' }, { value: 0, label: 'Normal' }, { value: -1, label: 'Baixa' }, { value: -2, label: 'Muito baixa' },
 ];
 const labelOf = (options, v) => options.find((o) => o.value === v)?.label.toLowerCase();
-const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, energy: null, bed_time: '', wake_time: '', sleep_hours: null, alcohol: null, note: '', wake_feeling: null, productivity: null };
+const EMPTY = { depression: null, elevation: null, irritability: null, anxiety: null, energy: null, bed_time: '', wake_time: '', sleep_hours: null, alcohol: null, note: '', wake_feeling: null, productivity: null, signals: [], libido: null, libido_risk: false, harm: false };
 const noon = (date) => `${date}T12:00`;
 export const moodColor = (v) => (v < 0 ? 'var(--down)' : v > 0 ? 'var(--up)' : 'var(--accent)');
 export const moodOf = (m) => (m.depression > 0 && m.elevation > 0 ? null : m.elevation - m.depression);
@@ -109,6 +109,8 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'energy', title: 'Como esteve sua energia?', optional: true },
     { key: 'productivity', title: 'Como foi sua produtividade?', optional: true },
     { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
+    { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
+    { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
     ...(isToday && hadOpen ? [{ key: 'leftover', title: 'O que ficou de hoje?', hint: 'Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para amanhã.', optional: true }] : []),
     ...(isToday ? [{ key: 'tomorrow', title: 'O que fica para amanhã?', hint: 'Tire da cabeça. Amanhã cedo o app mostra de volta.', optional: true }] : []),
     ...(isToday && (hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: 'Medicações e hábitos de hoje.', optional: true }] : []),
@@ -122,6 +124,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     mood: a.depression !== null && a.elevation !== null, depression: a.depression !== null, elevation: a.elevation !== null,
     sleep: sleep != null, wake: a.wake_feeling !== null, irritability: a.irritability !== null, anxiety: a.anxiety !== null, energy: a.energy !== null,
     productivity: a.productivity !== null, alcohol: a.alcohol !== null, note: !!a.note.trim(),
+    signals: a.signals.length > 0 || a.harm, libido: a.libido !== null,
   };
 
   // Sobras do dia: cada gesto vale na hora e pode ser desfeito (só o último).
@@ -202,6 +205,44 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           {step.key === 'productivity' && <Options label="Produtividade" value={a.productivity} options={PRODUCTIVITY} onPick={(v) => pick({ productivity: v })} />}
           {step.key === 'wake' && <Options label="Como acordou" value={a.wake_feeling} options={WAKE} onPick={(v) => pick({ wake_feeling: v })} />}
           {step.key === 'alcohol' && <Options label="Álcool ou outras substâncias" value={a.alcohol} options={[{ value: false, label: 'Não' }, { value: true, label: 'Sim' }]} onPick={(v) => pick({ alcohol: v })} />}
+          {step.key === 'signals' && (
+            <div className="stack">
+              <div className="opts" role="group" aria-label="Sinais do dia">
+                {DAY_SIGNALS.map((o) => {
+                  const on = a.signals.includes(o.key);
+                  return (
+                    <button key={o.key} type="button" role="checkbox" aria-checked={on} className={`opt${on ? ' on' : ''}`} onClick={() => change({ signals: on ? a.signals.filter((k) => k !== o.key) : [...a.signals, o.key] })}>
+                      <span className="grow"><b>{o.label}</b>{o.hint && <span className="muted small">{o.hint}</span>}</span>
+                      <span className="opt-mark" aria-hidden="true">{on ? '✓' : ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="opts" role="group" aria-label="Segurança">
+                <button type="button" role="checkbox" aria-checked={a.harm} className={`opt${a.harm ? ' on' : ''}`} onClick={() => change({ harm: !a.harm })}>
+                  <span className="grow"><b>Pensamentos de morte ou de se machucar</b><span className="muted small">Fica só no seu registro e no relatório da consulta.</span></span>
+                  <span className="opt-mark" aria-hidden="true">{a.harm ? '✓' : ''}</span>
+                </button>
+              </div>
+              {a.harm && (
+                <div className="care-note" role="status">
+                  <b>Você não precisa passar por isso só.</b>
+                  <p>Fale com quem acompanha você ou com alguém de confiança. Se estiver difícil agora: <a href="tel:188">188 (CVV, 24 h, gratuito)</a> ou <a href="tel:192">192 (SAMU)</a>.</p>
+                </div>
+              )}
+            </div>
+          )}
+          {step.key === 'libido' && (
+            <div className="stack">
+              <Options label="Libido" value={a.libido} options={[...LIBIDO].reverse()} onPick={(v) => change({ libido: a.libido === v ? null : v })} />
+              <div className="opts" role="group" aria-label="Comportamento">
+                <button type="button" role="checkbox" aria-checked={a.libido_risk} className={`opt${a.libido_risk ? ' on' : ''}`} onClick={() => change({ libido_risk: !a.libido_risk })}>
+                  <span className="grow"><b>Agi por impulso ou me expus a risco</b><span className="muted small">Algo que você não faria em um dia habitual.</span></span>
+                  <span className="opt-mark" aria-hidden="true">{a.libido_risk ? '✓' : ''}</span>
+                </button>
+              </div>
+            </div>
+          )}
           {step.key === 'sleep' && (
             <div className="stack center" style={{ alignItems: 'center', gap: 20 }}>
               <div className="stepper big" role="group" aria-label="Horas de sono">
@@ -293,16 +334,18 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
   // `version` muda quando outra parte da tela altera os dados (ex.: importação de sono).
   const { data: sleepLogs } = useLoad('/sleep', [version]);
   const { data: days, reload: reloadDays } = useLoad('/days', [version]);
+  const { data: extras, reload: reloadExtras } = useLoad('/extras', [version]);
   const { data: prefs } = useLoad('/settings');
   const today = dateKey(new Date());
   const date = controlled ?? today;
   const { data: entries, error, reload } = useLoad('/mood');
   const [open, setOpen] = useState(null); // 'in' | 'out'
   const [expanded, setExpanded] = useState(null); // metade concluída com os detalhes à mostra
-  const ready = !!entries && !!days && !!sleepLogs;
+  const ready = !!entries && !!days && !!sleepLogs && !!extras;
   const entry = entries?.find((m) => m.date === date);
   const night = sleepLogs?.find((n) => n.date === date);
   const day = days?.find((d) => d.date === date);
+  const extra = extras?.find((d) => d.date === date)?.data ?? {};
   const lastSleep = [...(sleepLogs ?? [])].reverse().find((n) => n.date !== date)?.hours ?? [...(entries ?? [])].reverse().find((m) => m.sleep_hours != null && m.date !== date)?.sleep_hours ?? 7;
   const isToday = date === today;
   const evening = new Date().getHours() >= (prefs?.checkout_hour ?? 17);
@@ -320,13 +363,15 @@ export default function Checkin({ date: controlled, onDate, onChange, version = 
     entry.energy != null && `energia ${ENERGY[entry.energy + 2].label.toLowerCase()}`,
     day?.productivity != null && `produtividade ${labelOf(PRODUCTIVITY, day.productivity)}`,
     entry.alcohol && 'álcool/substâncias',
+    ...DAY_SIGNALS.filter((x) => (extra.signals ?? []).includes(x.key)).map((x) => x.short),
+    extra.libido != null && extra.libido !== 0 && `libido ${LIBIDO.find((o) => o.value === extra.libido).label.toLowerCase()}`,
   ].filter(Boolean) : [];
   // Destaque de hoje: de manhã o check-in; a partir do fim da tarde, o checkout.
   const focus = !isToday ? null : (evening ? (outDone ? null : 'out') : (inDone ? null : 'in'));
   const initialFor = (mode) => (mode === 'in'
     ? { ...EMPTY, sleep_hours: sleepHours, bed_time: night?.bed_time ?? entry?.bed_time ?? '', wake_time: night?.wake_time ?? entry?.wake_time ?? '', wake_feeling: day?.wake_feeling ?? null, sleepImported: !inDone && !!night && night.source !== 'manual' }
-    : (entry ? { ...entry, productivity: day?.productivity ?? null } : null));
-  const saved = () => { setOpen(null); reload(); reloadDays(); onChange?.(); window.dispatchEvent(new Event('treinos:data')); };
+    : (entry ? { ...entry, productivity: day?.productivity ?? null, signals: extra.signals ?? [], libido: extra.libido ?? null, libido_risk: !!extra.libido_risk, harm: !!extra.harm } : null));
+  const saved = () => { setOpen(null); reload(); reloadDays(); reloadExtras(); onChange?.(); window.dispatchEvent(new Event('treinos:data')); };
 
   // Na tela inicial, o checkout só aparece a partir do horário combinado (ou se já foi feito).
   const home = !onDate;

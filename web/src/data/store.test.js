@@ -239,7 +239,7 @@ test('backup: exporta tudo e restaura em uma conta vazia sem duplicar', async ()
   const api2 = createStore(other);
   await rejects(api2('/backup/restore', POST({ foo: 1 })), 400);
   const count = await api2('/backup/restore', POST(backup));
-  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0, day_logs: 1, activity_logs: 0, todos: 0 });
+  assert.deepEqual(count, { exercises: 1, routines: 1, workouts: 1, schedule: 1, measurements: 1, mood_entries: 1, medications: 1, medication_logs: 2, medication_events: 1, habits: 1, habit_logs: 1, sleep_logs: 0, day_logs: 1, activity_logs: 0, day_extras: 0, todos: 0 });
 
   const [w] = await api2('/workouts');
   assert.deepEqual(w.exercise_names, ['Meu exercício', 'Rosca direta'], 'exercícios religados pelo nome');
@@ -503,4 +503,17 @@ test('recorrência não acumula: a ocorrência nova é absorvida pela que ainda 
   // concluída hoje: amanhã nasce uma nova (aqui, só confere que hoje não volta)
   await api(`/todos/${old.id}`, PUT({ done: true }));
   assert.equal((await api('/todos')).filter((t) => !t.done).length, 0);
+});
+
+test('checkout guarda os sinais do dia e a libido à parte, sem mexer no registro de humor', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const base = { date: '2026-12-01', depression: 0, elevation: 1, irritability: 0, anxiety: 0 };
+  await api('/mood', POST(base));
+  assert.deepEqual(await api('/extras'), [], 'checkout antigo, sem as telas novas: nada é criado');
+  await api('/mood', POST({ ...base, signals: ['racing', 'inventado', 'racing'], libido: 2, libido_risk: true, harm: false }));
+  const [x] = await api('/extras');
+  assert.deepEqual([x.date, x.data], ['2026-12-01', { signals: ['racing'], libido: 2, libido_risk: true, harm: false }]);
+  await api('/mood', POST({ ...base, signals: [], libido: null }));
+  assert.deepEqual((await api('/extras'))[0].data, { signals: [], libido: null, libido_risk: false, harm: false }, 'editar o checkout atualiza');
+  assert.equal((await api('/backup')).tables.day_extras.length, 1);
 });

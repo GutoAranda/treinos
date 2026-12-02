@@ -7,7 +7,7 @@ import { nightsFromSegments, parseAppleSleep, parseSleepCsv } from '../data/logi
 import MoodChart, { ChartLegend } from '../components/MoodChart.jsx';
 import { Patterns, Signals, SleepSchedule } from '../components/HealthInsights.jsx';
 import { habitStatus, stockLeft } from '../data/health-insights.js';
-import { adherence } from '../data/logic.js';
+import { adherence, DAY_SIGNALS, LIBIDO } from '../data/logic.js';
 import { Measurements } from './Progress.jsx';
 import { addDays, dateKey, fmtHours, startOfWeek } from '../util.js';
 import { ask } from '../components/Dialog.jsx';
@@ -61,6 +61,7 @@ function Overview({ version, onOpen }) {
   const days = useMemo(() => lastDays(period), [period]);
   const [picked, setPicked] = useState(null);
   const { data: entries } = useLoad('/mood', [version]);
+  const { data: extras } = useLoad('/extras', [version]);
   const { data: meds } = useLoad('/medications', [version]);
   const { data: logs } = useLoad(`/medication-logs?since=${lastDays(90)[0]}`, [version]);
   const { data: events } = useLoad('/medication-events', [version]);
@@ -84,6 +85,7 @@ function Overview({ version, onOpen }) {
   const act = (activity ?? []).find((a) => a.date === selected);
   const actPeriod = (activity ?? []).filter((a) => a.date >= days[0] && a.steps != null);
   const changes = (events ?? []).filter((e) => e.date === selected);
+  const extra = (extras ?? []).find((d) => d.date === selected)?.data ?? {};
   const facts = [
     m?.sleep_hours != null && `${fmtHours(m.sleep_hours)} h de sono${m.bed_time && m.wake_time ? ` (${m.bed_time}–${m.wake_time})` : ''}`,
     log?.wake_feeling != null && `acordou ${lower(WAKE, log.wake_feeling)}`,
@@ -92,6 +94,8 @@ function Overview({ version, onOpen }) {
     m?.energy != null && `energia ${ENERGY[m.energy + 2].label.toLowerCase()}`,
     log?.productivity != null && `produtividade ${lower(PRODUCTIVITY, log.productivity)}`,
     m?.alcohol && 'álcool/substâncias',
+    ...DAY_SIGNALS.filter((x) => (extra.signals ?? []).includes(x.key)).map((x) => x.short),
+    extra.libido != null && extra.libido !== 0 && `libido ${LIBIDO.find((o) => o.value === extra.libido).label.toLowerCase()}`,
     dayAdh?.expected > 0 && `medicação ${dayAdh.done}/${dayAdh.expected}`,
     act?.steps != null && `${act.steps.toLocaleString('pt-BR')} passos`,
     (act?.resting_hr ?? act?.avg_hr) != null && (act.resting_hr != null ? `FC de repouso ${Math.round(act.resting_hr)} bpm` : `FC média ${Math.round(act.avg_hr)} bpm`),

@@ -61,3 +61,22 @@ test('hábitos: meta diária conta dias seguidos; meta semanal conta semanas cum
   assert.deepEqual(habitStatus(1, logs, 3, today), { week: 3, goal: 3, met: true, streak: 2, unit: 'semana' });
   assert.deepEqual(habitStatus(1, logs, 4, today), { week: 3, goal: 4, met: false, streak: 0, unit: 'semana' });
 });
+
+test('sinais do dia: pouca necessidade de sono, pensamento acelerado, libido e o item de segurança', () => {
+  const rows = dayRows({
+    days: [day(1), day(2), day(3)],
+    mood: [1, 2, 3].map((n) => ({ date: day(n), depression: 0, elevation: 1, irritability: 0, anxiety: 0, sleep_hours: 5 })),
+    dayLogs: [1, 2, 3].map((n) => ({ date: day(n), wake_feeling: 1 })),
+    extras: [{ date: day(2), data: { signals: ['racing'], libido: 1 } }, { date: day(3), data: { signals: ['racing', 'impulse'], libido: 2, libido_risk: true, harm: true } }],
+  });
+  assert.deepEqual(rows.map((r) => r.lowSleepNeed), [true, true, true]);
+  assert.deepEqual(rows[2].signals, ['racing', 'impulse']);
+  const found = attentionSignals(rows);
+  const keys = found.map((s) => s.key);
+  for (const k of ['low-sleep-need', 'racing', 'libido', 'harm']) assert.ok(keys.includes(k), k);
+  assert.equal(found.find((s) => s.key === 'racing').level, 'alert', 'acelerado junto com noites curtas pesa mais');
+  assert.deepEqual(found.filter((s) => s.private).map((s) => s.key), ['libido', 'harm'], 'itens reservados não vão para a tela inicial');
+  // insônia comum (dormiu pouco e acordou mal) não é pouca necessidade de sono
+  const tired = dayRows({ days: [day(1)], mood: [{ date: day(1), depression: 0, elevation: 0, irritability: 0, anxiety: 0, sleep_hours: 5 }], dayLogs: [{ date: day(1), wake_feeling: -1 }] });
+  assert.equal(tired[0].lowSleepNeed, false);
+});
