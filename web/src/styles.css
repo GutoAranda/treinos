@@ -1,29 +1,35 @@
 /*
   Sistema visual.
-  - Claro por padrão, com tema escuro pelo sistema; superfícies separadas por tom e sombra, não por bordas.
+  - Claro por padrão (calcário e basalto), escuro em ardósia; superfícies separadas por tom e sombra, não por bordas.
+  - Cores: verde-folha para o que foi feito; urucum, cobalto e ipê identificam treino, mente e rotina; ouro para recorde.
   - Título em Bricolage Grotesque, texto em Figtree (fontes servidas pelo próprio app: funcionam offline).
   - Layout: navegação inferior no celular; barra lateral e grades de várias colunas a partir de 900px.
 */
 :root {
-  --bg: #f3f4f0;
-  --surface: #ffffff;
-  --surface-2: #eceee8;
-  --surface-3: #e2e5dd;
-  --border: #dfe3da;
-  --text: #171d1a;
-  --muted: #5b6660;
-  --accent: #0c7a5c;
-  --accent-strong: #095c45;
-  --accent-ink: #ffffff;
-  --heat: #d8432a; /* esforço muscular no mapa do corpo */
-  --heat-ink: #ffffff;
-  --accent-soft: #dcf0e7;
-  --danger: #c2372e;
-  --danger-soft: #fbe6e3;
-  --warn: #a86a00;
-  --warn-soft: #fbefd6;
-  --up: #d98a00;
-  --down: #3b7fc4;
+  --bg: #F3F2EE;
+  --surface: #FFFFFF;
+  --surface-2: #ECEAE4;
+  --surface-3: #E2DFD7;
+  --border: #DDD9D0;
+  --text: #1F1E1C;
+  --muted: #65625C;
+  --accent: #2F7D4F;
+  --accent-strong: #1F5E39;
+  --accent-ink: #FFFFFF;
+  --heat: #D24E2A;
+  --heat-ink: #FFFFFF;
+  --accent-soft: #DCEFE2;
+  --danger: #B3261E;
+  --danger-soft: #FBE3E0;
+  --warn: #B8551A;
+  --warn-soft: #FBE7D6;
+  --up: #D99A06;
+  --down: #1F4FA8;
+  --treino: #D24E2A;
+  --mente: #1F4FA8;
+  --rotina: #D99A06;
+  --gold: #B8862F;
+  --gold-soft: #F4E8CF;
   --shadow: 0 1px 2px rgba(23, 29, 26, 0.05), 0 6px 20px rgba(23, 29, 26, 0.05);
   --shadow-lg: 0 12px 40px rgba(23, 29, 26, 0.16);
   --radius: 20px;
@@ -36,50 +42,60 @@
 /* Tema escuro: pelo sistema (se a pessoa não escolheu "Claro") ou por escolha manual em Ajustes. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1412;
-    --surface: #17201c;
-    --surface-2: #1f2a25;
-    --surface-3: #2a3731;
-    --border: #2a3731;
-    --text: #e9efeb;
-    --muted: #94a39b;
-    --accent: #4fd6a5;
-    --accent-strong: #7ae3bd;
-    --accent-ink: #05271b;
-    --heat: #ff7352; /* esforço muscular no mapa do corpo */
-    --heat-ink: #2b0d05;
-    --accent-soft: #163a2d;
-    --danger: #ff7b70;
-    --danger-soft: #3a1c19;
-    --warn: #f0b849;
-    --warn-soft: #33290f;
-    --up: #f0b849;
-    --down: #6cb0f0;
+    --bg: #3C4047;
+    --surface: #4a4d54;
+    --surface-2: #55595f;
+    --surface-3: #61646a;
+    --border: #63666c;
+    --text: #F1F2F3;
+    --muted: #d0d1d3;
+    --accent: #74C995;
+    --accent-strong: #9DDAB4;
+    --accent-ink: #1F2A24;
+    --heat: #FF9A73;
+    --heat-ink: #2B0D05;
+    --accent-soft: #49615a;
+    --danger: #FF8A7E;
+    --danger-soft: #675053;
+    --warn: #F2A45E;
+    --warn-soft: #64564c;
+    --up: #F2C24A;
+    --down: #8FB0F4;
+    --treino: #F2825C;
+    --mente: #8FB0F4;
+    --rotina: #F2C24A;
+    --gold: #D4A24C;
+    --gold-soft: #605848;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0e1412;
-  --surface: #17201c;
-  --surface-2: #1f2a25;
-  --surface-3: #2a3731;
-  --border: #2a3731;
-  --text: #e9efeb;
-  --muted: #94a39b;
-  --accent: #4fd6a5;
-  --accent-strong: #7ae3bd;
-  --accent-ink: #05271b;
-  --heat: #ff7352; /* esforço muscular no mapa do corpo */
-  --heat-ink: #2b0d05;
-  --accent-soft: #163a2d;
-  --danger: #ff7b70;
-  --danger-soft: #3a1c19;
-  --warn: #f0b849;
-  --warn-soft: #33290f;
-  --up: #f0b849;
-  --down: #6cb0f0;
+  --bg: #3C4047;
+  --surface: #4a4d54;
+  --surface-2: #55595f;
+  --surface-3: #61646a;
+  --border: #63666c;
+  --text: #F1F2F3;
+  --muted: #d0d1d3;
+  --accent: #74C995;
+  --accent-strong: #9DDAB4;
+  --accent-ink: #1F2A24;
+  --heat: #FF9A73;
+  --heat-ink: #2B0D05;
+  --accent-soft: #49615a;
+  --danger: #FF8A7E;
+  --danger-soft: #675053;
+  --warn: #F2A45E;
+  --warn-soft: #64564c;
+  --up: #F2C24A;
+  --down: #8FB0F4;
+  --treino: #F2825C;
+  --mente: #8FB0F4;
+  --rotina: #F2C24A;
+  --gold: #D4A24C;
+  --gold-soft: #605848;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
@@ -939,3 +955,19 @@ body.kb-open .rest-chip { display: inline-block; }
 .set-missed { color: var(--muted); }
 .set-missed .set-no { background: none; border: 1px dashed var(--muted); color: var(--muted); }
 .tag.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* ---- Paleta Aranda: o destaque é o cartão claro com botão escuro; o verde fica para o que foi feito ---- */
+.btn.primary { background: var(--text); color: var(--bg); }
+.btn.primary:hover { background: color-mix(in srgb, var(--text) 86%, var(--bg)); }
+.now-card, .trail-hero { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.now-card .btn.primary, .trail-hero .btn.primary,
+:root[data-theme="dark"] .now-card .btn.primary, :root[data-theme="dark"] .trail-hero .btn.primary { background: var(--text); color: var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .now-card .btn.primary, :root:not([data-theme="light"]) .trail-hero .btn.primary { background: var(--text); color: var(--bg); } }
+.now-card .btn.ghost, .trail-hero .btn.ghost { background: var(--surface-2); color: var(--text); }
+.now-card .k, .trail-hero .k { color: var(--muted); opacity: 1; }
+.card.accent, .card.hero { background: var(--accent-soft); color: var(--text); }
+.card.hero .btn.primary, .card.accent .btn.primary { background: var(--text); color: var(--bg); }
+.card.hero .btn, .card.accent .btn { background: var(--surface); }
+/* Mapa muscular no escuro: mais contraste entre pele, músculo e cartão. */
+:root[data-theme="dark"] :is(.bodymap, .bodymap ~ *, .poster, .body-guide, .pose-row) { --body-muscle: color-mix(in srgb, var(--text) 34%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 20%, var(--surface)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.bodymap, .bodymap ~ *, .poster, .body-guide, .pose-row) { --body-muscle: color-mix(in srgb, var(--text) 34%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 20%, var(--surface)); } }
