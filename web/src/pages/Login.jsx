@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../supabase.js';
 import { Mark } from '../components/Brand.jsx';
+import pattern from '../assets/aranda-padrao.svg';
 
 const MESSAGES = {
   invalid_credentials: 'E-mail ou senha incorretos.',
@@ -45,8 +46,8 @@ export default function Login() {
     // Em caso de sucesso, o App troca de tela ao receber a nova sessão.
   };
   return (
-    <main className="app" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', paddingBottom: 20 }}>
-      <form className="card stack" onSubmit={submit} style={{ width: '100%', maxWidth: 360 }}>
+    <main className="app login-bg" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', paddingBottom: 20, '--pattern': `url(${pattern})` }}>
+      <form className="card stack login-card" onSubmit={submit} style={{ width: '100%', maxWidth: 360 }}>
         <div className="stack tight" style={{ alignItems: 'flex-start' }}>
           <Mark size={64} />
           <h1 className="wordmark">Aranda</h1>

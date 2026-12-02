@@ -999,3 +999,7 @@ body.kb-open .rest-chip { display: inline-block; }
 .tile .t .tl { display: inline-flex; align-items: center; gap: 6px; }
 .card-title h2 .ico { margin-right: 6px; vertical-align: -0.18em; }
 .icon-btn .ico { display: block; }
+
+/* Login: padrão da marca (colmeia de símbolos) ao fundo, cartão por cima. */
+.login-bg { max-width: none; background: var(--bg) var(--pattern) repeat center / 172px auto; }
+.login-card { box-shadow: var(--shadow-lg); }
