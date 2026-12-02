@@ -92,3 +92,11 @@ Lista levantada em 01/12/2026. Os números são os da lista original; os que fal
 - **Perfil de treinador (36)**: só o compartilhamento de rotina por link foi feito. Treinador vendo dados de alunos exige contas ligadas, consentimento explícito do aluno, regras de acesso no banco e revisão de LGPD com o encarregado de privacidade.
 - **Fotos de progresso (14)**: ficam só no aparelho. Sincronizar exige armazenamento de arquivos no Supabase e decisão sobre guardar imagens sensíveis no servidor.
 - **Séries arrastáveis (6)**: exercícios se reordenam arrastando; séries, pelo menu da série (o arrasto lateral da fileira já é o gesto de repetir).
+
+## Marca Aranda (em andamento)
+
+- Nome escrito e símbolo do Aranda: o app ainda mostra "Treinos" e o logo antigo de halter (barra lateral, ícone da tela inicial, título da aba).
+- Frases da abertura e do fechamento do dia: ficam "Check-in feito. Bom dia." e "Dia registrado. Boa noite." até nova decisão.
+- Ícones: trocar o "+" em texto dos botões ("+ Adicionar série", "+ Nova") pelo ícone de adicionar.
+- Divulgação (loja de apps, site, posts): padronagem de equipamentos para o treino, Athos para a rotina, Burle Marx para a mente, fotos em cor natural e textos no tom de voz definido.
+- Testar a importação do Apple Saúde (VeryFit) com um arquivo real e ajustar se algo não entrar.
