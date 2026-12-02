@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { api, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
-import { STRIPS } from './components/patterns.js';
 import Login, { Setup } from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
 import { Routines, RoutineEditor, RoutineImport } from './pages/Routines.jsx';
@@ -176,8 +175,7 @@ export default function App() {
     <div className={`shell${page === 'treino' ? ' focus' : ''}`}>
       <ConfirmHost />
       <PlanReminders />
-      <main className={`app stack${narrow ? '' : ' wide'}`} id="app-main">
-        {tab != null && !narrow && <div className="tab-strip no-print" data-tab={tab || "hoje"} style={{ backgroundImage: STRIPS[tab] }} aria-hidden="true" />}
+      <main className={`app stack${narrow ? '' : ' wide'} area-${tab || 'hoje'}`} id="app-main">
         {sync.blocked === 'schema' && (
           <div className="banner danger no-print" role="alert">
             <b>O banco de dados precisa de uma atualização.</b> Seus registros estão seguros no aparelho, mas só serão enviados depois que o arquivo de atualização mais recente da pasta <code>supabase/</code> for executado no SQL Editor.
