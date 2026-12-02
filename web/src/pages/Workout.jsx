@@ -256,6 +256,7 @@ export default function Workout() {
   const [clock, setClock] = useState(null); // { xi, si, start, target }
   const lib = useLibrary();
   const [toast, setToast] = useState(null); // { text, kind }
+  const [renaming, setRenaming] = useState(false);
   const [menu, setMenu] = useState(null); // 'x3' = menu do exercício 3; 's3-1' = menu da série 1 do exercício 3
   const [saved, setSaved] = useState('salvo');
   const latest = useRef(null);
@@ -466,16 +467,24 @@ export default function Workout() {
         <a className="icon-btn" href="#/" aria-label="Sair da tela de treino (o treino continua em andamento)"><Icon name="voltar" /></a>
         <div className="grow">
           <div className="clock">{fmtClock((now - new Date(w.started_at).getTime()) / 1000)}</div>
-          <div className="muted small tabnum">{doneSets.length} de {totalSets} séries · {fmtVolume(volume)} · {saved}</div>
+          <div className="muted small tabnum">{doneSets.length} de {totalSets} séries · {fmtVolume(volume)} · {w.name}{saved !== 'salvo' ? ` · ${saved}` : ''}</div>
 
         </div>
         {/* Com o teclado aberto o timer do rodapé some; o descanso continua visível aqui em cima. */}
         {timerApi.rest && <span className={`rest-chip${timerApi.remaining <= 0 ? ' over' : ''}`} aria-hidden="true">{timerApi.remaining > 0 ? fmtClock(Math.ceil(timerApi.remaining)) : 'Vamos!'}</span>}
+        <div className="menu">
+          <button className="icon-btn" aria-label="Opções do treino" aria-expanded={menu === 'treino'} onClick={() => setMenu(menu === 'treino' ? null : 'treino')}>⋯</button>
+          {menu === 'treino' && (
+            <div className="menu-list" role="menu" style={{ left: 0, right: 'auto' }} onClick={() => setMenu(null)}>
+              <button role="menuitem" onClick={() => setRenaming(true)}>Renomear treino</button>
+            </div>
+          )}
+        </div>
         <button className="btn primary" onClick={finish}>Finalizar</button>
         <SeriesWave states={w.exercises.flatMap((x) => x.sets.map((st) => (!st.done ? 'todo' : isRecord(st, x.best) ? 'pr' : 'done')))} />
       </div>
 
-      <input value={w.name} onChange={(e) => update((n) => { n.name = e.target.value; })} aria-label="Nome do treino" maxLength={80} style={{ fontWeight: 700, fontSize: '1.15rem' }} />
+      {renaming && <input value={w.name} onChange={(e) => update((n) => { n.name = e.target.value; })} onBlur={() => setRenaming(false)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(false)} aria-label="Nome do treino" maxLength={80} autoFocus style={{ fontWeight: 600, fontSize: '1.15rem' }} />}
       {cycle && <p className="banner"><b>Semana {cycle.index + 1} de {cycle.total} · {cycle.week.name}.</b> {cycle.week.note}</p>}
       {w.deload && !cycle?.week.deload && <p className="banner"><b>Semana de deload.</b> Metade das séries e carga cerca de 10% menor. O objetivo é recuperar, não bater recordes.</p>}
       {error && <p className="error" role="alert">{error}</p>}
