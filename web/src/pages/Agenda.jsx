@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import { workoutBlock } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
-import { TodoAdd, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
+import { TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
+import Icon from '../components/Icon.jsx';
 import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, planToIcs, snap } from '../data/plan.js';
 import { addDays, dateKey, startOfWeek } from '../util.js';
 import { DEFAULT_REMIND, occursOn } from '../data/logic.js';
@@ -22,6 +23,42 @@ function download(name, text) {
 }
 
 /** Agenda do dia: as pendências em uma linha do tempo. Arraste pela alça para mudar o horário e pela borda de baixo para esticar. */
+/** Folha para marcar algo em qualquer dia: o que é, o dia e o horário (lembrete de 10 min por padrão). */
+function AddSheet({ date, at, min, onAdd, onClose }) {
+  const [text, setText] = useState('');
+  const [day, setDay] = useState(date);
+  const [time, setTime] = useState(hhmm(at));
+  const [timed, setTimed] = useState(true);
+  const [dur, setDur] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try { await onAdd({ text, day, at: fromHhmm(time) ?? at, dur, timed }); } finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <form className="modal stack" style={{ height: 'auto' }} onClick={(e) => e.stopPropagation()} onSubmit={submit} role="dialog" aria-label="Adicionar à agenda">
+        <div className="row between"><h2>Adicionar</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
+        <label className="field">O que é<input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} autoFocus required /></label>
+        <label className="field">Dia<input type="date" min={min} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
+        <div className="sheet-row">
+          <span className="grow"><b>Horário</b><span className="muted small">{timed ? 'Com lembrete 10 min antes.' : 'Fica sem horário, para encaixar depois.'}</span></span>
+          <button type="button" className={`switch${timed ? ' on' : ''}`} role="switch" aria-checked={timed} aria-label="Com horário" onClick={() => setTimed(!timed)}><i /></button>
+        </div>
+        {timed && (
+          <div className="row wrap">
+            <label className="field grow">Começa às<input type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} /></label>
+            <label className="field grow">Duração<select value={dur} onChange={(e) => setDur(Number(e.target.value))}>{DURATIONS.map((d) => <option key={d} value={d}>{fmtDur(d)}</option>)}</select></label>
+          </div>
+        )}
+        <button className="btn primary block" disabled={busy || !text.trim()}>{busy ? 'Salvando…' : 'Adicionar'}</button>
+      </form>
+    </div>
+  );
+}
+
 const keyOf = (d) => dateKey(d);
 const atNoon = (key) => new Date(`${key}T12:00`);
 const DOW_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -149,13 +186,14 @@ export default function Agenda() {
     setBlock(b.id, e.shiftKey ? { dur: Math.max(MIN_DUR, b.dur + step) } : fitBlock({ start: b.start + step, dur: b.dur }));
   };
 
-  const addNew = async (text) => {
+  const addNew = async ({ text, day = date, at = guideAt, dur = 30, timed = true }) => {
     const before = new Set([...todos.open, ...todos.later].map((t) => t.id));
-    await todos.addOn(text, date);
+    await todos.addOn(text, day);
     const list = await api('/todos');
     const created = list.find((t) => !before.has(t.id) && t.text === text.trim());
-    if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: DEFAULT_REMIND, ...fitBlock({ start: guideAt, dur: 30 }) } });
+    if (created && timed) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date: day < todayKey ? todayKey : day, remind: DEFAULT_REMIND, ...fitBlock({ start: at, dur }) } });
   };
+  const [adding, setAdding] = useState(false);
   const editingBlock = blocks.find((b) => b.id === editing && b.todo && !b.done);
   const hours = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i);
 
@@ -235,19 +273,11 @@ export default function Agenda() {
       </nav>
       {!isToday && <div><button type="button" className="btn sm" onClick={() => go(todayKey)}>Voltar para hoje</button></div>}
 
-      {past ? <p className="muted small">Dia que já passou: a agenda mostra os treinos feitos.</p> : (
-      <details className="card fold" open={loose.length > 0 || looseGhosts.length > 0 || pool.length === 0} aria-label="Sem horário">
-        <summary><h2>Sem horário</h2><span className="muted small">{loose.length ? `${loose.length} para encaixar` : 'nova atividade'}</span></summary>
-        <div className="stack tight" style={{ marginTop: 12 }}>
-        {loose.length === 0 && <p className="muted small">{pool.length ? 'Tudo já tem horário.' : `Nada marcado para ${isToday ? 'hoje' : 'este dia'}. Crie abaixo.`}</p>}
-        {loose.length > 0 && <p className="muted small">Toque para colocar às <b className="tabnum">{hhmm(guideAt)}</b>, o horário da linha pontilhada.</p>}
-        <div className="agenda-tray">
-          {loose.map((t) => <button key={t.id} type="button" className="chip" onClick={() => place(t)} aria-label={`Colocar na agenda: ${t.text}`}>＋ {t.text}</button>)}
+      {past ? <p className="muted small">Dia que já passou: a agenda mostra os treinos feitos.</p> : (loose.length > 0 || looseGhosts.length > 0) && (
+        <div className="agenda-tray" aria-label="Sem horário marcado">
+          {loose.map((t) => <button key={t.id} type="button" className="chip" onClick={() => place(t)} aria-label={`Colocar às ${hhmm(guideAt)}: ${t.text}`}>＋ {t.text}</button>)}
           {looseGhosts.map((r) => <span key={r.id} className="chip ghost">↻ {r.text}</span>)}
         </div>
-        <TodoAdd onAdd={addNew} placeholder={`Nova atividade às ${hhmm(guideAt)}…`} />
-        </div>
-      </details>
       )}
 
       <div className="agenda-wrap">
@@ -286,11 +316,13 @@ export default function Agenda() {
       <ul className="legend agenda-legend" aria-label="Cores da agenda">
         <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li><li><i className="k-ghost" />vai se repetir</li>
       </ul>
-      <p className="muted small">Role o dia até o horário ficar na linha pontilhada e toque numa pendência (ou escreva uma nova) para colocá-la ali. Depois, arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
+      <p className="muted small">Toque em “Adicionar” para marcar algo em qualquer dia. Uma pendência sem horário aparece no topo: toque nela para colocá-la na linha pontilhada. Arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
       <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done && !b.ghost)))}>Levar para o calendário do celular</button></div>
       </>
       )}
 
+      {!past && <button type="button" className="fab no-print" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar</button>}
+      {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); go(x.day); }} />}
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
   );
