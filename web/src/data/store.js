@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA,
 } from './logic.js';
 
 const today = () => {
@@ -50,6 +50,11 @@ export function createStore(db) {
     const [cur] = await run(db.from('day_logs').select('*').eq('date', date));
     const base = { date, wake_feeling: cur?.wake_feeling ?? null, productivity: cur?.productivity ?? null, checkin_at: cur?.checkin_at ?? null, checkout_at: cur?.checkout_at ?? null };
     return run(db.from('day_logs').upsert({ ...base, ...patch }, { onConflict: 'user_id,date' }).select().single());
+  };
+  /** Extras do dia: grava só as chaves informadas, preservando as demais (sinais do checkout e medidas não se apagam). */
+  const saveExtras = async (date, patch) => {
+    const [cur] = await run(db.from('day_extras').select('*').eq('date', date));
+    return run(db.from('day_extras').upsert({ date, data: { ...(cur?.data ?? {}), ...patch } }, { onConflict: 'user_id,date' }));
   };
   /** Situação do deload; quando a semana de descarga termina, registra-a como a última. */
   const deload = async () => {
@@ -261,13 +266,25 @@ export function createStore(db) {
     }],
 
     // ---------- Medidas corporais ----------
-    ['GET', 'measurements', () => run(db.from('measurements').select('*').order('date'))],
+    // Peso, gordura e cintura têm coluna própria; as demais circunferências ficam nos extras do dia e voltam juntas aqui.
+    ['GET', 'measurements', async () => {
+      const [rows, extras] = await Promise.all([run(db.from('measurements').select('*').order('date')), run(db.from('day_extras').select('*').order('date'))]);
+      const body = new Map(extras.map((x) => [x.date, x.data?.body ?? {}]));
+      return rows.map((m) => ({ ...Object.fromEntries(BODY_EXTRA.map((k) => [k, null])), ...m, ...(body.get(m.date) ?? {}) }));
+    }],
     ['POST', 'measurements', async ({ body }) => {
       const m = { date: cleanDate(body.date), weight_kg: num(body.weight_kg, 0, 500), body_fat: num(body.body_fat, 0, 100), waist_cm: num(body.waist_cm, 0, 300) };
-      if (m.weight_kg === null && m.body_fat === null && m.waist_cm === null) throw new AppError(400, 'Informe ao menos uma medida.');
-      return run(db.from('measurements').upsert(m, { onConflict: 'user_id,date' }).select().single());
+      const extra = cleanBody(body);
+      if (m.weight_kg === null && m.body_fat === null && m.waist_cm === null && Object.keys(extra).length === 0) throw new AppError(400, 'Informe ao menos uma medida.');
+      const row = await run(db.from('measurements').upsert(m, { onConflict: 'user_id,date' }).select().single());
+      if (BODY_EXTRA.some((k) => k in body)) await saveExtras(m.date, { body: extra });
+      return { ...row, ...extra };
     }],
-    ['DELETE', 'measurements/:id', simpleDelete('measurements')],
+    ['DELETE', 'measurements/:id', async ({ id }) => {
+      const [row] = await run(db.from('measurements').select('*').eq('id', id));
+      if (row) await saveExtras(row.date, { body: {} });
+      return simpleDelete('measurements')({ id });
+    }],
 
     // ---------- Humor ----------
     ['GET', 'mood', () => run(db.from('mood_entries').select('*').order('date'))],
@@ -277,7 +294,7 @@ export function createStore(db) {
       const p = num(body.productivity, -2, 2);
       await saveDay(entry.date, { productivity: p === null ? null : Math.round(p), checkout_at: new Date().toISOString() });
       // Sinais do dia e libido: guardados à parte, só quando a tela do checkout os enviou.
-      if ('signals' in body || 'libido' in body || 'harm' in body) await run(db.from('day_extras').upsert({ date: entry.date, data: cleanExtras(body) }, { onConflict: 'user_id,date' }));
+      if ('signals' in body || 'libido' in body || 'harm' in body) await saveExtras(entry.date, cleanExtras(body));
       return entry;
     }],
     // Check-in da manhã: sono da noite e como acordou.

@@ -521,7 +521,7 @@ function DataTools({ version, onChange }) {
 
 const TABS = [['', 'Diário'], ['medicacoes', 'Medicações'], ['habitos', 'Hábitos'], ['medidas', 'Corpo']];
 
-export default function Health({ tab = '' }) {
+export default function Health({ tab = '', sub = null }) {
   // Qualquer alteração em uma seção atualiza as demais (gráfico, adesão, listas).
   const [version, setVersion] = useState(0);
   const [date, setDate] = useState(dateKey(new Date()));
@@ -566,7 +566,7 @@ export default function Health({ tab = '' }) {
       )}
       {current === 'medicacoes' && <div className="stack" style={{ maxWidth: 720 }}><Medications version={version} bump={bump} /></div>}
       {current === 'habitos' && <div className="stack" style={{ maxWidth: 640 }}><Habits version={version} bump={bump} /></div>}
-      {current === 'medidas' && <div className="stack" style={{ maxWidth: 720 }}><Measurements /></div>}
+      {current === 'medidas' && <div className="stack" style={{ maxWidth: 720 }}><Measurements start={sub === 'novo'} key={sub ?? 'lista'} /></div>}
 
       {current === '' && <p className="muted small center" style={{ marginTop: 8 }}>
         Este registro apoia o acompanhamento com seu médico e não substitui avaliação profissional. Em crise, ligue 188 (CVV, 24h) ou 192 (SAMU).

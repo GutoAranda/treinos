@@ -68,26 +68,34 @@ export default function BodyMap({ load, unit = 'séries' }) {
  * Figura única (frente ou costas), sem legenda, para servir de imagem de um cartão.
  * Com `crop`, amplia a região do tronco ('up') ou das pernas ('low').
  */
-export function BodyFigure({ load, side = 'front', crop = null, label }) {
+let sidePromise = null;
+const loadSide = () => (sidePromise ??= import('./body-side.js'));
+
+/** `side`: 'front' | 'back' | 'side' (perfil). `view` troca o enquadramento; `children` são desenhados por cima, no mesmo sistema de coordenadas. */
+export function BodyFigure({ load = {}, side = 'front', crop = null, label, view = null, children = null }) {
   const { data: prefs } = useLoad('/settings');
   const wantFemale = prefs?.profile?.figure === 'female';
   const [female, setFemale] = useState(null);
   useEffect(() => { let alive = true; if (wantFemale) loadFemale().then((m) => alive && setFemale(m)).catch(() => {}); return () => { alive = false; }; }, [wantFemale]);
+  const [profile, setProfile] = useState(null);
+  useEffect(() => { let alive = true; if (side === 'side') loadSide().then((m) => alive && setProfile(m)).catch(() => {}); return () => { alive = false; }; }, [side]);
   const fig = wantFemale && female ? female : { FRONT, BACK, OUTLINE };
   // Caixa de cada vista no desenho: [x, y, largura, altura].
   const box = fig === female ? (side === 'front' ? [-50, -40, 734, 1538] : [756, 0, 774, 1448]) : (side === 'front' ? [0, 120, 724, 1250] : [724, 120, 724, 1250]);
-  const [x, y, w, h] = box;
-  const vb = crop === 'up' ? [x + w * 0.2, y + h * 0.11, w * 0.6, h * 0.45] : crop === 'low' ? [x + w * 0.24, y + h * 0.39, w * 0.52, h * 0.48] : box;
+  const [x, y, w, h] = side === 'side' ? [0, 120, 724, 1250] : box;
+  const vb = crop === 'up' ? [x + w * 0.2, y + h * 0.11, w * 0.6, h * 0.45] : crop === 'low' ? [x + w * 0.24, y + h * 0.39, w * 0.52, h * 0.48] : [x, y, w, h];
+  const frame = view ?? vb;
   const max = Math.max(0, ...Object.values(load));
   const tone = (v) => (!max || v <= 0 ? 'var(--body-muscle)' : `color-mix(in srgb, var(--heat) ${Math.round(28 + 72 * (v / max))}%, var(--body-muscle))`);
   return (
-    <svg className="bodyfig" viewBox={vb.map((n) => Math.round(n)).join(' ')} preserveAspectRatio={`xMidYMid ${crop ? 'slice' : 'meet'}`} role="img" aria-label={label}>
-      <path className="outline" d={fig.OUTLINE[side === 'front' ? 0 : 1]} />
-      {(side === 'front' ? fig.FRONT : fig.BACK).map(([slug, paths], i) => {
+    <svg className="bodyfig" viewBox={frame.map((n) => Math.round(n)).join(' ')} preserveAspectRatio={`xMidYMid ${crop ? 'slice' : 'meet'}`} role="img" aria-label={label}>
+      {(side === 'side' ? profile?.OUTLINE_SIDE ?? [] : [fig.OUTLINE[side === 'front' ? 0 : 1]]).map((d, i) => <path key={`o${i}`} className="outline" d={d} />)}
+      {(side === 'side' ? profile?.SIDE ?? [] : side === 'front' ? fig.FRONT : fig.BACK).map(([slug, paths], i) => {
         const muscles = REGION[slug];
         if (!muscles) return <g key={i} className="skin">{paths.map((d, j) => <path key={j} d={d} />)}</g>;
         return <g key={i} fill={tone(Math.max(...muscles.map((m) => load[m] ?? 0)))}>{paths.map((d, j) => <path key={j} d={d} />)}</g>;
       })}
+      {children}
     </svg>
   );
 }

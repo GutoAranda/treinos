@@ -624,3 +624,12 @@ export function cleanExtras(body) {
   const data = { signals, libido: lib === null ? null : Math.round(lib), libido_risk: !!body?.libido_risk, harm: !!body?.harm };
   return data;
 }
+
+/** Circunferências além da cintura, na ordem em que o registro guiado pergunta. Guardadas junto dos extras do dia. */
+export const BODY_EXTRA = ['chest_cm', 'arm_cm', 'abdomen_cm', 'hip_cm', 'thigh_cm', 'calf_cm'];
+/** Normaliza as circunferências extras; devolve só as que foram informadas. */
+export function cleanBody(body) {
+  const out = {};
+  for (const k of BODY_EXTRA) { const v = num(body?.[k], 0, 300); if (v !== null) out[k] = v; }
+  return out;
+}

@@ -517,3 +517,23 @@ test('checkout guarda os sinais do dia e a libido à parte, sem mexer no registr
   assert.deepEqual((await api('/extras'))[0].data, { signals: [], libido: null, libido_risk: false, harm: false }, 'editar o checkout atualiza');
   assert.equal((await api('/backup')).tables.day_extras.length, 1);
 });
+
+test('medidas: circunferências extras acompanham o registro e não apagam os sinais do checkout', async () => {
+  const api = createStore(createFakeDb(seed()));
+  await api('/mood', POST({ date: '2026-12-01', depression: 0, elevation: 0, irritability: 0, anxiety: 0, signals: ['racing'], libido: 1 }));
+  const saved = await api('/measurements', POST({ date: '2026-12-01', weight_kg: 81.2, waist_cm: 84.5, chest_cm: 102, arm_cm: '38', thigh_cm: '' }));
+  assert.deepEqual([saved.weight_kg, saved.chest_cm, saved.arm_cm], [81.2, 102, 38]);
+  const [m] = (await api('/measurements')).filter((x) => x.date === '2026-12-01');
+  assert.deepEqual([m.waist_cm, m.chest_cm, m.arm_cm, m.thigh_cm, m.hip_cm], [84.5, 102, 38, null, null]);
+  const [x] = await api('/extras');
+  assert.deepEqual(x.data.signals, ['racing'], 'o checkout continua lá');
+  await api('/mood', POST({ date: '2026-12-01', depression: 0, elevation: 0, irritability: 0, anxiety: 0, signals: [], libido: null }));
+  assert.equal((await api('/measurements')).find((r) => r.date === '2026-12-01').chest_cm, 102, 'refazer o checkout não apaga as medidas');
+  // só fita, sem balança
+  await api('/measurements', POST({ date: '2026-12-02', hip_cm: 98 }));
+  assert.equal((await api('/measurements')).find((r) => r.date === '2026-12-02').hip_cm, 98);
+  await assert.rejects(api('/measurements', POST({ date: '2026-12-03' })), /ao menos uma medida/);
+  await api(`/measurements/${m.id}`, { method: 'DELETE' });
+  assert.equal((await api('/extras')).find((r) => r.date === '2026-12-01').data.signals.length, 0);
+  assert.deepEqual((await api('/extras')).find((r) => r.date === '2026-12-01').data.body, {});
+});

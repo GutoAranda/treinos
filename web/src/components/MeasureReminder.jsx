@@ -36,7 +36,7 @@ export default function MeasureReminder() {
       <b>Hora de {what}</b>
       <p className="muted small">Última medida: {ago(st.measure)}. Última foto: {ago(st.photo)}. Mesmo horário e mesmas condições deixam a comparação mais justa.</p>
       <div className="row wrap">
-        <a className="btn sm primary" href="#/saude/medidas">Registrar agora</a>
+        <a className="btn sm primary" href="#/saude/medidas/novo">Registrar agora</a>
         <button className="btn sm" onClick={snooze}>Lembrar em 3 dias</button>
       </div>
     </section>

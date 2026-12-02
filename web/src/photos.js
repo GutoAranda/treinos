@@ -24,10 +24,11 @@ export async function listPhotos() {
   return [...(index ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 }
 export async function getPhoto(id) { return (await kv.getMany([KEY(user, id)]))[0] ?? null; }
-export async function addPhoto(file, date) {
+/** `pose`: 'front' | 'side' | 'back' (ou nada, nas fotos antigas). */
+export async function addPhoto(file, date, pose = null) {
   const data = await shrink(file);
   const id = Date.now();
-  const index = [...(await listPhotos()), { id, date }];
+  const index = [...(await listPhotos()), { id, date, ...(pose ? { pose } : {}) }];
   await kv.setMany([[KEY(user, id), data], [INDEX(user), index]]);
   return id;
 }

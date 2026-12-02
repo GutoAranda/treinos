@@ -13,44 +13,27 @@ const WEEK_METRICS = {
   volume: ['Volume', ' kg', (ws) => ws.reduce((a, w) => a + w.volume, 0)],
   minutes: ['Minutos', ' min', (ws) => Math.round(ws.reduce((a, w) => a + w.duration_seconds, 0) / 60)],
 };
-const BODY_METRICS = { weight_kg: ['Peso', ' kg'], body_fat: ['Gordura', ' %'], waist_cm: ['Cintura', ' cm'] };
+const BODY_METRICS = Object.fromEntries(BODY_STEPS.map((s) => [s.key, [s.label, ` ${s.unit}`]]));
 
 import { Thumb } from '../components/Photos.jsx';
 import { addPhoto, listPhotos, removePhoto } from '../photos.js';
 import { ask } from '../components/Dialog.jsx';
 import { MeasureReminderSetting } from '../components/MeasureReminder.jsx';
+import BodyFlow, { BODY_STEPS, POSES, poseLabel } from '../components/BodyFlow.jsx';
 
 /**
  * Registro corporal: medidas e fotos do mesmo dia são um registro só.
  * As medidas sincronizam com a conta; as fotos ficam guardadas apenas neste aparelho.
  */
-export function Measurements() {
+export function Measurements({ start = false }) {
   const { data: list, reload } = useLoad('/measurements');
   const [photos, setPhotos] = useState(null);
   const [metric, setMetric] = useState('weight_kg');
-  const blank = () => ({ date: dateKey(new Date()), weight_kg: '', body_fat: '', waist_cm: '', files: [] });
-  const [form, setForm] = useState(null); // nulo = formulário fechado
+  const [flow, setFlow] = useState(start); // registro guiado aberto
   const [picked, setPicked] = useState([]); // datas escolhidas para comparar (até duas)
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const loadPhotos = () => listPhotos().then(setPhotos).catch(() => setPhotos([]));
   useEffect(() => { loadPhotos(); }, []);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const filled = (f) => ['weight_kg', 'body_fat', 'waist_cm'].some((k) => String(f[k] ?? '').trim() !== '');
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!filled(form) && form.files.length === 0) { setError('Informe ao menos uma medida ou uma foto.'); return; }
-    setBusy(true);
-    try {
-      if (filled(form)) await api('/measurements', { method: 'POST', body: { date: form.date, weight_kg: form.weight_kg, body_fat: form.body_fat, waist_cm: form.waist_cm } });
-      for (const f of form.files) await addPhoto(f, form.date);
-      setForm(null); setError('');
-      reload(); await loadPhotos();
-      window.dispatchEvent(new Event('treinos:data'));
-    } catch (err) { setError(err.message || 'Não foi possível guardar o registro.'); }
-    setBusy(false);
-  };
+  const saved = () => { setFlow(false); reload(); loadPhotos(); window.dispatchEvent(new Event('treinos:data')); };
 
   // Um registro por data, juntando a medida e as fotos daquele dia.
   const byDate = new Map();
@@ -59,7 +42,8 @@ export function Measurements() {
   const records = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
   const points = (list ?? []).filter((m) => m[metric] != null).map((m) => ({ label: fmtShort(`${m.date}T12:00`), value: m[metric] }));
   const br = (date) => new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: '2-digit' });
-  const line = (m) => (m ? [m.weight_kg != null && `${fmtNum(m.weight_kg)} kg`, m.body_fat != null && `${fmtNum(m.body_fat)} %`, m.waist_cm != null && `${fmtNum(m.waist_cm)} cm`].filter(Boolean).join(' · ') : '');
+  const line = (m) => (m ? BODY_STEPS.filter((x) => m[x.key] != null).map((x) => (x.unit === 'cm' ? `${x.label.toLowerCase()} ${fmtNum(m[x.key])}` : `${fmtNum(m[x.key])} ${x.unit}`)).join(' · ') : '');
+  const METRICS = BODY_STEPS.map((x) => [x.key, ` ${x.unit}`, x.label]);
   const toggle = (date) => setPicked((cur) => (cur.includes(date) ? cur.filter((d) => d !== date) : [...cur, date].slice(-2)));
   const remove = async (r) => {
     if (!await ask(`Excluir o registro de ${br(r.date)}${r.photos.length ? ', com as fotos' : ''}?`)) return;
@@ -78,45 +62,29 @@ export function Measurements() {
 
   return (
     <>
-      {!form && <button className="btn primary block" onClick={() => { setForm(blank()); setError(''); }}>Novo registro</button>}
-      {form && (
-        <form className="card stack" onSubmit={submit}>
-          <div className="row between"><h2>Novo registro</h2><button type="button" className="icon-btn" onClick={() => setForm(null)} aria-label="Fechar">✕</button></div>
-          <label className="field">Data<input type="date" value={form.date} max={dateKey(new Date())} onChange={set('date')} required /></label>
-          <div className="row">
-            <label className="field grow">Peso (kg)<input type="number" step="any" min="0" inputMode="decimal" value={form.weight_kg} onChange={set('weight_kg')} /></label>
-            <label className="field grow">Gordura (%)<input type="number" step="any" min="0" max="100" inputMode="decimal" value={form.body_fat} onChange={set('body_fat')} /></label>
-            <label className="field grow">Cintura (cm)<input type="number" step="any" min="0" inputMode="decimal" value={form.waist_cm} onChange={set('waist_cm')} /></label>
-          </div>
-          <div className="stack tight">
-            <label className="btn" style={{ cursor: 'pointer', alignSelf: 'flex-start' }}>
-              {form.files.length ? `${form.files.length} foto${form.files.length === 1 ? '' : 's'} escolhida${form.files.length === 1 ? '' : 's'}` : '+ Fotos deste dia'}
-              <input type="file" accept="image/*" multiple hidden aria-label="Fotos deste dia" onChange={(e) => setForm({ ...form, files: [...form.files, ...(e.target.files ?? [])] })} />
-            </label>
-            <p className="muted small">Preencha o que tiver: medidas, fotos ou os dois. As fotos ficam só neste aparelho; as medidas acompanham a conta.</p>
-          </div>
-          {error && <p className="error small" role="alert">{error}</p>}
-          <button className="btn primary" disabled={busy}>{busy ? 'Guardando…' : 'Salvar registro'}</button>
-        </form>
-      )}
+      <button className="btn primary block" onClick={() => setFlow(true)}>Novo registro</button>
+      {flow && list && <BodyFlow last={(list ?? []).at(-1) ?? null} onClose={() => setFlow(false)} onSaved={saved} />}
 
       {pair.length === 2 && (
         <section className="card stack" aria-label="Comparação">
           <div className="card-title"><h2>{br(pair[0].date)} e {br(pair[1].date)}</h2><button className="btn sm" onClick={() => setPicked([])}>Fechar</button></div>
-          {[['weight_kg', ' kg', 'Peso'], ['body_fat', ' %', 'Gordura'], ['waist_cm', ' cm', 'Cintura']].some(([k, u]) => delta(k, u)) && (
-            <div className="tiles">{[['weight_kg', ' kg', 'Peso'], ['body_fat', ' %', 'Gordura'], ['waist_cm', ' cm', 'Cintura']].filter(([k, u]) => delta(k, u)).map(([k, u, label]) => <div key={k}><b>{delta(k, u)}</b><span>{label}</span></div>)}</div>
+          {METRICS.some(([k, u]) => delta(k, u)) && (
+            <div className="tiles">{METRICS.filter(([k, u]) => delta(k, u)).map(([k, u, label]) => <div key={k}><b>{delta(k, u)}</b><span>{label}</span></div>)}</div>
           )}
           {pair.some((r) => r.photos.length) && (
-            <div className="photo-compare">
-              {pair.map((r) => <figure key={r.date}>{r.photos[0] ? <Thumb id={r.photos[0].id} alt={`Foto de ${br(r.date)}`} /> : <span className="photo empty-photo">sem foto</span>}<figcaption>{br(r.date)}</figcaption></figure>)}
-            </div>
+            // Uma linha por pose: frente com frente, lado com lado. Fotos antigas, sem pose, ficam numa linha própria.
+            [...POSES.map((p) => p.key), null].filter((pose) => pair.some((r) => r.photos.some((p) => (p.pose ?? null) === pose))).map((pose) => (
+              <div className="photo-compare" key={pose ?? 'livre'}>
+                {pair.map((r) => { const ph = r.photos.find((p) => (p.pose ?? null) === pose); return <figure key={r.date}>{ph ? <Thumb id={ph.id} alt={`Foto de ${br(r.date)}`} /> : <span className="photo empty-photo">sem foto</span>}<figcaption>{poseLabel(pose) ? `${poseLabel(pose)} · ` : ''}{br(r.date)}</figcaption></figure>; })}
+              </div>
+            ))
           )}
         </section>
       )}
 
       <div className="card stack">
         <div className="chips">
-          {Object.entries(BODY_METRICS).map(([k, [label]]) => (
+          {Object.entries(BODY_METRICS).filter(([k]) => k === 'weight_kg' || (list ?? []).some((m) => m[k] != null)).map(([k, [label]]) => (
             <button key={k} className={`chip${metric === k ? ' on' : ''}`} onClick={() => setMetric(k)}>{label}</button>
           ))}
         </div>

@@ -146,7 +146,7 @@ export default function App() {
   else if (page === 'rotinas') view = arg ? <RoutineEditor key={arg} id={arg === 'nova' ? null : arg} /> : <Routines />;
   else if (page === 'historico' && arg && sub === 'editar') view = <EditWorkout key={arg} id={arg} />;
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
-  else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health tab={arg ?? ''} />;
+  else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health tab={arg ?? ''} sub={sub ?? null} />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
   else if (page === 'biblioteca' && arg) view = <LibraryEntry key={arg} id={decodeURIComponent(arg)} />;
   else if (page === 'progresso') view = <Progress />;
