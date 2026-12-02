@@ -89,7 +89,8 @@ test('fluxo completo: rotina -> treino -> histórico -> recordes', async () => {
   const { id } = await api('/workouts/active', PUT({ ...w, finish: true }));
   const done = await api(`/workouts/${id}`);
   assert.ok(done.finished_at);
-  assert.equal(done.exercises.length, 1, 'exercício sem séries concluídas é descartado');
+  assert.deepEqual(done.exercises.map((x) => x.sets.length), [3, 0], 'exercício sem séries concluídas fica registrado como não feito');
+  assert.ok(done.exercises[1].missed.length > 0);
   assert.equal(done.exercises[0].sets.length, 3);
   assert.equal(await api('/workouts/active'), null);
 
@@ -536,4 +537,29 @@ test('medidas: circunferências extras acompanham o registro e não apagam os si
   await api(`/measurements/${m.id}`, { method: 'DELETE' });
   assert.equal((await api('/extras')).find((r) => r.date === '2026-12-01').data.signals.length, 0);
   assert.deepEqual((await api('/extras')).find((r) => r.date === '2026-12-01').data.body, {});
+});
+
+test('treino concluído guarda também o que ficou sem fazer (séries e exercícios inteiros)', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const [a, b] = (await api('/exercises')).slice(0, 2);
+  const mk = await api('/exercises', POST({ name: 'Extra de teste', muscle_group: 'Peito', equipment: 'Barra' }));
+  await api('/workouts', POST({ name: 'Teste' }));
+  const body = { name: 'Teste', exercises: [
+    { exercise_id: a.id, sets: [{ weight: 50, reps: 10, done: true }, { weight: 50, reps: 10, done: false }, { done: false }] },
+    { exercise_id: (b ?? mk).id, sets: [{ weight: 30, reps: 12, done: false }, { weight: 30, reps: 12, done: false }] },
+  ] };
+  const { id } = await api('/workouts/active', { method: 'PUT', body: { ...body, finish: true } });
+  const w = await api(`/workouts/${id}`);
+  assert.deepEqual(w.exercises.map((x) => [x.sets.length, (x.missed ?? []).length]), [[1, 2], [0, 2]]);
+  assert.deepEqual(w.exercises[0].missed[0], { type: 'normal', weight: 50, reps: 10 });
+  const s = (await api('/workouts')).find((x) => x.id === id);
+  assert.deepEqual([s.sets_count, s.missed_sets, s.missed_exercises, s.exercise_names.length, s.volume], [1, 2 + 2, 1, 1, 500], 'resumo e volume contam só o que foi feito');
+  // o exercício inteiro sem fazer não conta como "feito" nem vira referência de carga
+  const other = (await api('/exercises')).find((e) => e.id === (b ?? mk).id);
+  const before = other.times_done;
+  assert.equal((await api(`/exercises/${other.id}/stats`)).history?.some((h) => h.workout_id === id) ?? false, false);
+  assert.equal(before, (await api('/exercises')).find((e) => e.id === other.id).times_done);
+  // corrigir o treino mantém o que estava registrado como não feito
+  const edited = await api(`/workouts/${id}`, { method: 'PUT', body: { name: 'Teste', exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map((t) => ({ ...t, done: true })) })) } });
+  assert.deepEqual(edited.exercises.map((x) => (x.missed ?? []).length), [2, 2]);
 });

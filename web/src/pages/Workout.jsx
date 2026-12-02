@@ -380,7 +380,7 @@ export default function Workout() {
   const finish = async () => {
     if (!doneSets.length) { setError('Marque ao menos uma série como concluída antes de finalizar.'); return; }
     const pending = totalSets - doneSets.length;
-    if (pending && !await ask(`Finalizar o treino? ${pending} série(s) não concluída(s) serão descartadas.`, { ok: 'Finalizar' })) return;
+    if (pending && !await ask(`Finalizar o treino? ${pending} série(s) não concluída(s) ficam registradas como não feitas.`, { ok: 'Finalizar' })) return;
     try {
       latest.current ??= w;
       const result = await push({ finish: true });

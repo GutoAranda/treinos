@@ -52,14 +52,25 @@ export function cleanRoutine(body, exById) {
   return { name, notes: str(body.notes, 1000), exercises };
 }
 
-/** Normaliza os exercícios de um treino. Com onlyDone, descarta séries não concluídas e exercícios vazios. */
+/** Série planejada que ficou sem fazer: guarda só o tipo e o que estava previsto. */
+const missedSet = (s) => {
+  const reps = num(s?.reps, 0, 1000);
+  return { type: SET_TYPES.includes(s?.type) ? s.type : 'normal', weight: num(s?.weight, 0, 2000), reps: reps === null ? null : Math.round(reps) };
+};
+
+/**
+ * Normaliza os exercícios de um treino. Com onlyDone (treino concluído), `sets` fica só com as séries feitas;
+ * as planejadas que não foram feitas vão para `missed`, e um exercício inteiro sem fazer fica com `sets` vazio.
+ */
 export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
   const out = [];
   for (const x of Array.isArray(list) ? list : []) {
     if (!exById.has(x.exercise_id)) throw new AppError(400, 'Exercício inválido no treino.');
     let sets = Array.isArray(x.sets) ? x.sets : [];
+    // Ao concluir, o que não foi marcado vira "não feito"; ao corrigir um treino já concluído, o que já estava lá é mantido.
+    const missed = onlyDone ? [...sets.filter((s) => !s.done), ...(Array.isArray(x.missed) ? x.missed : [])].slice(0, 30).map(missedSet) : [];
     if (onlyDone) sets = sets.filter((s) => s.done);
-    if (onlyDone && sets.length === 0) continue;
+    if (onlyDone && sets.length === 0 && missed.length === 0) continue;
     out.push({
       exercise_id: x.exercise_id,
       rest_seconds: int(x.rest_seconds, 90, 0, 3600),
@@ -70,6 +81,7 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
       ...(['time', 'side', 'reps'].includes(x.mode) ? { mode: x.mode } : {}),
       // Nome do exercício original, quando este entrou como substituto (equipamento ocupado).
       ...(str(x.replaced, 80) ? { replaced: str(x.replaced, 80) } : {}),
+      ...(missed.length ? { missed } : {}),
       sets: sets.map((s) => {
         const reps = num(s.reps, 0, 1000);
         const set = { type: SET_TYPES.includes(s.type) ? s.type : 'normal', weight: num(s.weight, 0, 2000), reps: reps === null ? null : Math.round(reps), done: !!s.done };
@@ -236,7 +248,10 @@ export function summarize(w, exById) {
     duration_seconds: Math.max(0, Math.round((new Date(w.finished_at) - new Date(w.started_at)) / 1000)),
     volume: w.exercises.reduce((a, x) => a + sides(x) * doneSets(x).reduce((b, s) => b + setVolume(s), 0), 0),
     sets_count: sets.length,
-    exercise_names: w.exercises.map((x) => exById.get(x.exercise_id)?.name ?? 'Exercício removido'),
+    // O que estava planejado e ficou sem fazer (séries e exercícios inteiros).
+    missed_sets: w.exercises.reduce((a, x) => a + (x.missed?.length ?? 0), 0),
+    missed_exercises: w.exercises.filter((x) => doneSets(x).length === 0 && x.missed?.length).length,
+    exercise_names: w.exercises.filter((x) => doneSets(x).length).map((x) => exById.get(x.exercise_id)?.name ?? 'Exercício removido'),
   };
 }
 

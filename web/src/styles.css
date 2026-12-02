@@ -934,3 +934,8 @@ body.kb-open .rest-chip { display: inline-block; }
 .agenda-guide { position: absolute; left: 0; right: 6px; top: 50%; height: 0; border-top: 2px dashed var(--text); z-index: 6; pointer-events: none; }
 .agenda-guide span { position: absolute; left: 4px; top: -12px; background: var(--text); color: var(--bg); font-size: 0.74rem; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
 .agenda-draft { border: 0; background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: 0 0 10px 10px; padding: 0; z-index: 1; }
+
+/* Histórico: séries planejadas que ficaram sem fazer */
+.set-missed { color: var(--muted); }
+.set-missed .set-no { background: none; border: 1px dashed var(--muted); color: var(--muted); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }

@@ -204,13 +204,13 @@ export function createStore(db) {
       }).select().single());
       return hydrate(row);
     }],
-    // Salva o treino em andamento. Com finish=true, conclui e descarta séries não marcadas.
+    // Salva o treino em andamento. Com finish=true, conclui; as séries não marcadas ficam registradas como não feitas.
     ['PUT', 'workouts/active', async ({ body }) => {
       const w = await activeRow();
       if (!w) throw new AppError(404, 'Nenhum treino em andamento.');
       const finishing = !!body.finish;
       const list = cleanWorkoutExercises(body.exercises, await exMap(), { onlyDone: finishing });
-      if (finishing && list.length === 0) throw new AppError(400, 'Marque ao menos uma série como concluída antes de finalizar.');
+      if (finishing && !list.some((x) => x.sets.length)) throw new AppError(400, 'Marque ao menos uma série como concluída antes de finalizar.');
       const patch = { name: str(body.name, 80) || w.name, notes: str(body.notes, 1000), exercises: list };
       if (finishing) patch.finished_at = new Date().toISOString();
       await run(db.from('workouts').update(patch).eq('id', w.id).select().single());
@@ -235,7 +235,7 @@ export function createStore(db) {
       if (!w) throw new AppError(404, 'Treino não encontrado.');
       if (!w.finished_at) throw new AppError(409, 'Este treino ainda está em andamento.');
       const list = cleanWorkoutExercises(body.exercises, await exMap(), { onlyDone: true });
-      if (list.length === 0) throw new AppError(400, 'O treino precisa de ao menos uma série. Para removê-lo, use Excluir treino.');
+      if (!list.some((x) => x.sets.length)) throw new AppError(400, 'O treino precisa de ao menos uma série. Para removê-lo, use Excluir treino.');
       const patch = { name: str(body.name, 80) || w.name, notes: str(body.notes, 1000), exercises: list };
       if (body.started_at && body.duration_minutes != null) Object.assign(patch, cleanWorkoutTimes(body));
       await run(db.from('workouts').update(patch).eq('id', id).select().single());

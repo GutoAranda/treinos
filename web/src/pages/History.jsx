@@ -76,7 +76,7 @@ export function History() {
                   <a key={w.id} href={`#/historico/${w.id}`}>
                     <span className="grow" style={{ minWidth: 0 }}>
                       <b className="truncate" style={{ display: 'block' }}>{w.name}</b>
-                      <span className="muted small tabnum">{fmtDuration(w.duration_seconds)} · {fmtVolume(w.volume)} · {w.sets_count} séries</span>
+                      <span className="muted small tabnum">{fmtDuration(w.duration_seconds)} · {fmtVolume(w.volume)} · {w.sets_count} séries{w.missed_sets ? ` · ${w.missed_sets} não feita${w.missed_sets === 1 ? '' : 's'}` : ''}</span>
                     </span>
                     <span className="muted small tabnum" style={{ whiteSpace: 'nowrap' }}>{new Date(w.started_at).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric' })}</span>
                   </a>
@@ -99,6 +99,8 @@ export function WorkoutDetail({ id }) {
   if (!w) return error ? <p className="error">{error}</p> : <Loading />;
 
   const sets = w.exercises.flatMap((x) => x.sets);
+  const missedSets = w.exercises.reduce((a, x) => a + (x.missed?.length ?? 0), 0);
+  const missedExercises = w.exercises.filter((x) => x.sets.length === 0).length;
   const volume = sets.filter((s) => s.type !== 'warmup').reduce((a, s) => a + (s.weight ?? 0) * (s.reps ?? 0), 0);
   const duration = w.finished_at ? (new Date(w.finished_at) - new Date(w.started_at)) / 1000 : 0;
   // Cria uma rotina com os mesmos exercícios, séries e descansos deste treino.
@@ -106,7 +108,7 @@ export function WorkoutDetail({ id }) {
     try {
       const routine = await api('/routines', { method: 'POST', body: {
         name: `${w.name} (do treino de ${fmtDate(w.started_at, { day: 'numeric', month: 'short' })})`,
-        exercises: w.exercises.map((x) => ({ exercise_id: x.exercise_id, target_sets: Math.max(1, x.sets.filter((s) => s.type !== 'warmup').length), target_reps: x.target_reps ?? '', rest_seconds: x.rest_seconds ?? 90, superset: !!x.superset })),
+        exercises: w.exercises.map((x) => ({ exercise_id: x.exercise_id, target_sets: Math.max(1, [...x.sets, ...(x.missed ?? [])].filter((s) => s.type !== 'warmup').length), target_reps: x.target_reps ?? '', rest_seconds: x.rest_seconds ?? 90, superset: !!x.superset })),
       } });
       window.location.hash = `#/rotinas/${routine.id}`;
     } catch (e) { setError(e.message); }
@@ -129,6 +131,7 @@ export function WorkoutDetail({ id }) {
           {fmtDate(w.started_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {fmtTime(w.started_at)}
         </p>
       </div>
+      {missedSets > 0 && <p className="banner">Ficaram sem fazer <b>{missedSets} série{missedSets === 1 ? '' : 's'}</b> de {sets.length + missedSets} planejadas{missedExercises ? `, incluindo ${missedExercises} exercício${missedExercises === 1 ? '' : 's'} inteiro${missedExercises === 1 ? '' : 's'}` : ''}.</p>}
       <div className="stats">
         <div className="stat"><b>{fmtDuration(duration)}</b><span>duração</span></div>
         <div className="stat"><b>{fmtVolume(volume)}</b><span>volume</span></div>
@@ -144,7 +147,7 @@ export function WorkoutDetail({ id }) {
       )}
       {w.exercises.map((x, i) => (
         <div key={i} className="card">
-          <a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>
+          <div className="row between"><a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>{x.sets.length === 0 && <span className="tag warn">não feito</span>}</div>
           {x.replaced && <p className="muted small">No lugar de {x.replaced}</p>}
           {x.notes && <p className="muted small">{x.notes}</p>}
           <div style={{ marginTop: 8 }}>
@@ -154,6 +157,12 @@ export function WorkoutDetail({ id }) {
                   {SET_TYPES[s.type].short ?? x.sets.slice(0, j + 1).filter((t) => t.type !== 'warmup').length}
                 </span>
                 <span>{fmtSet(s)}</span>
+              </div>
+            ))}
+            {(x.missed ?? []).map((s, j) => (
+              <div key={`m${j}`} className="row tabnum set-missed" style={{ padding: '3px 0' }}>
+                <span className="set-no" style={{ display: 'grid', placeItems: 'center', width: 26, height: 26, fontSize: '0.8rem' }} aria-hidden="true">–</span>
+                <span>{s.type === 'warmup' ? 'Aquecimento' : 'Série'} não feita{s.weight != null || s.reps != null ? ` · previsto ${fmtSet(s)}` : ''}</span>
               </div>
             ))}
           </div>
