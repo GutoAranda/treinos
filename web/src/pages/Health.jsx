@@ -532,10 +532,7 @@ export default function Health({ tab = '', sub = null }) {
   return (
     <>
       <header className="stack tight">
-        <h1>Saúde</h1>
-        <nav className="seg" aria-label="Seções de saúde">
-          {TABS.map(([t, label]) => <a key={t} href={`#/saude${t ? `/${t}` : ''}`} className={current === t ? 'on' : ''} aria-current={current === t ? 'page' : undefined}>{label}</a>)}
-        </nav>
+        <h1>{{ '': 'Mente', medicacoes: 'Medicações', habitos: 'Hábitos', medidas: 'Corpo' }[current]}</h1>
       </header>
 
       {current === '' && (

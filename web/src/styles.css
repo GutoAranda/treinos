@@ -326,7 +326,7 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .nav a .pill { display: grid; place-items: center; width: 52px; height: 30px; border-radius: 999px; transition: background 0.15s; }
 .nav a.on { color: var(--text); }
 .nav a.on .pill { background: var(--accent-soft); color: var(--accent-strong); }
-.nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .brand, .nav-foot { display: none; }
 
 @media (min-width: 900px) {

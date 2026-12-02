@@ -18,25 +18,26 @@ import PlanReminders from './components/PlanReminders.jsx';
 import Settings from './pages/Settings.jsx';
 import { ConfirmHost, ask } from './components/Dialog.jsx';
 
+// Ícones do estilo de linha arredondada (traço fino, pontas arredondadas).
 const ICONS = {
-  home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-  routines: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
-  history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-  exercises: <path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12" />,
-  progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" /></>,
-  health: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
+  hoje: <><path d="M3 18h18" /><path d="M7 18a5 5 0 0 1 10 0" /><path d="M12 7v2.5M5.8 10.8l1.6 1.6M18.2 10.8l-1.6 1.6" /></>,
+  treino: <><rect x="4.5" y="7" width="3.5" height="10" rx="1.2" /><rect x="16" y="7" width="3.5" height="10" rx="1.2" /><path d="M2.5 10v4M21.5 10v4M8 12h8" /></>,
+  mente: <><path d="M14.5 20v-3h2a1.6 1.6 0 0 0 1.6-1.6v-2.3l1.5-.6-1.6-3C17.4 6.3 15.1 4 12 4 8.1 4 5 7 5 10.8c0 2.3 1.1 4 2.6 5.1V20" /><path d="M8.6 11.2q1.4-1.6 2.8 0t2.8 0" /></>,
+  rotina: <><rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 9.5h16M8.5 3v4M15.5 3v4M9 14.5l2 2 4-4" /></>,
+  settings: <><path d="M4 7h8.5M16.5 7H20M4 17h3.5M11.5 17H20" /><circle cx="14.5" cy="7" r="2" /><circle cx="9.5" cy="17" r="2" /></>,
 };
+// As quatro abas são os pilares do app: o dia, o corpo, a mente e a rotina.
 const TABS = [
-  ['', 'Hoje', 'home'],
-  ['rotinas', 'Treino', 'exercises'],
-  ['saude', 'Saúde', 'health'],
-  ['progresso', 'Evolução', 'progress'],
+  ['', 'Hoje', 'hoje'],
+  ['rotinas', 'Treino', 'treino'],
+  ['saude', 'Mente', 'mente'],
+  ['agenda', 'Rotina', 'rotina'],
 ];
 // Abas internas de cada seção: aparecem no topo das telas de lista, não nas de detalhe.
 const SECTIONS = {
-  progresso: [['progresso', 'Progresso'], ['semana', 'Semana'], ['saude/relatorio', 'Relatório']],
-  '': [['pendencias', 'Lista'], ['agenda', 'Agenda']],
+  rotinas: [['rotinas', 'Rotinas'], ['progresso', 'Progresso'], ['saude/medidas', 'Corpo']],
+  saude: [['saude', 'Diário'], ['saude/medicacoes', 'Medicações'], ['saude/relatorio', 'Relatório']],
+  agenda: [['agenda', 'Agenda'], ['pendencias', 'Pendências'], ['saude/habitos', 'Hábitos'], ['semana', 'Semana']],
 };
 
 const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -158,14 +159,14 @@ export default function App() {
   else if (page === 'ajustes') view = <Settings onLogout={logout} />;
   else view = <Home />;
 
-  const report = page === 'saude' && arg === 'relatorio';
-  const tab = ['rotinas', 'historico', 'exercicios', 'biblioteca'].includes(page) ? 'rotinas'
-    : page === 'ajustes' ? null
-      : ['progresso', 'semana'].includes(page) || report ? 'progresso'
-        : ['agenda', 'pendencias'].includes(page) ? '' : (page ?? '');
+  // Onde cada tela mora: o caminho que identifica a seção e a aba (pilar) a que pertence.
+  const here = page === 'saude' ? (arg ? `saude/${arg}` : 'saude') : page;
+  const tab = page === 'ajustes' ? null
+    : ['rotinas', 'historico', 'exercicios', 'biblioteca', 'progresso', 'treino'].includes(page) || here === 'saude/medidas' ? 'rotinas'
+      : ['agenda', 'pendencias', 'semana'].includes(page) || here === 'saude/habitos' ? 'agenda'
+        : page === 'saude' ? 'saude' : '';
   // As abas internas só aparecem nas telas de lista de cada seção.
-  const here = report ? 'saude/relatorio' : page;
-  const section = !arg || report ? (SECTIONS[tab ?? '_'] ?? []).some(([p]) => p === here) && SECTIONS[tab] : null;
+  const section = (SECTIONS[tab ?? '_'] ?? []).some(([p]) => p === here) ? SECTIONS[tab] : null;
   // Telas de registro e edição ficam em coluna estreita; as demais usam a largura toda.
   const narrow = page === 'treino' || (page === 'rotinas' && arg) || (page === 'historico' && arg);
   const syncLabel = sync.blocked ? 'Banco desatualizado' : sync.errors.length ? 'Falha no envio' : !online ? 'Sem internet' : sync.pending ? `Enviando ${sync.pending}…` : 'Sincronizado';
@@ -207,7 +208,7 @@ export default function App() {
         <div className="nav-inner">
           {TABS.map(([path, label, icon]) => (
             <a key={path} href={`#/${path}`} className={tab === path ? 'on' : ''} aria-current={tab === path ? 'page' : undefined}>
-              <span className="pill"><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg></span>
+              <span className="pill"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS[icon]}</svg></span>
               {label}
             </a>
           ))}
@@ -215,7 +216,7 @@ export default function App() {
         <div className="nav-foot">
           <span className="sync" role="status">{syncLabel}</span>
           <a href="#/ajustes" className={page === 'ajustes' ? 'on' : ''}>
-            <span className="pill"><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS.settings}</svg></span>
+            <span className="pill"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS.settings}</svg></span>
             Ajustes
           </a>
         </div>

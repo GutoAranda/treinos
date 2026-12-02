@@ -64,7 +64,7 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
         {slots.length > 0 && <span className={`tag tabnum${taken === slots.length ? ' ok' : ''}`}>{taken}/{slots.length} tomadas</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
-      {meds && active.length === 0 && <p className="muted small">Nenhuma medicação ativa. Cadastre na aba Saúde.</p>}
+      {meds && active.length === 0 && <p className="muted small">Nenhuma medicação ativa. Cadastre em Mente → Medicações.</p>}
       <div className="list">
         {slots.map(({ m, t, log }) => (
           <button key={`${m.id}-${t}`} className="list-item" aria-pressed={!!log} disabled={!logs}
@@ -117,7 +117,7 @@ export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
         {active.length > 0 && <span className={`tag tabnum${done === active.length ? ' ok' : ''}`}>{done}/{active.length} feitos</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
-      {habits && active.length === 0 && <p className="muted small">Nenhum hábito ativo. Cadastre na aba Saúde.</p>}
+      {habits && active.length === 0 && <p className="muted small">Nenhum hábito ativo. Cadastre em Rotina → Hábitos.</p>}
       <div className="list">
         {active.map((h) => {
           const log = (logs ?? []).find((l) => l.habit_id === h.id && l.date === today);
