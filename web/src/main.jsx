@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import '@fontsource-variable/figtree';
-import '@fontsource-variable/fraunces/full.css';
+import '@fontsource-variable/jost';
 import './styles.css';
 import { getTheme, setTheme } from './util.js';
 

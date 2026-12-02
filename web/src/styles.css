@@ -2,7 +2,7 @@
   Sistema visual.
   - Claro por padrão (calcário e basalto), escuro em ardósia; superfícies separadas por tom e sombra, não por bordas.
   - Cores: verde-folha para o que foi feito; urucum, cobalto e ipê identificam treino, mente e rotina; ouro para recorde.
-  - Títulos, nomes e números em Fraunces macia; texto em Figtree (fontes servidas pelo próprio app: funcionam offline).
+  - Títulos, nomes e números em Jost (geométrica, do modernismo); texto em Figtree (fontes servidas pelo próprio app: funcionam offline).
   - Layout: navegação inferior no celular; barra lateral e grades de várias colunas a partir de 900px.
 */
 :root {
@@ -37,8 +37,8 @@
   --shadow-lg: 0 12px 40px rgba(23, 29, 26, 0.16);
   --radius: 20px;
   --radius-sm: 12px;
-  --display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
-  --serif: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  --display: 'Jost Variable', 'Figtree Variable', system-ui, sans-serif;
+  --serif: 'Jost Variable', 'Figtree Variable', system-ui, sans-serif;
   --body: 'Figtree Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --side: 248px;
   color-scheme: light;
@@ -114,8 +114,6 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 b, strong { font-weight: 600; }
-/* Fraunces sempre na versão macia (o eixo é ignorado pela Figtree). */
-html { font-variation-settings: 'SOFT' 100; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -124,10 +122,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 h1, h2, h3, p { margin: 0; }
-/* Títulos na serifa da marca (Fraunces macia); texto e interface na Figtree. */
-/* Escala tipográfica: título da tela 32–40px, títulos de cartão 20px, números 24px, texto 15–16px; a Fraunces sempre em peso 500. */
-h1 { font: 500 clamp(2rem, 1.7rem + 1.2vw, 2.5rem)/1.06 var(--serif); letter-spacing: -0.012em; text-wrap: balance; }
-.wordmark { font-family: var(--serif); font-weight: 500; font-variation-settings: 'SOFT' 100, 'opsz' 144; letter-spacing: 0; }
+
+/* Escala tipográfica: título da tela 32–40px, títulos de cartão 20px, números 24px, texto 15–16px; a Jost em peso 500. */
+h1 { font: 500 clamp(2rem, 1.7rem + 1.2vw, 2.5rem)/1.06 var(--serif); letter-spacing: -0.025em; text-wrap: balance; }
+.wordmark { font-family: var(--serif); font-weight: 500; letter-spacing: 0; }
 h2 { font: 500 1.25rem/1.2 var(--display); letter-spacing: -0.005em; }
 h3 { font: 600 1rem/1.3 var(--body); }
 a { color: inherit; text-decoration: none; }
@@ -1031,7 +1029,7 @@ body.kb-open .rest-chip { display: inline-block; }
 .agora.tone-treino { background: #D24E2A; } .agora.tone-mente { background: #1F4FA8; } .agora.tone-rotina { background: #B57F00; }
 .agora.tone-none { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .agora .k { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; opacity: 0.85; }
-.agora h2 { font: 500 clamp(1.55rem, 1.25rem + 1.3vw, 2rem)/1.1 var(--serif); font-variation-settings: 'SOFT' 100, 'opsz' 144; overflow-wrap: anywhere; }
+.agora h2 { font: 500 clamp(1.55rem, 1.25rem + 1.3vw, 2rem)/1.1 var(--serif); overflow-wrap: anywhere; }
 .agora p { font-size: 0.92rem; opacity: 0.92; }
 .agora .next { font-size: 0.82rem; opacity: 0.85; border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent); padding-top: 10px; }
 .agora .btn.on-tone { background: #F3F2EE; color: #1F1E1C; border: 0; }
@@ -1054,7 +1052,7 @@ body.kb-open .rest-chip { display: inline-block; }
 .lg-livre { background: repeating-linear-gradient(45deg, var(--treino-soft) 0 3px, var(--rotina-soft) 3px 6px); }
 .areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
 .area { background: var(--surface); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; color: inherit; box-shadow: var(--shadow); text-align: left; border: 0; font: inherit; min-width: 0; }
-.area-name { display: flex; align-items: center; gap: 8px; font: 500 1.15rem var(--serif); font-variation-settings: 'SOFT' 100; }
+.area-name { display: flex; align-items: center; gap: 8px; font: 500 1.15rem var(--serif); }
 .area-name i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .area-corpo .area-name i { background: var(--treino); } .area-mente .area-name i { background: var(--mente); } .area-rotina .area-name i { background: var(--rotina); }
 .area > b, .area-stats b { font: 500 1.5rem/1.1 var(--serif); }
