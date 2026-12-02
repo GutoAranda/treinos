@@ -13,7 +13,7 @@ import { fromHhmm } from '../data/plan.js';
 import { fmtHours } from '../util.js';
 import Icon from '../components/Icon.jsx';
 import DayHex from '../components/DayHex.jsx';
-import { dayFaces, dayPhrase, greeting } from '../data/dayfaces.js';
+import { dayFaces, greeting } from '../data/dayfaces.js';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -180,7 +180,6 @@ export default function Home() {
             <div>
               <p className="eyebrow" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
               <h1>{greeting(hour)}{who ? `, ${who.trim().split(/\s+/)[0]}` : ''}</h1>
-              {ready && <p className="phrase">{dayPhrase(faces)}</p>}
             </div>
             <a href="#/ajustes" className="hoje-hex" aria-label="Perfil e ajustes"><DayHex faces={faces} size={84} /></a>
           </header>
