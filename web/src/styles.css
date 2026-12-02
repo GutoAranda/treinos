@@ -68,9 +68,6 @@
     --treino: #F2825C;
     --mente: #8FB0F4;
     --rotina: #F2C24A;
-  --treino-soft: #6A4C45;
-  --mente-soft: #48536A;
-  --rotina-soft: #66593C;
     --treino-soft: #6A4C45;
     --mente-soft: #48536A;
     --rotina-soft: #66593C;
@@ -104,6 +101,9 @@
   --treino: #F2825C;
   --mente: #8FB0F4;
   --rotina: #F2C24A;
+  --treino-soft: #6A4C45;
+  --mente-soft: #48536A;
+  --rotina-soft: #66593C;
   --gold: #D4A24C;
   --gold-soft: #605848;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -1104,3 +1104,24 @@ body.kb-open .rest-chip { display: inline-block; }
 .section-tabs a { flex: 0 0 auto; border-radius: 0; padding: 10px 12px; min-height: 44px; font-size: 0.95rem; font-weight: 500; color: var(--muted); box-shadow: none; background: none; }
 .section-tabs a.on { background: none; color: var(--text); font-weight: 600; box-shadow: inset 0 -2.5px 0 var(--tab-color, var(--text)); }
 .area-rotinas { --tab-color: var(--treino); } .area-saude { --tab-color: var(--mente); } .area-agenda { --tab-color: var(--rotina); }
+
+/* ---------- Treino em andamento: ardósia, números de placar, ondas e recorde em dourado ---------- */
+.shell.focus, .rest.in-workout {
+  --bg: #3C4047; --surface: #4a4d54; --surface-2: #55595f; --surface-3: #61646a; --border: #63666c; --text: #F1F2F3; --muted: #d0d1d3;
+  --accent: #74C995; --accent-strong: #9DDAB4; --accent-ink: #1F2A24; --accent-soft: #49615a; --danger: #FF8A7E; --danger-soft: #675053;
+  --warn: #F2A45E; --warn-soft: #64564c; --treino: #F2825C; --mente: #8FB0F4; --rotina: #F2C24A; --gold: #D9AE5A; --gold-soft: #5E5240;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5); color-scheme: dark; color: var(--text);
+}
+body:has(.shell.focus) { background: #3C4047; }
+.shell.focus { background: var(--bg); min-height: 100vh; }
+.shell.focus .clock { font: 600 2.1rem/1 var(--display); letter-spacing: -0.02em; }
+.shell.focus .setrow input { font: 600 1.25rem var(--display); font-variant-numeric: tabular-nums; text-align: center; }
+.series-wave { display: block; width: 100%; height: 14px; margin-top: 6px; }
+.series-wave .todo { stroke: var(--surface-3); } .series-wave .done { stroke: var(--treino); }
+.rest-wave { display: block; width: 100%; height: 18px; margin-top: 10px; }
+.rest-wave path { stroke: currentColor; opacity: 0.85; }
+.setrow.pr { background: var(--gold-soft); box-shadow: inset 0 0 0 1.5px var(--gold); border-radius: 14px; }
+.setrow.pr .set-no { background: var(--gold); color: #2B2214; }
+.pr-tag { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.toast.pr { background: #D9AE5A; color: #2B2214; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+.toast.pr::before { content: 'Novo recorde · '; font-weight: 700; }

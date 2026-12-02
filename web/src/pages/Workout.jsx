@@ -137,6 +137,26 @@ const REASONS = {
 };
 
 /** Recorde de carga ou de 1RM estimado em relação aos treinos anteriores (nunca na primeira vez). */
+/** Ondas do calçadão que avançam a cada série concluída. */
+function SeriesWave({ done, total }) {
+  const W = 300, per = 12, cut = total ? (done / total) * W : 0;
+  let d = `M0 7`; for (let x = 0; x < W; x += per) d += ` q${per / 4} -6 ${per / 2} 0 t${per / 2} 0`;
+  return (
+    <svg className="series-wave" viewBox={`0 0 ${W} 14`} preserveAspectRatio="none" aria-hidden="true">
+      <defs><clipPath id="sw-done"><rect x="0" y="0" width={cut} height="14" /></clipPath></defs>
+      <path d={d} className="todo" fill="none" strokeWidth="3" />
+      <path d={d} className="done" fill="none" strokeWidth="3" clipPath="url(#sw-done)" />
+    </svg>
+  );
+}
+
+/** Descanso como onda: vai se aplainando até virar linha reta. */
+function RestWave({ ratio }) {
+  const W = 300, per = 20, amp = Math.max(0, Math.min(1, ratio)) * 7;
+  let d = `M0 9`; for (let x = 0; x < W; x += per) d += ` q${per / 4} ${-amp} ${per / 2} 0 t${per / 2} 0`;
+  return <svg className="rest-wave" viewBox={`0 0 ${W} 18`} preserveAspectRatio="none" aria-hidden="true"><path d={d} fill="none" strokeWidth="2.5" /></svg>;
+}
+
 function isRecord(set, best) {
   const kg = Number(toKg(set.weight));
   const reps = Number(set.reps);
@@ -228,7 +248,7 @@ export default function Workout() {
   // Cronômetro de série (exercícios por tempo): conta para cima, ou para baixo quando há um tempo-alvo.
   const [clock, setClock] = useState(null); // { xi, si, start, target }
   const lib = useLibrary();
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null); // { text, kind }
   const [menu, setMenu] = useState(null); // 'x3' = menu do exercício 3; 's3-1' = menu da série 1 do exercício 3
   const [saved, setSaved] = useState('salvo');
   const latest = useRef(null);
@@ -281,7 +301,7 @@ export default function Workout() {
   const doneSets = w.exercises.flatMap((x) => x.sets.filter((s) => s.done));
   const totalSets = w.exercises.reduce((a, x) => a + x.sets.length, 0);
   const volume = doneSets.filter((s) => s.type !== 'warmup').reduce((a, s) => a + (Number(toKg(s.weight)) || 0) * (Number(s.reps) || 0), 0);
-  const say = (text) => { setToast(text); setTimeout(() => setToast(''), 3500); };
+  const say = (text, kind = '') => { setToast({ text, kind }); setTimeout(() => setToast(null), 3500); };
 
   /** Série anterior deste treino (se tiver algo preenchido) ou a mesma série do treino passado. */
   const repeatSource = (ex, si) => {
@@ -333,7 +353,7 @@ export default function Workout() {
       const nextIdx = [...order.filter((i) => i > xi), ...order.filter((i) => i < xi)].find((i) => w.exercises[i].sets.some((s) => !s.done));
       if (nextIdx != null) setTimeout(() => setFocus(nextIdx), 500);
     }
-    if (record) say(`🏆 Novo recorde em ${ex.name}!`);
+    if (record) say(ex.name, 'pr');
     // Em um superset, só há descanso depois do último exercício do grupo.
     if (ex.superset && w.exercises[xi + 1]) timerApi.stop();
     else timerApi.start(ex.rest_seconds, ex.name);
@@ -440,6 +460,7 @@ export default function Workout() {
         <div className="grow">
           <div className="clock">{fmtClock((now - new Date(w.started_at).getTime()) / 1000)}</div>
           <div className="muted small tabnum">{doneSets.length}/{totalSets} séries · {fmtVolume(volume)} · {saved}</div>
+          <SeriesWave done={doneSets.length} total={totalSets} />
         </div>
         {/* Com o teclado aberto o timer do rodapé some; o descanso continua visível aqui em cima. */}
         {timerApi.rest && <span className={`rest-chip${timerApi.remaining <= 0 ? ' over' : ''}`} aria-hidden="true">{timerApi.remaining > 0 ? fmtClock(Math.ceil(timerApi.remaining)) : 'Vamos!'}</span>}
@@ -450,7 +471,7 @@ export default function Workout() {
       {cycle && <p className="banner"><b>Semana {cycle.index + 1} de {cycle.total} · {cycle.week.name}.</b> {cycle.week.note}</p>}
       {w.deload && !cycle?.week.deload && <p className="banner"><b>Semana de deload.</b> Metade das séries e carga cerca de 10% menor. O objetivo é recuperar, não bater recordes.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className={`toast${toast.kind ? ` ${toast.kind}` : ''}`} role="status">{toast.text}</div>}
 
       {w.exercises.length === 0 && <p className="empty">Adicione exercícios para começar a registrar.</p>}
       <SortList className="stack" items={w.exercises} keyOf={(x) => `${x.exercise_id}-${w.exercises.indexOf(x)}`} label="exercício" hold onMove={(from, to) => update((n) => { n.exercises = moved(n.exercises, from, to); })} renderItem={(x, xi, handle) => {
@@ -539,10 +560,10 @@ export default function Workout() {
                       onChange={(e) => update((n) => { n.exercises[xi].sets[si][k] = e.target.value; })} />
                   );
                   return (
-                    <SwipeRow key={si} className={`setrow${rir || timed ? ' rir' : ''}${s.done ? ' done' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
+                    <SwipeRow key={si} className={`setrow${rir || timed ? ' rir' : ''}${s.done ? ' done' : ''}${s.done && isRecord(s, x.best) ? ' pr' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
                       <div className="menu" style={{ justifySelf: 'center' }}>
                         <button className={`set-no ${s.type}`} aria-label={`Série ${si + 1}, ${SET_TYPES[s.type].label}. Opções`} aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>
-                          {isRecord(s, x.best) ? '🏆' : (SET_TYPES[s.type].short ?? normalNo)}
+                          {SET_TYPES[s.type].short ?? normalNo}
                         </button>
                         {menu === key && (
                           <div className="menu-list" role="menu" style={{ left: 0, right: 'auto' }} onClick={() => setMenu(null)}>
@@ -643,7 +664,7 @@ export default function Workout() {
               <button className="btn sm" onClick={() => timerApi.adjust(15)} aria-label="Mais 15 segundos">+15</button>
               <button className="btn sm primary" onClick={timerApi.stop}>{remaining > 0 ? 'Pular' : 'OK'}</button>
             </div>
-            <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, (remaining / rest.total) * 100))}%` }} /></div>
+            <RestWave ratio={remaining > 0 ? remaining / rest.total : 0} />
           </div>
         </div>
       , document.body)}
