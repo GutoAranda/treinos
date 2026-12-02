@@ -971,3 +971,8 @@ body.kb-open .rest-chip { display: inline-block; }
 /* Mapa muscular no escuro: mais contraste entre pele, músculo e cartão. */
 :root[data-theme="dark"] :is(.bodymap, .bodymap ~ *, .poster, .body-guide, .pose-row) { --body-muscle: color-mix(in srgb, var(--text) 34%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 20%, var(--surface)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.bodymap, .bodymap ~ *, .poster, .body-guide, .pose-row) { --body-muscle: color-mix(in srgb, var(--text) 34%, var(--surface)); --body-skin: color-mix(in srgb, var(--text) 20%, var(--surface)); } }
+
+/* Fechamento do checkout: uma linha, sem gráfico nem metáfora. */
+.flow-done { justify-content: center; align-items: flex-start; gap: 6px; }
+.flow-done h1 { font-size: clamp(1.9rem, 1.5rem + 2vw, 2.6rem); }
+.flow-done p { font-size: 1.1rem; }

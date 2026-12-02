@@ -72,6 +72,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const [times, setTimes] = useState(!!(initial?.bed_time || initial?.wake_time));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false); // checkout salvo: uma linha de fechamento antes de sair
   const [touched, setTouched] = useState(false);
   const todos = useTodos();
   const { data: meds } = useLoad('/medications');
@@ -141,7 +142,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const change = (patch) => { setTouched(true); setA((cur) => ({ ...cur, ...patch })); };
   // Responder leva à próxima pergunta depois de um instante, para dar tempo de ver a escolha.
   const pick = (patch) => { change(patch); if (!last) setTimeout(next, 220); };
-  const close = async () => { if (!touched || await ask(`Sair sem salvar este ${name}?`)) onClose(); };
+  const close = async () => { if (closed) { onSaved(); return; } if (!touched || await ask(`Sair sem salvar este ${name}?`)) onClose(); };
   const finish = async () => {
     setBusy(true);
     try {
@@ -153,7 +154,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
         if (!block.skip) syncWorkoutPush(block);
       }
       else await api('/mood', { method: 'POST', body: { ...a, alcohol: !!a.alcohol, date } });
-      onSaved();
+      if (morning) onSaved(); else { setBusy(false); setClosed(true); }
     } catch (x) { setError(x.message); setBusy(false); }
   };
 
@@ -173,13 +174,19 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     <div className="flow-bg" onClick={close}>
       <div className="flow" role="dialog" aria-modal="true" aria-label={morning ? 'Check-in da manhã' : 'Checkout da noite'} onClick={(e) => e.stopPropagation()}>
         <div className="flow-top">
-          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Pergunta anterior">←</button>
+          <button type="button" className="icon-btn" onClick={() => setI(i - 1)} disabled={i === 0 || closed} aria-label="Pergunta anterior">←</button>
           <div className="flow-bar" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={i + 1} aria-label={`Pergunta ${i + 1} de ${steps.length}`}>
             {steps.map((s, n) => <i key={s.key} className={n <= i ? 'on' : ''} />)}
           </div>
           <button type="button" className="icon-btn" onClick={close} aria-label={`Fechar ${name}`}>✕</button>
         </div>
 
+        {closed ? (
+          <div className="flow-body flow-done" key="fechado">
+            <h1>Dia registrado.</h1>
+            <p className="muted">Até amanhã.</p>
+          </div>
+        ) : (
         <div className="flow-body" key={step.key}>
           <p className="eyebrow"><span data-cap="">{dayLabel}</span> · {morning ? 'check-in' : 'checkout'} · {i + 1} de {steps.length}{step.optional ? ' · opcional' : ''}</p>
           <h1>{step.title}</h1>
@@ -315,10 +322,13 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           {error && <p className="error" role="alert">{error}</p>}
         </div>
 
+        )}
         <div className="flow-foot">
+          {closed ? <button type="button" className="btn primary block" onClick={onSaved} autoFocus>Fechar</button> : <>
           {last
             ? <button type="button" className="btn primary block" onClick={finish} disabled={busy || !canAdvance}>{busy ? 'Salvando…' : `Concluir ${name}`}</button>
             : <button type="button" className="btn primary block" onClick={next} disabled={!canAdvance}>{step.optional && !answered[step.key] && !['todos', 'leftover', 'tomorrow', 'routine', 'workout'].includes(step.key) ? 'Pular' : 'Próxima'}</button>}
+          </>}
         </div>
       </div>
     </div>
