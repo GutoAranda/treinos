@@ -147,7 +147,7 @@ function SeriesWave({ items }) {
     <div className={`series-wave${items.length > 8 ? ' many' : ''}`} aria-hidden="true">
       {items.map((it, i) => (
         <span key={i} style={items.length > 8 ? { flexGrow: Math.max(1, it.total) } : undefined} className={`sw-tile${it.pr ? ' pr' : it.done >= it.total && it.total ? ' full' : ''}`}>
-          {it.done > 0 && <i style={{ width: `${Math.round((it.done / it.total) * 100)}%` }} />}
+          <i style={{ width: `${it.total ? Math.round((it.done / it.total) * 100) : 0}%` }} />
         </span>
       ))}
     </div>

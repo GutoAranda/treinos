@@ -1147,3 +1147,7 @@ body:has(.shell.focus) { background: #3C4047; }
 .series-wave.many { gap: 2px; }
 .series-wave.many .sw-tile { border-radius: 2px; }
 .series-wave.many .sw-tile:first-child { border-radius: 6px 2px 2px 6px; } .series-wave.many .sw-tile:last-child { border-radius: 2px 6px 6px 2px; }
+/* A onda cresce (não surge) e corre sem parar, como água. */
+.sw-tile i { transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); animation: sw-flow 1.6s linear infinite; }
+@keyframes sw-flow { from { background-position-x: 0; } to { background-position-x: 16px; } }
+@media (prefers-reduced-motion: reduce) { .sw-tile i { animation: none; transition: none; } }
