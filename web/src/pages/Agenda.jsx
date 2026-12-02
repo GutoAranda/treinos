@@ -78,6 +78,7 @@ export default function Agenda() {
   const [editing, setEditing] = useState(null);
   // Linha guia: fixa no meio da janela; o dia rola por trás dela. É nesse horário que as atividades entram.
   const [guide, setGuide] = useState(null);
+  const focus = useRef(null); // ao criar algo, a linha do tempo abre no horário dele
   const [now, setNow] = useState(nowMin());
   const scroller = useRef(null);
   const drag = useRef(null);
@@ -135,7 +136,8 @@ export default function Agenda() {
   const ready = !!prefs && todos.loaded;
   useEffect(() => {
     if (!ready || !scroller.current) return;
-    const at = fitBlock({ start: isToday ? now : 8 * 60, dur: 30 }).start;
+    const at = fitBlock({ start: focus.current ?? (isToday ? now : 8 * 60), dur: 30 }).start;
+    focus.current = null;
     scroller.current.scrollTop = (at - DAY_START) * PX; // a grade tem meia janela de folga em cima: rolagem 0 = início do dia sob a linha
     setGuide(at);
   }, [ready, date, view]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -322,7 +324,7 @@ export default function Agenda() {
       )}
 
       {!past && <button type="button" className="fab no-print" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar</button>}
-      {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); go(x.day); }} />}
+      {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); if (x.timed) focus.current = x.at; if (x.day !== date) go(x.day); else if (x.timed && scroller.current) { const at = fitBlock({ start: x.at, dur: 30 }).start; focus.current = null; scroller.current.scrollTop = (at - DAY_START) * PX; setGuide(at); } }} />}
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
   );
