@@ -1064,8 +1064,9 @@ body.kb-open .rest-chip { display: inline-block; }
 @media (max-width: 380px) { .areas { grid-template-columns: 1fr; } }
 
 /* Faixa de padrão no topo de cada aba */
-.tab-strip { height: 12px; margin: calc(-20px - env(safe-area-inset-top)) -16px 14px; background-repeat: repeat-x; background-size: auto 12px; }
-@media (min-width: 900px) { .tab-strip { margin: -36px -40px 22px; height: 14px; background-size: auto 14px; } }
+/* Fica logo abaixo da barra de status do celular (não por trás dela), alta o bastante para o desenho ficar nítido. */
+.tab-strip { height: 20px; margin: -14px -16px 12px; background-repeat: repeat-x; background-size: auto 20px; border-radius: 0; }
+@media (min-width: 900px) { .tab-strip { margin: -36px -40px 22px; height: 20px; background-size: auto 20px; } }
 
 /* ---------- Agenda: semana, mês e próximos dias ---------- */
 .ag-week { display: flex; align-items: center; gap: 4px; }
