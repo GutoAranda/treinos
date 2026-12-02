@@ -563,3 +563,23 @@ test('treino concluído guarda também o que ficou sem fazer (séries e exercíc
   const edited = await api(`/workouts/${id}`, { method: 'PUT', body: { name: 'Teste', exercises: w.exercises.map((x) => ({ ...x, sets: x.sets.map((t) => ({ ...t, done: true })) })) } });
   assert.deepEqual(edited.exercises.map((x) => (x.missed ?? []).length), [2, 2]);
 });
+
+test('treinos antigos: o que a rotina previa e não foi feito é marcado uma única vez', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const [a, b, c] = await Promise.all(['Um', 'Dois', 'Três'].map((n) => api('/exercises', POST({ name: `Antigo ${n}`, muscle_group: 'Peito', equipment: 'Barra' }))));
+  const routine = await api('/routines', POST({ name: 'Antiga', exercises: [{ exercise_id: a.id, target_sets: 3 }, { exercise_id: b.id, target_sets: 2 }, { exercise_id: c.id, target_sets: 2 }] }));
+  await api('/workouts', POST({ routine_id: routine.id }));
+  const active = await api('/workouts/active');
+  // "treino antigo": fez 2 de 3 no primeiro, trocou o segundo por outro exercício e pulou o terceiro; sem o campo missed
+  const sub = await api('/exercises', POST({ name: 'Antigo substituto', muscle_group: 'Peito', equipment: 'Halteres' }));
+  const { id } = await api('/workouts/active', PUT({ name: active.name, finish: true, exercises: [
+    { exercise_id: a.id, sets: [{ weight: 50, reps: 10, done: true }, { weight: 50, reps: 9, done: true }] },
+    { exercise_id: sub.id, replaced: 'Antigo Dois', sets: [{ weight: 20, reps: 12, done: true }, { weight: 20, reps: 12, done: true }] },
+  ] }));
+  assert.equal((await api(`/workouts/${id}`)).exercises.some((x) => x.missed), false);
+  const first = await api('/workouts/backfill-missed', { method: 'POST' });
+  assert.ok(first.updated >= 1);
+  const w = await api(`/workouts/${id}`);
+  assert.deepEqual(w.exercises.map((x) => [x.name, x.sets.length, (x.missed ?? []).length]), [['Antigo Um', 2, 1], ['Antigo substituto', 2, 0], ['Antigo Três', 0, 2]]);
+  assert.deepEqual(await api('/workouts/backfill-missed', { method: 'POST' }), { updated: 0, skipped: true }, 'não roda de novo');
+});

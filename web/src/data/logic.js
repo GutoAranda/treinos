@@ -193,6 +193,7 @@ export const SETTINGS_DEFAULTS = {
   todo_plan: {}, // { [id da pendência]: { date, start, dur, remind } } (agenda do dia)
   todo_order: [], // ids das pendências na ordem escolhida
   todo_star: [], // ids das pendências marcadas como prioridade
+  missed_backfilled: false, // os treinos antigos já foram comparados com as rotinas para marcar o que ficou sem fazer
   week_notes: {}, // { [segunda-feira da semana]: intenção escrita na revisão }
   med_stock: {}, // { [id da medicação]: { count, per_dose, at } }
   habit_goals: {}, // { [id do hábito]: vezes por semana (7 = todo dia) }
@@ -647,4 +648,27 @@ export function cleanBody(body) {
   const out = {};
   for (const k of BODY_EXTRA) { const v = num(body?.[k], 0, 300); if (v !== null) out[k] = v; }
   return out;
+}
+
+/**
+ * Treino antigo (gravado antes de o app guardar o que ficou sem fazer): reconstrói as séries e os exercícios
+ * não feitos comparando com a rotina de origem. Devolve a nova lista de exercícios, ou nulo se não falta nada.
+ * Um exercício que entrou como substituto conta no lugar do original da rotina.
+ */
+export function backfillMissed(workout, routine, exById) {
+  if (!routine || workout.exercises.some((x) => x.missed?.length)) return null;
+  const blank = (n) => Array.from({ length: n }, () => ({ type: 'normal', weight: null, reps: null }));
+  const list = workout.exercises.map((x) => ({ ...x }));
+  let changed = false;
+  for (const r of routine.exercises ?? []) {
+    const name = exById.get(r.exercise_id)?.name;
+    const mine = list.filter((x) => x.exercise_id === r.exercise_id || (name && x.replaced === name));
+    const target = Math.max(1, Number(r.target_sets) || 1);
+    const done = mine.reduce((a, x) => a + x.sets.filter((s) => s.done !== false && s.type !== 'warmup').length, 0);
+    if (done >= target) continue;
+    changed = true;
+    if (mine.length) mine[0].missed = blank(target - done);
+    else list.push({ exercise_id: r.exercise_id, rest_seconds: r.rest_seconds ?? 90, notes: '', target_reps: r.target_reps ?? '', superset: false, missed: blank(target), sets: [] });
+  }
+  return changed ? list : null;
 }

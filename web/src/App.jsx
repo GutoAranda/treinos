@@ -108,6 +108,8 @@ export default function App() {
   }, [userId]);
 
   const [page, arg, sub] = route;
+  // Ajuste único dos treinos antigos (o que ficou sem fazer); a rota não faz nada da segunda vez em diante.
+  useEffect(() => { if (userId && !firstLoad) api('/workouts/backfill-missed', { method: 'POST' }).then((r) => r?.updated && window.dispatchEvent(new Event('treinos:data'))).catch(() => {}); }, [userId, firstLoad]);
   useEffect(() => {
     if (page === 'treino' || !userId) return undefined;
     const load = () => api('/workouts/active').then(setActive).catch(() => {});

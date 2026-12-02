@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed,
 } from './logic.js';
 
 const today = () => {
@@ -224,6 +224,22 @@ export function createStore(db) {
     }],
 
     // ---------- Treinos concluídos ----------
+    // Uma vez por conta: marca nos treinos antigos o que a rotina previa e não foi feito.
+    ['POST', 'workouts/backfill-missed', async () => {
+      if ((await settings()).missed_backfilled) return { updated: 0, skipped: true };
+      const [routines, exById, done] = await Promise.all([routineRows(), exMap(), finished()]);
+      const byId = new Map(routines.map((r) => [r.id, r]));
+      let updated = 0;
+      for (const w of done) {
+        const list = backfillMissed(w, byId.get(w.routine_id), exById);
+        if (!list) continue;
+        await run(db.from('workouts').update({ exercises: list }).eq('id', w.id).select().single());
+        updated += 1;
+      }
+      cache.finished = null;
+      await saveSettings({ missed_backfilled: true });
+      return { updated };
+    }],
     ['GET', 'workouts', async () => {
       const exById = await exMap();
       return (await finished()).map((w) => summarize(w, exById));
