@@ -4,6 +4,7 @@ import { addDays, dateKey } from '../util.js';
 import SortList, { moved } from './Reorder.jsx';
 import { fitBlock, fromHhmm, hhmm, nextFreeSlot } from '../data/plan.js';
 import Icon from './Icon.jsx';
+import { DEFAULT_REMIND } from '../data/logic.js';
 
 // Pendências: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
 // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem na virada do dia.
@@ -32,6 +33,14 @@ export function useTodos() {
     /** Abertas guardadas para depois de hoje. */
     later: all.filter((t) => !t.done && t.date > today),
     add: (text, forTomorrow = false) => run(() => api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } })),
+    /** Cria a pendência numa data qualquer (hoje ou depois). */
+    addOn: (text, date) => run(() => api('/todos', { method: 'POST', body: { text, date: date < today ? today : date } })),
+    /** Leva a pendência para outra data; o horário na agenda vai junto. */
+    moveTo: (t, date) => run(async () => {
+      await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
+      const block = prefs?.todo_plan?.[t.id];
+      if (block) await savePrefs({ todo_plan: { ...prefs.todo_plan, [t.id]: { ...block, date } } });
+    }),
     toggle: (t) => run(() => api(`/todos/${t.id}`, { method: 'PUT', body: { done: !t.done } })),
     remove: (t) => run(() => api(`/todos/${t.id}`, { method: 'DELETE' })),
     isStar: (t) => stars.has(t.id),
@@ -48,7 +57,7 @@ export function useTodos() {
     /** Horário na agenda (ou nulo para tirar). */
     setPlan: (t, block) => run(() => {
       const next = { ...(prefs?.todo_plan ?? {}) };
-      if (block) next[t.id] = { date: t.date > today ? t.date : today, remind: null, ...block }; else delete next[t.id];
+      if (block) next[t.id] = { date: t.date > today ? t.date : today, remind: DEFAULT_REMIND, ...block }; else delete next[t.id];
       return savePrefs({ todo_plan: next });
     }),
     /** Muda o texto; se a pendência se repete, a regra acompanha. */
@@ -212,6 +221,12 @@ export function TodoSheet({ todo, todos, onClose }) {
           <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onBlur={() => todos.rename(todo, text)} />
         </label>
 
+        {!todo.done && (
+          <label className="field">Dia
+            <input type="date" min={dateKey(new Date())} value={todo.date < dateKey(new Date()) ? dateKey(new Date()) : todo.date} onChange={(e) => e.target.value && todos.moveTo(todo, e.target.value)} />
+          </label>
+        )}
+
         <div className="sheet-row">
           <span className="grow"><b>Prioridade</b><span className="muted small">Fica no topo da lista.</span></span>
           <button type="button" className={`switch${todos.isStar(todo) ? ' on' : ''}`} role="switch" aria-checked={todos.isStar(todo)} aria-label="Prioridade" onClick={() => todos.star(todo, todos.open)}><i /></button>
@@ -220,7 +235,7 @@ export function TodoSheet({ todo, todos, onClose }) {
         <div className="sheet-row">
           <span className="grow"><b>Horário</b><span className="muted small">{block ? `Na agenda, das ${hhmm(block.start)} às ${hhmm(block.start + block.dur)}.` : 'Sem horário marcado.'}</span></span>
           <button type="button" className={`switch${block ? ' on' : ''}`} role="switch" aria-checked={!!block} aria-label="Horário na agenda"
-            onClick={() => setBlock(block ? null : { ...fitBlock({ start: nextFreeSlot(Object.values(todos.plan), new Date().getHours() * 60 + new Date().getMinutes()), dur: 30 }), remind: null })}><i /></button>
+            onClick={() => setBlock(block ? null : { ...fitBlock({ start: nextFreeSlot(Object.values(todos.plan), new Date().getHours() * 60 + new Date().getMinutes()), dur: 30 }), remind: DEFAULT_REMIND })}><i /></button>
         </div>
         {block && (
           <div className="row wrap">
@@ -290,7 +305,8 @@ export function TodosToday({ page = false }) {
   const meta = (t) => {
     const rule = todos.ruleOf(t);
     const block = todos.plan[t.id];
-    return [block && block.date === (t.date > today ? t.date : today) && hhmm(block.start), rule && `↻ ${repeatLabel(rule)}`].filter(Boolean).join(' · ');
+    const day = t.date > today && new Date(`${t.date}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
+    return [day, block && block.date === (t.date > today ? t.date : today) && hhmm(block.start), rule && `↻ ${repeatLabel(rule)}`].filter(Boolean).join(' · ');
   };
   const row = (t, handle) => (
     <div className={`todo-row${todos.isStar(t) ? ' star' : ''}`}>
@@ -319,8 +335,8 @@ export function TodosToday({ page = false }) {
       </div>
       {todos.later.length > 0 && (
         <div className={page ? 'card stack tight' : 'stack tight'}>
-          <div className="card-title"><h2>Guardado para amanhã</h2><span className="tag tabnum">{todos.later.length}</span></div>
-          <div className="sortlist">{todos.later.map((t) => <div key={t.id} className="sortitem">{row(t, null)}</div>)}</div>
+          <div className="card-title"><h2>Para os próximos dias</h2><span className="tag tabnum">{todos.later.length}</span></div>
+          <div className="sortlist">{[...todos.later].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((t) => <div key={t.id} className="sortitem">{row(t, null)}</div>)}</div>
         </div>
       )}
       {editing && <TodoSheet todo={editing} todos={todos} onClose={() => setOpenId(null)} />}

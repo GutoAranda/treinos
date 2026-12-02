@@ -12,6 +12,8 @@ import { hhmm } from '../data/plan.js';
 import { fromHhmm } from '../data/plan.js';
 import { fmtHours } from '../util.js';
 import Icon from '../components/Icon.jsx';
+import DayHex from '../components/DayHex.jsx';
+import { dayFaces, dayPhrase, greeting } from '../data/dayfaces.js';
 import { addDays, dateKey, fmtDate, fmtDuration, fmtVolume, startOfWeek, WEEK_ORDER, WEEKDAYS } from '../util.js';
 
 export function WorkoutCard({ w }) {
@@ -145,95 +147,109 @@ export default function Home() {
   for (const m of activeMeds) { const st = stockLeft(m, prefs?.med_stock?.[m.id], medLogs ?? []); if (st?.low) items.push({ key: `stock-${m.id}`, level: st.days <= 2 ? 'alert' : 'warn', title: `${m.name}: estoque para ${st.days} ${st.days === 1 ? 'dia' : 'dias'}`, text: 'Vale providenciar a reposição.', actions: [{ label: 'Ver medicações', href: '#/saude/medicacoes' }] }); }
   const urgent = items.find((n) => n.level === 'alert') ?? items.find((n) => n.level === 'warn') ?? items[0];
 
-  const bar = (done, total) => <span className="tile-bar"><i style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></span>;
-  const habitHint = () => {
-    const weekly = activeHabits.map((h) => ({ h, st: habitStatus(h.id, habitLogs ?? [], prefs?.habit_goals?.[h.id] ?? 7) })).find((x) => x.st.streak > 1);
-    return habitsDone === activeHabits.length ? 'tudo feito hoje' : weekly ? `${weekly.h.name}: ${weekly.st.streak} ${weekly.st.unit === 'dia' ? 'dias' : 'semanas'} seguidos` : `faltam ${activeHabits.length - habitsDone}`;
+  // Hexágono do dia: o que foi feito do previsto em cada área.
+  const habitDoneOn = (key) => activeHabits.filter((h) => (habitLogs ?? []).some((l) => l.habit_id === h.id && l.date === key)).length;
+  const dosesPlanned = activeMeds.filter((m) => !m.as_needed).reduce((n, m) => n + m.times.length, 0);
+  const facesOn = (d) => {
+    const key = dateKey(d);
+    const isToday = key === todayKey;
+    const dow = d.getDay();
+    const log = (days ?? []).find((x) => x.date === key);
+    const moodOn = (mood ?? []).some((m) => m.date === key);
+    const dosesOn = isToday ? dosesDone : (medLogs ?? []).filter((l) => l.date === key && activeMeds.some((m) => m.id === l.medication_id && !m.as_needed)).length;
+    return dayFaces({
+      rotina: isToday ? { done: habitsDone + todos.doneToday.length, total: activeHabits.length + todoTotal } : { done: habitDoneOn(key), total: activeHabits.length },
+      mente: { done: (log?.checkin_at ? 1 : 0) + (moodOn ? 1 : 0) + Math.min(dosesOn, dosesPlanned), total: 2 + dosesPlanned },
+      corpo: { planned: !!planned[dow] && !(isToday && skipped), trained: doneKeys.has(key) },
+    });
   };
+  const faces = ready ? facesOn(today) : { rotina: 0, mente: 0, corpo: 0 };
+  const weekDays = WEEK_ORDER.map((dow, i) => addDays(monday, i));
+  const weekPlanned = Object.keys(planned).length;
+  const weekDone = weekDays.filter((d) => doneKeys.has(dateKey(d))).length;
+  const tone = { 'workout-active': 'treino', workout: 'treino', checkin: 'mente', checkout: 'mente', dose: 'mente', block: 'rotina', todo: 'rotina' }[action?.kind] ?? 'none';
+  const nextBlock = blocks.filter((b) => b.start >= now && !(action?.kind === 'block' && action.id === b.id)).sort((x, y) => x.start - y.start)[0];
+  const hour = Math.floor(now / 60);
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <p className="eyebrow" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1>{who ? `Olá, ${who}` : 'Hoje'}</h1>
-        </div>
-        <a className="avatar only-mobile" href="#/ajustes" aria-label="Perfil e ajustes">{who ? who.trim()[0].toUpperCase() : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>}</a>
-      </header>
       {error && <p className="error" role="alert">{error}</p>}
+      <div className="hoje">
+        <div className="hoje-main">
+          <header className="hoje-head">
+            <div>
+              <p className="eyebrow" data-cap="">{fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+              <h1>{greeting(hour)}{who ? `, ${who.trim().split(/\s+/)[0]}` : ''}</h1>
+              {ready && <p className="phrase">{dayPhrase(faces)}</p>}
+            </div>
+            <a href="#/ajustes" className="hoje-hex" aria-label="Perfil e ajustes"><DayHex faces={faces} size={84} /></a>
+          </header>
 
-      <div className="today">
-        <section className="now-card" aria-label="Próxima ação">
-          {action ? (
-            <>
-              <span className="k">{action.label}</span>
-              <h2>{action.title}</h2>
-              {action.sub && <p>{action.sub}</p>}
-              {action.action && <div className="row wrap"><button className="btn primary" onClick={act}>{action.action}</button>{action.kind === 'workout' && <button className="btn ghost" onClick={() => start(null)}>Treino livre</button>}</div>}
-              {action.next && <p className="next">{action.next}</p>}
-            </>
-          ) : <><span className="k">Hoje</span><h2>Carregando…</h2></>}
-        </section>
+          <section className={`agora tone-${tone}`} aria-label="O que fazer agora">
+            {action ? (
+              <>
+                <span className="k">{action.label}</span>
+                <h2>{action.title}</h2>
+                {action.sub && <p>{action.sub}</p>}
+                {action.action && <div className="row wrap"><button className="btn on-tone" onClick={act}>{action.action}</button>{action.kind === 'workout' && <button className="btn ghost-tone" onClick={() => start(null)}>Outro treino</button>}</div>}
+                {action.next && <p className="next">{action.next}</p>}
+              </>
+            ) : <><span className="k">Agora</span><h2>Carregando…</h2></>}
+          </section>
 
-        <div>
-          <p className="section-title" style={{ marginTop: 0 }}>Seu dia</p>
-          <div className="tiles-grid">
-            <a className="tile" href="#/rotinas">
-              <span className="t"><span className="tl"><Icon name="treino" size={15} tone="treino" />Treino</span><span aria-hidden="true">›</span></span>
-              <b className="truncate">{trained ? 'Feito' : routine ? routine.name.split(/\s*[·—–]\s*/)[0] : 'Dia livre'}</b>
-              <span className="s">{trained ? 'treino de hoje concluído' : skipped ? 'hoje sem treino' : routine ? `${wBlock ? `às ${hhmm(wBlock.start)} · ` : ''}${routine.exercises.length} exercícios` : 'nada planejado'}</span>
-            </a>
-            <a className="tile" href="#/pendencias">
-              <span className="t"><span className="tl"><Icon name="pendencias" size={15} tone="rotina" />Pendências</span><span aria-hidden="true">›</span></span>
-              <b className="tabnum">{todoTotal ? `${todos.doneToday.length} de ${todoTotal}` : 'Nenhuma'}</b>
-              <span className="s">{todos.open[0] ? `próxima: ${todos.open[0].text}` : todos.later.length ? `${todos.later.length} para amanhã` : 'nada em aberto'}</span>
-              {todoTotal > 0 && bar(todos.doneToday.length, todoTotal)}
-            </a>
-            {doses.length > 0 && (
-              <a className="tile" href="#/saude/medicacoes">
-                <span className="t"><span className="tl"><Icon name="meds" size={15} tone="mente" />Medicações</span><span aria-hidden="true">›</span></span>
-                <b className="tabnum">{dosesDone} de {doses.length}</b>
-                <span className="s">{nextDose ? `próxima dose às ${nextDose.slot}` : 'todas tomadas hoje'}</span>
-                {bar(dosesDone, doses.length)}
-              </a>
-            )}
-            {activeHabits.length > 0 && (
-              <a className="tile" href="#/saude/habitos">
-                <span className="t"><span className="tl"><Icon name="habitos" size={15} tone="rotina" />Hábitos</span><span aria-hidden="true">›</span></span>
-                <b className="tabnum">{habitsDone} de {activeHabits.length}</b>
-                <span className="s">{habitHint()}</span>
-                {bar(habitsDone, activeHabits.length)}
-              </a>
-            )}
-            <a className="tile" href="#/saude/sono">
-              <span className="t"><span className="tl"><Icon name="sono" size={15} tone="mente" />Sono</span><span aria-hidden="true">›</span></span>
-              <b className="tabnum">{sleepShown != null ? `${fmtHours(sleepShown)} h` : '—'}</b>
-              <span className="s">{sleepHours == null && lastSleep ? `última registrada · ${fmtDate(`${lastSleep.date}T12:00`, { day: '2-digit', month: '2-digit' })}` : sleepHours != null ? (sleepAvg != null ? `média da semana ${fmtHours(sleepAvg)} h` : 'última noite') : 'registre no check-in'}</span>
-            </a>
-            <a className="tile" href="#/saude">
-              <span className="t"><span className="tl"><Icon name="diario" size={15} tone="mente" />Diário</span><span aria-hidden="true">›</span></span>
-              <b className="tabnum">{inDone && outDone ? 'Em dia' : inDone ? 'Check-in feito' : 'A fazer'}</b>
-              <span className="s">{[inDone ? 'check-in feito' : 'check-in pendente', outDone ? 'checkout feito' : 'checkout à noite'].join(' · ')}</span>
-            </a>
-            {urgent && (
-              <button type="button" className={`tile ${urgent.level === 'info' ? '' : 'warn'}`} onClick={() => setNotices(true)}>
-                <span className="t"><span className="tl"><Icon name="aviso" size={15} />Vale observar</span><span aria-hidden="true">›</span></span>
-                <b className="tabnum">{items.length} {items.length === 1 ? 'aviso' : 'avisos'}</b>
-                <span className="s">{urgent.title}</span>
-              </button>
-            )}
-          </div>
+          <section className="card ritual" aria-label="Ritual do dia">
+            <div className="row between"><h2>Ritual do dia</h2><span className="muted small tabnum">{(inDone ? 1 : 0) + (outDone ? 1 : 0)} de 2</span></div>
+            {[['in', inDone, 'Check-in da manhã', dayLog?.checkin_at ? `Feito às ${new Date(dayLog.checkin_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'como você dormiu e acordou', 'Fazer'],
+              ['out', outDone, 'Checkout da noite', outDone ? 'Feito' : 'como foi o dia e o que fica para amanhã', hour >= (prefs?.checkout_hour ?? 17) ? 'Fazer' : 'À noite']].map(([k, done, title, sub, btn]) => (
+              <div key={k} className="ritual-row">
+                <span className={`chk${done ? ' on' : ''}`} aria-hidden="true">{done && <Icon name="concluir" size={16} />}</span>
+                <div className="grow"><b>{title}</b><span className="muted small">{sub}</span></div>
+                {!done && <button className="btn sm" onClick={() => setFlow(k)}>{btn}</button>}
+              </div>
+            ))}
+          </section>
+
+          <a className="card semana" href="#/historico" aria-label="Sua semana">
+            <div className="row between"><h2>Semana</h2><span className="muted small tabnum">{weekDone} de {weekPlanned} treinos</span></div>
+            <div className="semana-hexes">
+              {weekDays.map((d) => {
+                const key = dateKey(d);
+                const future = key > todayKey;
+                return <span key={key} className={`${key === todayKey ? 'today' : ''}${future ? ' future' : ''}`}><DayHex faces={ready ? (future ? dayFaces({ rotina: { done: 0, total: 1 }, mente: { done: 0, total: 1 }, corpo: { planned: !!planned[d.getDay()], trained: false } }) : facesOn(d)) : { rotina: 0, mente: 0, corpo: 0 }} size={34} label={false} />{WEEKDAYS[d.getDay()][0]}</span>;
+              })}
+            </div>
+            <p className="legend small muted"><i className="lg-rotina" />rotina <i className="lg-mente" />mente <i className="lg-corpo" />corpo <i className="lg-livre" />livre ou descanso</p>
+          </a>
         </div>
 
-        <div>
-          <p className="section-title" style={{ marginTop: 0 }}>Semana</p>
-          <a className="week-dots" href="#/historico" aria-label="Treinos da semana">
-            {WEEK_ORDER.map((dow, i) => {
-              const d = addDays(monday, i);
-              const done = doneKeys.has(dateKey(d));
-              return <span key={dow} className={`${done ? 'done' : planned[dow] ? 'plan' : ''}${dateKey(d) === todayKey ? ' today' : ''}`}>{WEEKDAYS[dow][0]}<i /></span>;
-            })}
+        <div className="areas">
+          <a className="area area-corpo" href="#/rotinas">
+            <span className="area-name"><i />Corpo</span>
+            <b className="tabnum">{trained ? 'Treino feito' : `${weekDone} de ${weekPlanned}`}</b>
+            <span className="muted small">{trained ? 'hoje' : 'treinos na semana'}{!trained && (routine && !skipped ? (tone === 'treino' ? '' : ` · hoje: ${routine.name.split(/\s*[·—–]\s*/)[0]}`) : ' · hoje é descanso')}</span>
           </a>
+          <a className="area area-mente" href="#/saude">
+            <span className="area-name"><i />Mente</span>
+            <div className="area-stats">
+              <span><b className="tabnum">{sleepShown != null ? `${fmtHours(sleepShown)} h` : '—'}</b><span className="muted small">{sleepHours != null ? 'de sono' : 'último sono'}</span></span>
+              {doses.length > 0 && <span><b className="tabnum">{dosesDone} de {doses.length}</b><span className="muted small">{nextDose ? `doses · próxima ${nextDose.slot}` : 'doses em dia'}</span></span>}
+            </div>
+          </a>
+          <a className="area area-rotina" href="#/agenda">
+            <span className="area-name"><i />Rotina</span>
+            <div className="area-stats">
+              {activeHabits.length > 0 && <span><b className="tabnum">{habitsDone} de {activeHabits.length}</b><span className="muted small">hábitos</span></span>}
+              <span><b className="tabnum">{todoTotal ? `${todos.doneToday.length} de ${todoTotal}` : 'Nenhuma'}</b><span className="muted small">pendências</span></span>
+              {nextBlock && <span><b className="tabnum">{hhmm(nextBlock.start)}</b><span className="muted small truncate">{nextBlock.text}</span></span>}
+            </div>
+          </a>
+          {urgent && (
+            <button type="button" className={`area area-aviso ${urgent.level === 'info' ? '' : 'warn'}`} onClick={() => setNotices(true)}>
+              <span className="area-name"><Icon name="aviso" size={15} />Vale observar</span>
+              <b className="tabnum">{items.length} {items.length === 1 ? 'aviso' : 'avisos'}</b>
+              <span className="muted small">{urgent.title}</span>
+            </button>
+          )}
         </div>
       </div>
 

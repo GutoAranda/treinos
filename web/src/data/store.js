@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, DEFAULT_REMIND,
 } from './logic.js';
 
 const today = () => {
@@ -344,13 +344,13 @@ export function createStore(db) {
           // A que já existe só assume o horário de hoje na agenda, se a repetição tiver horário.
           const open = live.find((t) => !t.done && t.text === r.text);
           if (open) {
-            if (Number.isFinite(r.start)) planned[open.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: r.remind ?? null };
+            if (Number.isFinite(r.start)) planned[open.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: 'remind' in r ? r.remind : DEFAULT_REMIND };
             continue;
           }
           const made = await run(db.from('todos').insert({ text: cleanTodoText(r.text), date: today(), done: false }).select().single());
           live.push(made);
           // Repetição com horário fixo: a pendência já nasce no lugar certo da agenda.
-          if (Number.isFinite(r.start)) planned[made.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: r.remind ?? null };
+          if (Number.isFinite(r.start)) planned[made.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: 'remind' in r ? r.remind : DEFAULT_REMIND };
         }
         const ids = new Set(due.map((r) => r.id));
         await saveSettings({ todo_recurring: prefs.todo_recurring.map((r) => (ids.has(r.id) ? { ...r, last: today() } : r)), todo_plan: { ...(prefs.todo_plan ?? {}), ...planned } });

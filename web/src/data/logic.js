@@ -619,6 +619,24 @@ export function ruleDue(rule, todayKey) {
   return Array.isArray(rule.days) && rule.days.includes(today.getUTCDay());
 }
 
+/** Lembrete padrão de quem entra na agenda: 10 minutos antes (a pessoa pode mudar em cada item). */
+export const DEFAULT_REMIND = 10;
+
+/** A regra de repetição cai exatamente nesta data? (para mostrar as próximas vezes na agenda) */
+export function occursOn(rule, dateKey) {
+  if (!rule || !/^\d{4}-\d\d-\d\d$/.test(dateKey ?? '')) return false;
+  const d = new Date(`${dateKey}T12:00:00Z`);
+  if (rule.freq === 'biweekly') {
+    if (!/^\d{4}-\d\d-\d\d$/.test(rule.anchor ?? '') || dateKey < rule.anchor) return false;
+    return Math.round((d - new Date(`${rule.anchor}T12:00:00Z`)) / 86400000) % 14 === 0;
+  }
+  if (rule.freq === 'monthly') {
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    return d.getUTCDate() === Math.min(Number(rule.day) || 1, last);
+  }
+  return Array.isArray(rule.days) && rule.days.includes(d.getUTCDay());
+}
+
 /** Sinais do dia que a pessoa marca no checkout (um toque em cada um que aconteceu). */
 export const DAY_SIGNALS = [
   { key: 'racing', label: 'Pensamento ou fala acelerados', short: 'pensamento acelerado' },

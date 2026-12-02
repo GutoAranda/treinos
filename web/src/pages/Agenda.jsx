@@ -4,7 +4,8 @@ import { workoutBlock } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
 import { TodoAdd, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
 import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, planToIcs, snap } from '../data/plan.js';
-import { addDays, dateKey } from '../util.js';
+import { addDays, dateKey, startOfWeek } from '../util.js';
+import { DEFAULT_REMIND, occursOn } from '../data/logic.js';
 
 const PX = 1.2; // pixels por minuto
 const REMIND = [[null, 'Sem lembrete'], [0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes']];
@@ -21,10 +22,21 @@ function download(name, text) {
 }
 
 /** Agenda do dia: as pendências em uma linha do tempo. Arraste pela alça para mudar o horário e pela borda de baixo para esticar. */
+const keyOf = (d) => dateKey(d);
+const atNoon = (key) => new Date(`${key}T12:00`);
+const DOW_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+/**
+ * Agenda: qualquer dia, por semana ou por mês. No dia escolhido, as pendências numa linha do tempo:
+ * arraste pela alça para mudar o horário e pela borda de baixo para esticar.
+ */
 export default function Agenda() {
   const todos = useTodos();
   const { data: prefs, reload } = useLoad('/settings');
-  const [tomorrow, setTomorrow] = useState(false);
+  const todayKey = dateKey(new Date());
+  const [date, setDate] = useState(todayKey);
+  const [view, setView] = useState('dia'); // 'dia' | 'mes'
+  const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [live, setLive] = useState(null); // bloco sendo arrastado: { id, start, dur }
   const [editing, setEditing] = useState(null);
   // Linha guia: fixa no meio da janela; o dia rola por trás dela. É nesse horário que as atividades entram.
@@ -32,30 +44,42 @@ export default function Agenda() {
   const [now, setNow] = useState(nowMin());
   const scroller = useRef(null);
   const drag = useRef(null);
-  const date = dateKey(tomorrow ? addDays(new Date(), 1) : new Date());
+  const isToday = date === todayKey;
+  const past = date < todayKey;
   useEffect(() => { const t = setInterval(() => setNow(nowMin()), 30000); return () => clearInterval(t); }, []);
 
-  // O treino de hoje aparece como um compromisso a mais, que também se arrasta e se estica.
+  // O treino do dia aparece como um compromisso a mais; hoje ele se arrasta e se estica.
   const { data: schedule } = useLoad('/schedule');
   const { data: routines } = useLoad('/routines');
   const { data: workouts } = useLoad('/workouts');
-  const todayKey = dateKey(new Date());
-  const routine = !tomorrow ? (routines ?? []).find((r) => r.id === (schedule ?? []).find((x) => x.weekday === new Date().getDay())?.routine_id) : null;
-  const wBlock = prefs && routine && workouts ? workoutBlock({ prefs, routine, today: todayKey, trained: workouts.some((w) => dateKey(w.started_at) === todayKey) }) : null;
+  const routineOn = (key) => (routines ?? []).find((r) => r.id === (schedule ?? []).find((x) => x.weekday === atNoon(key).getDay())?.routine_id) ?? null;
+  const trainedOn = (key) => (workouts ?? []).filter((w) => dateKey(w.started_at) === key);
+  const routine = past ? null : routineOn(date);
+  const wBlock = prefs && routine && workouts ? workoutBlock({ prefs, routine, today: date, trained: trainedOn(date).length > 0 }) : null;
   const plan = prefs?.todo_plan ?? {};
-  const pool = tomorrow ? todos.later : todos.open;
+  const rules = prefs?.todo_recurring ?? [];
+  const pool = isToday ? todos.open : past ? [] : todos.later.filter((t) => t.date === date);
   // O que foi concluído hoje continua na agenda, em outra cor: ela mostra como o dia aconteceu.
-  const finished = tomorrow ? [] : todos.doneToday.filter((t) => plan[t.id]?.date === date);
-  // Treino já feito hoje: aparece no horário em que de fato aconteceu.
-  const trainedToday = !tomorrow ? (workouts ?? []).filter((w) => dateKey(w.started_at) === todayKey) : [];
+  const finished = isToday ? todos.doneToday.filter((t) => plan[t.id]?.date === date) : [];
+  // Próximas vezes das pendências que se repetem: ainda não existem, aparecem tracejadas.
+  const ghostsOn = (key) => (key <= todayKey ? [] : rules.filter((r) => occursOn(r, key) && !todos.later.some((t) => t.date === key && t.text === r.text)));
+  const ghosts = ghostsOn(date);
   const blocks = useMemo(() => [
     ...pool.filter((t) => plan[t.id]?.date === date).map((t) => ({ id: t.id, text: t.text, todo: t, remind: null, ...plan[t.id], ...(live?.id === t.id ? live : {}) })),
     ...finished.map((t) => ({ id: t.id, text: t.text, todo: t, done: true, remind: null, ...plan[t.id] })),
-    ...(wBlock ? [{ ...wBlock, text: `Treino: ${wBlock.text}`, todo: null, ...(live?.id === 'treino' ? live : {}) }] : []),
-    ...trainedToday.map((w) => { const d = new Date(w.started_at); return { id: `feito-${w.id}`, workout: true, done: true, href: `#/historico/${w.id}`, todo: null, text: `Treino: ${w.name}`, remind: null, ...fitBlock({ start: d.getHours() * 60 + d.getMinutes(), dur: Math.max(15, Math.round(w.duration_seconds / 60)) }) }; }),
-  ], [pool, finished.length, trainedToday.length, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind]);
+    ...(wBlock ? [{ ...wBlock, text: `Treino: ${wBlock.text}`, todo: null, fixed: !isToday, ...(live?.id === 'treino' ? live : {}) }] : []),
+    ...trainedOn(date).map((w) => { const d = new Date(w.started_at); return { id: `feito-${w.id}`, workout: true, done: true, href: `#/historico/${w.id}`, todo: null, text: `Treino: ${w.name}`, remind: null, ...fitBlock({ start: d.getHours() * 60 + d.getMinutes(), dur: Math.max(15, Math.round(w.duration_seconds / 60)) }) }; }),
+    ...ghosts.filter((r) => r.start != null).map((r) => ({ id: `rep-${r.id}`, ghost: true, fixed: true, todo: null, text: r.text, remind: r.remind ?? null, ...fitBlock({ start: r.start, dur: r.dur ?? 30 }) })),
+  ], [pool, finished.length, workouts, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind, ghosts.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const loose = pool.filter((t) => plan[t.id]?.date !== date);
+  const looseGhosts = ghosts.filter((r) => r.start == null);
   const columns = useMemo(() => layoutColumns(blocks), [blocks]);
+
+  // Quanto há em cada dia (para os pontos da semana e do mês).
+  const countOn = (key) => {
+    const own = key === todayKey ? todos.open.length : key < todayKey ? 0 : todos.later.filter((t) => t.date === key).length;
+    return { todos: own + ghostsOn(key).length, treino: key < todayKey ? trainedOn(key).length > 0 : !!routineOn(key) };
+  };
 
   const savePlan = async (next) => { await api('/settings', { method: 'PUT', body: { todo_plan: next } }); reload(); window.dispatchEvent(new Event('treinos:data')); };
   const setBlock = async (id, patch) => {
@@ -65,20 +89,19 @@ export default function Agenda() {
       reload(); window.dispatchEvent(new Event('treinos:data')); syncWorkoutPush(next);
       return;
     }
-    await savePlan({ ...plan, [id]: { date, remind: null, ...plan[id], ...patch } });
+    await savePlan({ ...plan, [id]: { date, remind: DEFAULT_REMIND, ...plan[id], ...patch } });
   };
-  const unplan = (id) => { const next = { ...plan }; delete next[id]; return savePlan(next); };
-  const guideAt = guide ?? (tomorrow ? 8 * 60 : snap(now));
+  const guideAt = guide ?? (isToday ? snap(now) : 8 * 60);
   const place = (t) => setBlock(t.id, { date, ...fitBlock({ start: guideAt, dur: 30 }) });
 
-  // Abre a agenda já na hora atual (ou às 8h, para amanhã).
+  // Abre a agenda já na hora atual (ou às 8h, nos outros dias).
   const ready = !!prefs && todos.loaded;
   useEffect(() => {
     if (!ready || !scroller.current) return;
-    const at = fitBlock({ start: tomorrow ? 8 * 60 : now, dur: 30 }).start;
+    const at = fitBlock({ start: isToday ? now : 8 * 60, dur: 30 }).start;
     scroller.current.scrollTop = (at - DAY_START) * PX; // a grade tem meia janela de folga em cima: rolagem 0 = início do dia sob a linha
     setGuide(at);
-  }, [ready, tomorrow]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, date, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const frame = useRef(0);
   const onScroll = () => {
     cancelAnimationFrame(frame.current);
@@ -95,7 +118,7 @@ export default function Agenda() {
   }, [ready, todos.open.length, todos.later.length, todos.doneToday.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (b, mode) => (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (b.fixed || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault(); e.stopPropagation();
     drag.current = { id: b.id, mode, y: e.clientY, scroll: scroller.current.scrollTop, start: b.start, dur: b.dur, moved: false };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
@@ -127,66 +150,132 @@ export default function Agenda() {
   };
 
   const addNew = async (text) => {
-    const before = new Set(pool.map((t) => t.id));
-    await todos.add(text, tomorrow);
+    const before = new Set([...todos.open, ...todos.later].map((t) => t.id));
+    await todos.addOn(text, date);
     const list = await api('/todos');
     const created = list.find((t) => !before.has(t.id) && t.text === text.trim());
-    if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: null, ...fitBlock({ start: guideAt, dur: 30 }) } });
+    if (created) await savePlan({ ...((await api('/settings')).todo_plan ?? {}), [created.id]: { date, remind: DEFAULT_REMIND, ...fitBlock({ start: guideAt, dur: 30 }) } });
   };
   const editingBlock = blocks.find((b) => b.id === editing && b.todo && !b.done);
   const hours = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i);
+
+  // Semana do dia escolhido (de segunda a domingo) e o mês do calendário.
+  const weekStart = startOfWeek(atNoon(date));
+  const week = Array.from({ length: 7 }, (_, i) => keyOf(addDays(weekStart, i)));
+  const go = (key) => { setDate(key); setView('dia'); setMonth(key.slice(0, 7)); };
+  const [my, mm] = month.split('-').map(Number);
+  const first = new Date(my, mm - 1, 1);
+  const lead = (first.getDay() + 6) % 7; // segunda primeiro
+  const daysIn = new Date(my, mm, 0).getDate();
+  const cells = Array.from({ length: Math.ceil((lead + daysIn) / 7) * 7 }, (_, i) => { const n = i - lead + 1; return n >= 1 && n <= daysIn ? `${month}-${String(n).padStart(2, '0')}` : null; });
+  const shiftMonth = (k) => { const d = new Date(my, mm - 1 + k, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); };
+  const dots = (key) => { const c = countOn(key); return <span className="ag-dots" aria-hidden="true">{c.todos > 0 && <i className="d-rotina" />}{c.todos > 2 && <i className="d-rotina" />}{c.treino && <i className="d-treino" />}</span>; };
+  // Próximos 14 dias: pendências com data, repetições e treinos previstos.
+  const upcoming = Array.from({ length: 14 }, (_, i) => keyOf(addDays(new Date(), i + 1))).flatMap((key) => [
+    ...todos.later.filter((t) => t.date === key).map((t) => ({ key: `t${t.id}`, date: key, text: t.text, at: plan[t.id]?.date === key ? plan[t.id].start : null, kind: 'rotina', todo: t })),
+    ...ghostsOn(key).map((r) => ({ key: `r${r.id}${key}`, date: key, text: r.text, at: r.start ?? null, kind: 'rotina', rep: true })),
+    ...(routineOn(key) ? [{ key: `w${key}`, date: key, text: `Treino: ${routineOn(key).name}`, at: null, kind: 'treino' }] : []),
+  ]);
 
   return (
     <div className="stack agenda-page">
       <header className="row between">
         <div>
-          <p className="eyebrow" data-cap="">{new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1>Agenda do dia</h1>
+          <p className="eyebrow" data-cap="">{atNoon(date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h1>Agenda</h1>
         </div>
-        <div className="seg sm" role="group" aria-label="Dia">
-          <button type="button" className={!tomorrow ? 'on' : ''} aria-pressed={!tomorrow} onClick={() => setTomorrow(false)}>Hoje</button>
-          <button type="button" className={tomorrow ? 'on' : ''} aria-pressed={tomorrow} onClick={() => setTomorrow(true)}>Amanhã</button>
+        <div className="seg sm" role="group" aria-label="Ver por">
+          <button type="button" className={view === 'dia' ? 'on' : ''} aria-pressed={view === 'dia'} onClick={() => setView('dia')}>Dia</button>
+          <button type="button" className={view === 'mes' ? 'on' : ''} aria-pressed={view === 'mes'} onClick={() => { setMonth(date.slice(0, 7)); setView('mes'); }}>Mês</button>
         </div>
       </header>
 
-      <details className="card fold" open={loose.length > 0 || pool.length === 0} aria-label="Sem horário">
+      {view === 'mes' ? (
+        <>
+          <section className="card stack tight" aria-label="Calendário do mês">
+            <div className="row between">
+              <button type="button" className="icon-btn" onClick={() => shiftMonth(-1)} aria-label="Mês anterior">‹</button>
+              <h2 className="cap">{first.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</h2>
+              <button type="button" className="icon-btn" onClick={() => shiftMonth(1)} aria-label="Próximo mês">›</button>
+            </div>
+            <div className="ag-month">
+              {['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((d, i) => <span key={i} className="ag-wd">{d}</span>)}
+              {cells.map((key, i) => (key
+                ? <button key={key} type="button" className={`ag-day${key === todayKey ? ' today' : ''}${key === date ? ' on' : ''}${key < todayKey ? ' past' : ''}`} onClick={() => go(key)} aria-label={atNoon(key).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}><b>{Number(key.slice(8))}</b>{dots(key)}</button>
+                : <span key={`x${i}`} />))}
+            </div>
+            <p className="legend small muted"><i className="lg-rotina" />compromissos e pendências <i className="lg-corpo" />treino</p>
+          </section>
+          <section className="card stack tight" aria-label="Próximos dias">
+            <h2>Próximos dias</h2>
+            {upcoming.length === 0 && <p className="muted small">Nada marcado para as próximas duas semanas.</p>}
+            <div className="ag-upcoming">
+              {upcoming.map((u) => (
+                <button key={u.key} type="button" className="ag-up" onClick={() => go(u.date)}>
+                  <span className={`ag-date k-${u.kind}`}><b>{Number(u.date.slice(8))}</b>{DOW_SHORT[atNoon(u.date).getDay()]}</span>
+                  <span className="grow"><b>{u.text}</b><span className="muted small">{[u.at != null && hhmm(u.at), u.rep && '↻ repete'].filter(Boolean).join(' · ') || 'sem horário'}</span></span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </>
+      ) : (
+      <>
+      <nav className="ag-week" aria-label="Semana">
+        <button type="button" className="icon-btn" onClick={() => go(keyOf(addDays(atNoon(date), -7)))} aria-label="Semana anterior">‹</button>
+        <div className="ag-week-days">
+          {week.map((key) => (
+            <button key={key} type="button" className={`ag-wday${key === date ? ' on' : ''}${key === todayKey ? ' today' : ''}`} onClick={() => go(key)} aria-pressed={key === date}
+              aria-label={atNoon(key).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}>
+              <span>{DOW_SHORT[atNoon(key).getDay()]}</span><b>{Number(key.slice(8))}</b>{dots(key)}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="icon-btn" onClick={() => go(keyOf(addDays(atNoon(date), 7)))} aria-label="Próxima semana">›</button>
+      </nav>
+      {!isToday && <div><button type="button" className="btn sm" onClick={() => go(todayKey)}>Voltar para hoje</button></div>}
+
+      {past ? <p className="muted small">Dia que já passou: a agenda mostra os treinos feitos.</p> : (
+      <details className="card fold" open={loose.length > 0 || looseGhosts.length > 0 || pool.length === 0} aria-label="Sem horário">
         <summary><h2>Sem horário</h2><span className="muted small">{loose.length ? `${loose.length} para encaixar` : 'nova atividade'}</span></summary>
         <div className="stack tight" style={{ marginTop: 12 }}>
-        {loose.length === 0 && <p className="muted small">{pool.length ? 'Tudo já tem horário.' : `Nenhuma pendência para ${tomorrow ? 'amanhã' : 'hoje'}. Crie uma abaixo.`}</p>}
+        {loose.length === 0 && <p className="muted small">{pool.length ? 'Tudo já tem horário.' : `Nada marcado para ${isToday ? 'hoje' : 'este dia'}. Crie abaixo.`}</p>}
         {loose.length > 0 && <p className="muted small">Toque para colocar às <b className="tabnum">{hhmm(guideAt)}</b>, o horário da linha pontilhada.</p>}
         <div className="agenda-tray">
           {loose.map((t) => <button key={t.id} type="button" className="chip" onClick={() => place(t)} aria-label={`Colocar na agenda: ${t.text}`}>＋ {t.text}</button>)}
+          {looseGhosts.map((r) => <span key={r.id} className="chip ghost">↻ {r.text}</span>)}
         </div>
         <TodoAdd onAdd={addNew} placeholder={`Nova atividade às ${hhmm(guideAt)}…`} />
         </div>
       </details>
+      )}
 
       <div className="agenda-wrap">
       <div className="agenda-guide" aria-hidden="true"><span className="tabnum">{hhmm(guideAt)}</span></div>
       <div className="agenda" ref={scroller} onScroll={onScroll} tabIndex={0} aria-label={`Linha do tempo do dia. Linha guia às ${hhmm(guideAt)}.`}>
         <div className="agenda-grid" style={{ height: (DAY_END - DAY_START) * PX }}>
           {hours.map((h) => <div key={h} className="agenda-hour" style={{ top: (h * 60 - DAY_START) * PX }}><span>{String(h).padStart(2, '0')}:00</span></div>)}
-          {!tomorrow && now >= DAY_START && <div className="agenda-now" style={{ top: (now - DAY_START) * PX }} aria-hidden="true" />}
+          {isToday && now >= DAY_START && <div className="agenda-now" style={{ top: (now - DAY_START) * PX }} aria-hidden="true" />}
           <div className="agenda-draft" style={{ top: (guideAt - DAY_START) * PX, height: 30 * PX }} aria-hidden="true" />
           {blocks.map((b) => {
             const c = columns.get(b.id) ?? { col: 0, cols: 1 };
             // Estado pela cor: concluída, atrasada (passou e não foi feita), agora ou a fazer.
-            const state = b.done ? 'done' : !tomorrow && b.start + b.dur <= now ? 'late' : !tomorrow && b.start <= now ? 'now' : 'todo';
+            const state = b.done ? 'done' : b.ghost ? 'ghost' : isToday && b.start + b.dur <= now ? 'late' : isToday && b.start <= now ? 'now' : 'todo';
             return (
               <div key={b.id} className={`agenda-block${b.workout ? ' workout' : ''}${live?.id === b.id ? ' live' : ''} is-${state}${b.dur <= 30 ? ' tiny' : ''}`}
                 style={{ top: (b.start - DAY_START) * PX, height: Math.max(26, b.dur * PX - 2), left: `calc(52px + (100% - 58px) * ${c.col / c.cols})`, width: `calc((100% - 58px) / ${c.cols} - 3px)` }}>
-                {b.done ? <span className="agenda-grip" aria-hidden="true">✓</span> : <button type="button" className="agenda-grip" onPointerDown={start(b, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keyMove(b)}
+                {b.done ? <span className="agenda-grip" aria-hidden="true">✓</span> : b.fixed ? <span className="agenda-grip" aria-hidden="true">{b.ghost ? '↻' : ''}</span> : <button type="button" className="agenda-grip" onPointerDown={start(b, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={keyMove(b)}
                   aria-label={`Mover ${b.text}, ${hhmm(b.start)} a ${hhmm(b.start + b.dur)}. Arraste, ou use as setas; com Shift, muda a duração.`}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1.4" /><circle cx="11" cy="3" r="1.4" /><circle cx="5" cy="8" r="1.4" /><circle cx="11" cy="8" r="1.4" /><circle cx="5" cy="13" r="1.4" /><circle cx="11" cy="13" r="1.4" /></svg>
                 </button>}
-                <button type="button" className="agenda-body" onClick={() => (b.href ? (window.location.hash = b.href) : b.workout ? startWorkout(b.routine_id) : b.done ? todos.toggle(b.todo) : setEditing(b.id))} aria-label={b.href ? `Ver ${b.text}` : b.workout ? `Iniciar ${b.text}` : b.done ? `${b.text}, concluída. Tocar para reabrir.` : `Ajustar ${b.text}`}>
+                <button type="button" className="agenda-body" onClick={() => (b.fixed ? null : b.href ? (window.location.hash = b.href) : b.workout ? startWorkout(b.routine_id) : b.done ? todos.toggle(b.todo) : setEditing(b.id))} aria-label={b.href ? `Ver ${b.text}` : b.workout ? `Iniciar ${b.text}` : b.done ? `${b.text}, concluída. Tocar para reabrir.` : `Ajustar ${b.text}`}>
                   <b>{b.text}</b>
-                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.done ? ' · feito' : state === 'late' ? ' · atrasada' : b.workout ? ' · toque para iniciar' : ''}</span>
+                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.ghost ? ' · ↻ repete' : ''}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.done ? ' · feito' : state === 'late' ? ' · atrasada' : b.workout ? ' · toque para iniciar' : ''}</span>
                 </button>
-                {b.done ? null : b.workout
+                {b.done || b.fixed ? null : b.workout
                   ? <span className="agenda-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg></span>
                   : <button type="button" className="agenda-check" onClick={() => todos.toggle(b.todo)} aria-label={`Concluir: ${b.text}`}><span className="check" /></button>}
-                {!b.done && <div className="agenda-resize" onPointerDown={start(b, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="separator" aria-label={`Esticar ${b.text}`} />}
+                {!b.done && !b.fixed && <div className="agenda-resize" onPointerDown={start(b, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} role="separator" aria-label={`Esticar ${b.text}`} />}
               </div>
             );
           })}
@@ -195,10 +284,12 @@ export default function Agenda() {
       </div>
 
       <ul className="legend agenda-legend" aria-label="Cores da agenda">
-        <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li>
+        <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li><li><i className="k-ghost" />vai se repetir</li>
       </ul>
       <p className="muted small">Role o dia até o horário ficar na linha pontilhada e toque numa pendência (ou escreva uma nova) para colocá-la ali. Depois, arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
-      <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done)))}>Levar para o calendário do celular</button></div>
+      <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done && !b.ghost)))}>Levar para o calendário do celular</button></div>
+      </>
+      )}
 
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
