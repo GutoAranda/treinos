@@ -874,3 +874,5 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .care-note { background: var(--surface-2); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; }
 .care-note p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
 .care-note a { color: var(--text); font-weight: 600; }
+
+.ex-title { border: 0; background: none; padding: 0; margin: 0; text-align: left; color: inherit; font: inherit; width: 100%; }

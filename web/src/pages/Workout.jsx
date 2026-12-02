@@ -447,7 +447,8 @@ export default function Workout() {
 
   // Exercício em foco: o escolhido pela pessoa ou, por padrão, o primeiro que ainda tem série por fazer.
   const firstOpen = w.exercises.findIndex((x) => x.sets.some((s) => !s.done));
-  const focusIdx = focus != null && focus < w.exercises.length ? focus : Math.max(0, firstOpen);
+  // -1: a pessoa recolheu o exercício aberto tocando no nome; fica tudo em linha até abrir outro.
+  const focusIdx = focus === -1 ? -1 : focus != null && focus < w.exercises.length ? focus : Math.max(0, firstOpen);
   const { rest, remaining } = timerApi;
   return (
     <>
@@ -498,7 +499,7 @@ export default function Workout() {
               <div className="row between top">
                 {w.exercises.length > 1 && handle}
                 <div className="grow">
-                  <a href={`#/exercicios/${x.exercise_id}`}><h2>{x.name}</h2></a>
+                  <button type="button" className="ex-title" onClick={() => setFocus(-1)} aria-expanded="true" aria-label={`Recolher ${x.name}`}><h2>{x.name}</h2></button>
                   <p className="muted small">
                     {x.target_reps ? `Meta: ${x.target_reps} ${timed ? '' : 'repetições'}${side ? ' por lado' : ''} · ` : side ? 'Unilateral · ' : timed ? 'Por tempo · ' : ''}
                     {lib?.find(x.name) && !x.pinned?.url
