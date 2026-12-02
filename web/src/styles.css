@@ -1064,7 +1064,7 @@ body.kb-open .rest-chip { display: inline-block; }
 
 /* Faixa de padrão no topo de cada aba */
 /* Fica logo abaixo da barra de status do celular (não por trás dela), alta o bastante para o desenho ficar nítido. */
-.tab-strip { height: 20px; margin: -14px -16px 12px; background-repeat: repeat-x; background-size: auto 20px; border-radius: 0; }
+.tab-strip { height: 20px; margin: 0 -16px 26px; background-repeat: repeat-x; background-size: auto 20px; border-radius: 0; }
 @media (min-width: 900px) { .tab-strip { margin: -36px -40px 22px; height: 20px; background-size: auto 20px; } }
 
 /* ---------- Agenda: semana, mês e próximos dias ---------- */
