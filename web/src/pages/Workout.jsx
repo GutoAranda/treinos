@@ -140,18 +140,14 @@ const REASONS = {
 /**
  * Uma peça por exercício: a onda avança dentro dela conforme as séries são feitas
  * (fica dourada se houve recorde). Com muitas séries, o número de peças não explode.
+ * Acima de 8 exercícios, as peças viram trechos de uma faixa só, com largura proporcional às séries.
  */
-const WAVE = `M0 10${' q3.125 -8 6.25 0 t6.25 0'.repeat(8)}`;
 function SeriesWave({ items }) {
   return (
-    <div className="series-wave" aria-hidden="true">
+    <div className={`series-wave${items.length > 8 ? ' many' : ''}`} aria-hidden="true">
       {items.map((it, i) => (
-        <span key={i} className={`sw-tile${it.pr ? ' pr' : it.done >= it.total && it.total ? ' full' : ''}`}>
-          {it.done > 0 && (
-            <svg viewBox="0 0 100 20" preserveAspectRatio="none" style={{ clipPath: `inset(0 ${100 - Math.round((it.done / it.total) * 100)}% 0 0)` }}>
-              <path d={WAVE} fill="none" strokeWidth="3.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            </svg>
-          )}
+        <span key={i} style={items.length > 8 ? { flexGrow: Math.max(1, it.total) } : undefined} className={`sw-tile${it.pr ? ' pr' : it.done >= it.total && it.total ? ' full' : ''}`}>
+          {it.done > 0 && <i style={{ width: `${Math.round((it.done / it.total) * 100)}%` }} />}
         </span>
       ))}
     </div>
