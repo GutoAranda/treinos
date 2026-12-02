@@ -17,7 +17,11 @@ test('próxima ação segue a ordem do dia', () => {
   assert.equal(kind({ ...base, now: at(10, 20), inDone: true }), 'dose', 'sem atividade agora, a dose atrasada aparece');
   assert.equal(kind({ ...base, doses: [], now: at(10, 20), inDone: true }), 'workout');
   assert.equal(nextAction({ ...base, doses: [], now: at(10, 20), inDone: true, trained: true }).id, 9, 'pendência sem horário');
-  assert.equal(kind({ ...base, doses: [], blocks: [], now: at(18), inDone: true }), 'checkout');
+  assert.equal(kind({ ...base, doses: [], blocks: [], now: at(18), inDone: true }), 'workout', 'à noite, o treino ainda não feito vem antes do checkout');
+  assert.equal(kind({ ...base, doses: [], blocks: [], now: at(18), inDone: true, trained: true }), 'todo', 'pendências também vêm antes');
+  assert.equal(kind({ doses: [], blocks: [], now: at(18), inDone: true }), 'checkout', 'nada mais para hoje: checkout');
+  assert.equal(kind({ blocks: [{ id: 3, text: 'Jantar', start: at(20), dur: 60 }], now: at(18), inDone: true }), 'done', 'compromisso mais tarde: o checkout espera');
+  assert.equal(kind({ doses: [{ label: 'C', time: at(22), taken: false }], now: at(18), inDone: true }), 'done', 'dose mais tarde: o checkout espera');
   assert.equal(kind({ now: at(18), inDone: true, outDone: true }), 'done');
   assert.equal(kind({ now: at(18), inDone: false, outDone: true }), 'done', 'à noite o check-in da manhã não é mais cobrado');
 });
