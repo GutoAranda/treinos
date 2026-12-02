@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../supabase.js';
+import { Mark } from '../components/Brand.jsx';
 
 const MESSAGES = {
   invalid_credentials: 'E-mail ou senha incorretos.',
@@ -47,9 +48,9 @@ export default function Login() {
     <main className="app" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', paddingBottom: 20 }}>
       <form className="card stack" onSubmit={submit} style={{ width: '100%', maxWidth: 360 }}>
         <div className="stack tight" style={{ alignItems: 'flex-start' }}>
-          <svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect width="64" height="64" rx="18" fill="var(--accent)" /><g fill="var(--accent-ink)"><rect x="10" y="24" width="6" height="16" rx="2" /><rect x="18" y="18" width="6" height="28" rx="2" /><rect x="24" y="29" width="16" height="6" /><rect x="40" y="18" width="6" height="28" rx="2" /><rect x="48" y="24" width="6" height="16" rx="2" /></g></svg>
-          <h1>Treinos</h1>
-          <p className="muted">Seu diário de treino e saúde. Entre para continuar.</p>
+          <Mark size={64} />
+          <h1 className="wordmark">Aranda</h1>
+          <p className="muted">Corpo, mente e rotina, um dia de cada vez. Entre para continuar.</p>
         </div>
         <label className="field">E-mail
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus required />

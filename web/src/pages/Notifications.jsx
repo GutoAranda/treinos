@@ -123,7 +123,7 @@ export default function Notifications() {
       if (ios) add(standalone, standalone ? 'Aberto pelo ícone da tela de início' : 'Aberto pelo Safari, não pelo ícone', 'No iPhone os avisos só funcionam no app instalado: toque em Compartilhar → Adicionar à Tela de Início, abra pelo ícone e ative as notificações por lá.');
       add(supported, supported ? 'Este navegador aceita notificações' : 'Este navegador não aceita notificações', ios ? 'Precisa de iOS 16.4 ou mais novo, com o app aberto pelo ícone da tela de início.' : 'Use um navegador atual.');
       const perm = 'Notification' in window ? Notification.permission : 'unsupported';
-      add(perm === 'granted', perm === 'granted' ? 'Permissão concedida' : perm === 'denied' ? 'Permissão negada' : 'Permissão ainda não pedida', perm === 'denied' ? 'Em Ajustes do iPhone → Notificações → Treinos, permita as notificações.' : 'Toque em "Ativar neste aparelho".');
+      add(perm === 'granted', perm === 'granted' ? 'Permissão concedida' : perm === 'denied' ? 'Permissão negada' : 'Permissão ainda não pedida', perm === 'denied' ? 'Em Ajustes do iPhone → Notificações → Aranda, permita as notificações.' : 'Toque em "Ativar neste aparelho".');
       const reg = await registration();
       const sub = await reg?.pushManager?.getSubscription();
       add(!!sub, sub ? 'Este aparelho está inscrito para receber avisos' : 'Este aparelho não está inscrito', 'Toque em "Ativar neste aparelho", aqui dentro do app instalado. A inscrição feita no Safari não vale para o ícone.');

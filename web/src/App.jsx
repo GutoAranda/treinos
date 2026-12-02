@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
 import { supabase } from './supabase.js';
+import { Mark } from './components/Brand.jsx';
 import Login, { Setup } from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
 import { Routines, RoutineEditor, RoutineImport } from './pages/Routines.jsx';
@@ -201,9 +202,9 @@ export default function App() {
         {view}
       </main>
       <nav className="nav" aria-label="Navegação principal">
-        <div className="brand" aria-hidden="true">
-          <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="var(--accent)" /><g fill="var(--accent-ink)"><rect x="10" y="24" width="6" height="16" rx="2" /><rect x="18" y="18" width="6" height="28" rx="2" /><rect x="24" y="29" width="16" height="6" /><rect x="40" y="18" width="6" height="28" rx="2" /><rect x="48" y="24" width="6" height="16" rx="2" /></g></svg>
-          Treinos
+        <div className="brand">
+          <Mark size={32} />
+          <span className="wordmark">Aranda</span>
         </div>
         <div className="nav-inner">
           {TABS.map(([path, label, icon]) => (

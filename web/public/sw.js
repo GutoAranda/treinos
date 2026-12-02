@@ -1,6 +1,6 @@
 // Deixa o app abrir sem internet: guarda a página e os arquivos do site.
 // Os dados (Supabase) não passam por aqui; o próprio app cuida deles.
-const CACHE = 'treinos-v1';
+const CACHE = 'aranda-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -46,7 +46,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data?.json() ?? {}; } catch { /* conteúdo inesperado: mostra um aviso genérico */ }
-  event.waitUntil(self.registration.showNotification(data.title || 'Treinos', {
+  event.waitUntil(self.registration.showNotification(data.title || 'Aranda', {
     body: data.body || '',
     tag: data.tag, // um aviso novo do mesmo assunto substitui o anterior, em vez de empilhar
     icon: './icon-192.png',
