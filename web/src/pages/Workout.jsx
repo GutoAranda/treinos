@@ -154,16 +154,35 @@ function SeriesWave({ items }) {
   );
 }
 
-/** Descanso como onda: o traço avança com o tempo e a onda vai assentando até virar linha reta. */
+/**
+ * Descanso como onda: começa agitada e correndo; conforme o tempo passa, o traço avança,
+ * a onda baixa e desacelera até parar numa linha reta.
+ */
 function RestWave({ ratio }) {
-  const r = Math.max(0, Math.min(1, ratio)), W = 300, per = 40, amp = 3 + r * 9;
-  let d = `M0 14`; for (let x = 0; x < W; x += per) d += ` q${per / 4} ${-amp} ${per / 2} 0 t${per / 2} 0`;
-  if (r <= 0) d = `M0 14H${W}`;
+  const r = Math.max(0, Math.min(1, ratio)), W = 300, per = 40, amp = r * 10;
+  const path = useRef(null);
+  const live = useRef(r);
+  live.current = r;
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let raf, last = performance.now(), phase = 0;
+    const tick = (t) => {
+      // Velocidade proporcional ao que falta: rápida no começo, parando no fim.
+      phase = (phase + ((t - last) / 1000) * 70 * live.current) % per;
+      last = t;
+      path.current?.forEach((el) => el && el.setAttribute('transform', `translate(${-phase} 0)`));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  path.current ??= [];
+  let d = `M0 14`; for (let x = 0; x < W + per; x += per) d += ` q${per / 4} ${-amp} ${per / 2} 0 t${per / 2} 0`;
   return (
     <svg className="rest-wave" viewBox={`0 0 ${W} 28`} preserveAspectRatio="none" aria-hidden="true">
       <defs><clipPath id="rw-done"><rect x="0" y="0" width={(1 - r) * W} height="28" /></clipPath></defs>
-      <path d={d} className="rest" fill="none" strokeWidth="3" strokeLinecap="round" />
-      <path d={d} className="past" fill="none" strokeWidth="3" strokeLinecap="round" clipPath="url(#rw-done)" />
+      <path ref={(el) => { path.current[0] = el; }} d={d} className="rest" fill="none" strokeWidth="3" strokeLinecap="round" />
+      <g clipPath="url(#rw-done)"><path ref={(el) => { path.current[1] = el; }} d={d} className="past" fill="none" strokeWidth="3" strokeLinecap="round" /></g>
     </svg>
   );
 }
