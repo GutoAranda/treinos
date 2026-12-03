@@ -67,9 +67,10 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const morning = mode === 'in';
   const name = morning ? 'check-in' : 'checkout';
   const isToday = date === dateKey(new Date());
-  // Checkout de ontem feito hoje (depois da meia-noite ou atrasado): as tarefas continuam valendo,
-  // e "amanhã" passa a ser hoje.
-  const lateNight = !morning && date === dateKey(addDays(new Date(), -1));
+  // Checkout de ontem feito de madrugada (até as 6h): ainda é a mesma noite, então as tarefas valem
+  // e "amanhã" passa a ser o dia que começou. Refeito mais tarde, o dia já andou: as tarefas ficam de fora,
+  // para não misturar o que já foi reagendado durante o dia.
+  const lateNight = !morning && date === dateKey(addDays(new Date(), -1)) && new Date().getHours() < 6;
   const dayTasks = isToday || lateNight;
   const nextDay = lateNight ? dateKey(new Date()) : dateKey(addDays(new Date(), 1));
   const [a, setA] = useState(initial ? { ...EMPTY, ...initial, bed_time: initial.bed_time ?? '', wake_time: initial.wake_time ?? '' } : EMPTY);
@@ -120,7 +121,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
     { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
-    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
+    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Marque ✓ (ou arraste para a direita) o que foi feito e ✕ (ou para a esquerda) o que sai da lista. O que você não mexer vai para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
     ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'A agenda do dia: toque numa tarefa para colocá-la na linha pontilhada, segure para manter o horário de antes, ou adicione uma nova.', optional: true }] : []),
     ...((hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: `Medicações e hábitos ${isToday ? 'de hoje' : 'deste dia'}.`, optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
@@ -136,15 +137,14 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     signals: a.signals.length > 0 || a.harm, libido: a.libido !== null,
   };
 
-  // Sobras do dia: cada gesto vale na hora e pode ser desfeito (só o último).
-  const [undo, setUndo] = useState(null);
+  // Sobras do dia separadas em três grupos: o que foi feito, o que sai da lista e o que (sem mexer) vai para o dia seguinte.
+  const [sorted, setSorted] = useState([]); // [{ type: 'done' | 'remove', todo }]
   const swiped = async (type, todo) => {
-    try { await (type === 'done' ? todos.toggle(todo) : todos.remove(todo)); setUndo({ type, todo }); } catch (x) { setError(x.message); }
+    try { await (type === 'done' ? todos.toggle(todo) : todos.remove(todo)); setSorted((x) => [...x, { type, todo }]); } catch (x) { setError(x.message); }
   };
-  const undoSwipe = async () => {
-    const { type, todo } = undo;
-    setUndo(null);
-    try { await (type === 'done' ? todos.toggle({ ...todo, done: true }) : todos.restore(todo)); } catch (x) { setError(x.message); }
+  const unsort = async (item) => {
+    setSorted((x) => x.filter((y) => y !== item));
+    try { await (item.type === 'done' ? todos.toggle({ ...item.todo, done: true }) : todos.restore(item.todo)); } catch (x) { setError(x.message); }
   };
   const next = () => setI((n) => Math.min(n + 1, steps.length - 1));
   const change = (patch) => { setTouched(true); setA((cur) => ({ ...cur, ...patch })); };
@@ -309,17 +309,28 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
             </>
           )}
           {step.key === 'leftover' && (
-            <>
-              <div className="swipe-legend" aria-hidden="true"><span>← eliminar</span><span>concluir →</span></div>
-              <TodoSwipeList items={todos.open} onDone={(t) => swiped('done', t)} onRemove={(t) => swiped('remove', t)} />
-              {todos.open.length === 0 && <p className="empty">Nada sobra para amanhã.</p>}
-              {undo && (
-                <p className="swipe-undo" role="status">
-                  <span className="grow truncate">{undo.type === 'done' ? 'Concluída' : 'Eliminada'}: {undo.todo.text}</span>
-                  <button type="button" className="btn sm" onClick={undoSwipe}>Desfazer</button>
-                </p>
-              )}
-            </>
+            <div className="stack leftover">
+              <div className="swipe-legend" aria-hidden="true"><span>← tira da lista</span><span>feito →</span></div>
+              <section aria-label="Vai para o dia seguinte">
+                <h3 className="lo-h"><i className="lo-dot next" />Vai para {lateNight ? 'hoje' : 'amanhã'} <span className="tabnum">{todos.open.length}</span></h3>
+                <TodoSwipeList items={todos.open} onDone={(t) => swiped('done', t)} onRemove={(t) => swiped('remove', t)} />
+                {todos.open.length === 0 && <p className="empty">Nada passa para {lateNight ? 'hoje' : 'amanhã'}.</p>}
+              </section>
+              {['done', 'remove'].map((type) => {
+                const list = sorted.filter((x) => x.type === type);
+                return list.length > 0 && (
+                  <section key={type} aria-label={type === 'done' ? 'Feito' : 'Sai da lista'}>
+                    <h3 className="lo-h"><i className={`lo-dot ${type}`} />{type === 'done' ? 'Feito' : 'Sai da lista'} <span className="tabnum">{list.length}</span></h3>
+                    <ul className={`lo-list ${type}`}>
+                      {list.map((x) => (
+                        <li key={x.todo.id}><span className="lo-mark" aria-hidden="true">{type === 'done' ? '✓' : '✕'}</span><span className="grow truncate">{x.todo.text}</span>
+                          <button type="button" className="btn sm ghost" onClick={() => unsort(x)}>Desfazer</button></li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
           )}
           {step.key === 'tomorrow' && (
             <>

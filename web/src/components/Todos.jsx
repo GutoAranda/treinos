@@ -174,7 +174,11 @@ function SwipeTodo({ todo, onDone, onRemove }) {
     <li ref={row} className="swipe" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>
       <span className="swipe-bg done" aria-hidden="true">✓ Concluir</span>
       <span className="swipe-bg remove" aria-hidden="true">Eliminar ✕</span>
-      <div ref={fg} className="swipe-fg" tabIndex={0} onKeyDown={key} aria-label={`${todo.text}. Arraste para a direita para concluir, para a esquerda para eliminar. No teclado: Enter conclui, Delete elimina.`}>{todo.text}</div>
+      <div ref={fg} className="swipe-fg" tabIndex={0} onKeyDown={key} aria-label={`${todo.text}. Arraste para a direita para concluir, para a esquerda para eliminar. No teclado: Enter conclui, Delete elimina.`}>
+        <span className="grow">{todo.text}</span>
+        <button type="button" className="sw-act out" onClick={() => onRemove(todo)} aria-label={`Tirar da lista: ${todo.text}`}>✕</button>
+        <button type="button" className="sw-act done" onClick={() => onDone(todo)} aria-label={`Feito: ${todo.text}`}>✓</button>
+      </div>
     </li>
   );
 }

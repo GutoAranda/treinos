@@ -878,9 +878,11 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .agenda-block.is-now .agenda-body, .agenda-block.is-now .agenda-body span, .agenda-block.is-now .agenda-grip, .agenda-block.is-now .agenda-check { color: var(--accent-ink); }
 .agenda-block.is-late { background: var(--warn-soft); border-left-color: var(--warn); }
 .agenda-block.is-late .agenda-grip { color: var(--warn); }
-.agenda-block.is-done { background: var(--surface-2); border-left-color: var(--surface-3); opacity: 1; }
+/* Concluída: sem preenchimento, contorno tracejado e um ✓ verde cheio, bem diferente das que faltam. */
+.agenda-block.is-done { background: transparent; border: 1.5px dashed var(--border); border-left: 4px solid var(--accent); opacity: 0.75; }
 .agenda-block.is-done .agenda-body b { color: var(--muted); text-decoration: line-through; font-weight: 500; }
-.agenda-block.is-done .agenda-grip { color: var(--muted); font-weight: 700; font-size: 0.8rem; cursor: default; }
+.agenda-block.is-done .agenda-grip { cursor: default; display: grid; place-items: center; }
+.agenda-block.is-done .agenda-grip { color: var(--accent-ink); font-size: 0; } .agenda-block.is-done .agenda-grip::before { content: '✓'; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; font: 700 0.75rem var(--body); }
 /* O treino segue as mesmas cores de estado; o que o distingue é a borda dupla. */
 .agenda-block.workout { border-left-width: 8px; border-left-style: double; }
 .agenda-block.workout.is-todo { background: var(--accent-soft); border-left-color: var(--accent); }
@@ -1157,3 +1159,20 @@ body:has(.shell.focus) { background: #3C4047; }
 .agenda-tray .chip { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
 .med-day { background: var(--surface); border-radius: 16px; padding: 4px 6px; box-shadow: var(--shadow); }
 .med-day b { font: 500 1.05rem var(--display); text-transform: capitalize; }
+/* Checkout: sobras separadas em vai para amanhã, feito e sai da lista. */
+.leftover section { display: flex; flex-direction: column; gap: 8px; }
+.lo-h { display: flex; align-items: center; gap: 8px; font: 500 1.05rem var(--display); margin: 0; }
+.lo-h .tabnum { color: var(--muted); font-size: 0.9rem; }
+.lo-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.lo-dot.next { background: var(--rotina); } .lo-dot.done { background: var(--accent); } .lo-dot.remove { background: var(--danger); }
+.swipe-fg { display: flex; align-items: center; gap: 8px; }
+.sw-act { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; font: 700 0.95rem var(--body); cursor: pointer; }
+.sw-act.done { background: var(--accent-soft); color: var(--accent-strong); }
+.sw-act.out { background: var(--danger-soft); color: var(--danger); }
+.lo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lo-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; }
+.lo-list.done li { background: var(--accent-soft); }
+.lo-list.done .lo-mark { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; font-size: 0.8rem; flex: none; }
+.lo-list.remove li { background: transparent; border: 1.5px dashed var(--border); color: var(--muted); }
+.lo-list.remove .grow { text-decoration: line-through; }
+.lo-list.remove .lo-mark { color: var(--danger); font-weight: 700; width: 24px; text-align: center; flex: none; }
