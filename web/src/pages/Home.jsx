@@ -226,10 +226,20 @@ export default function Home() {
         </div>
 
         <div className="areas">
+          {urgent && (
+            <button type="button" className={`area area-aviso${urgent.level === 'info' ? '' : ' warn'}`} onClick={() => setNotices(true)}>
+              <span className="area-name"><i />Vale observar{items.length > 1 && <span className="area-count tabnum">{items.length}</span>}</span>
+              <div className="area-stats">
+                <span><b className="area-text">{urgent.title}</b><span className="muted small">{items.length > 1 ? `e mais ${items.length - 1} ${items.length === 2 ? 'aviso' : 'avisos'}` : 'toque para ver'}</span></span>
+              </div>
+            </button>
+          )}
           <a className="area area-corpo" href="#/rotinas">
             <span className="area-name"><i />Corpo</span>
-            <b className="tabnum">{trained ? 'Treino feito' : `${weekDone} de ${weekPlanned}`}</b>
-            <span className="muted small">{trained ? 'hoje' : 'treinos na semana'}{!trained && (routine && !skipped ? (tone === 'treino' ? '' : ` · hoje: ${routine.name.split(/\s*[·—–]\s*/)[0]}`) : ' · hoje é descanso')}</span>
+            <div className="area-stats">
+              <span><b className="tabnum">{weekDone} de {weekPlanned}</b><span className="muted small">treinos na semana</span></span>
+              <span><b className="truncate">{trained ? 'Feito' : routine && !skipped ? routine.name.split(/\s*[·—–]\s*/)[0] : 'Descanso'}</b><span className="muted small">hoje</span></span>
+            </div>
           </a>
           <a className="area area-mente" href="#/saude">
             <span className="area-name"><i />Saúde</span>
@@ -246,13 +256,6 @@ export default function Home() {
               {nextBlock && <span><b className="tabnum">{hhmm(nextBlock.start)}</b><span className="muted small truncate">{nextBlock.text}</span></span>}
             </div>
           </a>
-          {urgent && (
-            <button type="button" className={`area area-aviso ${urgent.level === 'info' ? '' : 'warn'}`} onClick={() => setNotices(true)}>
-              <span className="area-name"><Icon name="aviso" size={15} />Vale observar</span>
-              <b className="tabnum">{items.length} {items.length === 1 ? 'aviso' : 'avisos'}</b>
-              <span className="muted small">{urgent.title}</span>
-            </button>
-          )}
         </div>
       </div>
 
