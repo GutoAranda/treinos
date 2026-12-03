@@ -221,7 +221,7 @@ export default function Home() {
                 return <span key={key} className={`${key === todayKey ? 'today' : ''}${future ? ' future' : ''}`}><DayHex faces={ready ? (future ? dayFaces({ rotina: { done: 0, total: 1 }, mente: { done: 0, total: 1 }, corpo: { planned: !!planned[d.getDay()], trained: false } }) : facesOn(d)) : { rotina: 0, mente: 0, corpo: 0 }} size={44} label={false} /><em>{WEEKDAYS[d.getDay()].slice(0, 3).toLowerCase()}</em></span>;
               })}
             </div>
-            <p className="legend small muted"><i className="lg-rotina" />rotina <i className="lg-mente" />saúde <i className="lg-corpo" />corpo <i className="lg-livre" />livre ou descanso</p>
+            <p className="legend small muted"><span><i className="lg-rotina" />rotina</span><span><i className="lg-mente" />saúde</span><span><i className="lg-corpo" />corpo</span><span><i className="lg-livre" />livre ou descanso</span></p>
           </a>
         </div>
 

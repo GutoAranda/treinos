@@ -179,7 +179,10 @@ p[data-cap] { display: block; }
 
 /* ---------- Superfícies ---------- */
 .card { background: var(--surface); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); min-width: 0; }
-a.card, button.card { display: block; width: 100%; text-align: left; border: 0; transition: transform 0.12s, box-shadow 0.12s; }
+/* O display: block entra sem peso (:where) para não anular o arranjo próprio de cada cartão
+   (.semana, .row, .stack): com peso, ele vencia e o gap entre as partes nunca valia. */
+:where(a.card:not(.row, .stack), button.card:not(.row, .stack)) { display: block; }
+a.card, button.card { width: 100%; text-align: left; border: 0; transition: transform 0.12s, box-shadow 0.12s; }
 a.card:hover, button.card:hover { transform: translateY(-1px); box-shadow: var(--shadow), 0 0 0 2px var(--accent-soft); }
 .card.accent { background: var(--accent); color: var(--accent-ink); }
 .card.accent .muted { color: inherit; opacity: 0.8; }
@@ -1053,7 +1056,9 @@ body.kb-open .rest-chip { display: inline-block; }
 .ritual-row .grow { display: flex; flex-direction: column; min-width: 0; }
 .chk { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--border); }
 .chk.on { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
-.semana { display: flex; flex-direction: column; gap: 16px; color: inherit; }
+.semana { display: flex; flex-direction: column; gap: 20px; color: inherit; }
+/* Três zonas separadas: título, dias e legenda (a legenda fica abaixo de um fio). */
+.semana > .legend { border-top: 1px solid var(--border); padding-top: 14px; gap: 6px 16px; }
 .semana-hexes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 .semana-hexes span { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0 8px; border-radius: 14px; }
 .semana-hexes .dayhex { width: min(100%, 48px); height: auto; aspect-ratio: 1; }
@@ -1061,7 +1066,8 @@ body.kb-open .rest-chip { display: inline-block; }
 .semana-hexes .today { color: var(--text); font-weight: 700; background: var(--surface-2); }
 .semana-hexes .future .dayhex { opacity: 0.45; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend > span { white-space: nowrap; }
 .lg-rotina { background: var(--rotina); } .lg-mente { background: var(--mente); } .lg-corpo { background: var(--treino); }
 .lg-livre { background: repeating-linear-gradient(45deg, var(--treino-soft) 0 3px, var(--rotina-soft) 3px 6px); }
 .areas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }

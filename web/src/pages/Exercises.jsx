@@ -30,7 +30,7 @@ export function Exercises() {
       </div>
       <div className="grid">
         {f.filtered.map((e) => (
-          <a key={e.id} className="card row" style={{ display: 'flex', padding: '12px 14px' }} href={e.libOnly ? `#/biblioteca/${e.lib.id}` : `#/exercicios/${e.id}`}>
+          <a key={e.id} className="card row" style={{ padding: '12px 14px' }} href={e.libOnly ? `#/biblioteca/${e.lib.id}` : `#/exercicios/${e.id}`}>
             {e.lib?.frames > 0 && <img className="thumb" src={imageUrl(e.lib.id, 0)} alt="" loading="lazy" />}
             <span className="grow">
               <span style={{ display: 'block' }}>{e.name} {e.is_custom && !e.lib ? <span className="tag">personalizado</span> : null}</span>
