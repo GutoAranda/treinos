@@ -211,6 +211,8 @@ a.card:hover, button.card:hover { transform: translateY(-1px); box-shadow: var(-
 .btn.sm { padding: 6px 14px; min-height: 36px; font-size: 0.875rem; }
 .btn.on { background: var(--accent-soft); color: var(--accent-strong); }
 .btn:disabled { opacity: 0.45; cursor: default; }
+/* Botão principal desativado em cor sólida: com transparência, o que está atrás aparecia como uma faixa. */
+.btn.primary:disabled { opacity: 1; background: var(--surface-3); color: var(--muted); }
 .icon-btn { border: 0; background: transparent; color: var(--muted); width: 40px; height: 40px; border-radius: 50%; font-size: 1.1rem; line-height: 1; display: inline-grid; place-items: center; flex: none; }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
 .icon-btn:disabled { opacity: 0.3; cursor: default; }
@@ -222,6 +224,11 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 textarea { resize: vertical; min-height: 72px; }
+/* Data, hora e listas com a mesma altura dos outros campos; no iPhone o Safari centraliza e encolhe esses campos. */
+label.field > input:not([type='checkbox']):not([type='range']), label.field > select { height: 48px; }
+input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; text-align: left; display: block; }
+input::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
+label.field > select { -webkit-appearance: none; appearance: none; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; }
 input[type='checkbox'] { accent-color: var(--accent); padding: 0; width: 20px; min-height: 20px; height: 20px; flex: none; }
 label.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.875rem; color: var(--muted); font-weight: 500; }
 label.field > * { color: var(--text); font-size: 1rem; font-weight: 400; }
@@ -1192,3 +1199,11 @@ body:has(.shell.focus) { background: #3C4047; }
 .ag-part-h h3 { margin: 0; font: 600 1.05rem var(--display); display: flex; align-items: center; gap: 8px; }
 .ag-part-h h3 .tabnum { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
 .ag-part-tip { margin: 0; font-size: 0.85rem; color: var(--muted); }
+
+/* Folha de nova tarefa */
+.add-kind { width: 100%; }
+.add-kind button { flex: 1; justify-content: center; gap: 6px; }
+.add-kind .time-ico { width: 15px; height: 15px; flex: none; }
+.add-time { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.add-time .field { min-width: 0; }
+.add-note { margin: -4px 0 0; }

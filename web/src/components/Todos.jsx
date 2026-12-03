@@ -195,7 +195,7 @@ export function TodoSwipeList({ items, timeOf = () => null, onDone, onRemove }) 
   return <ul className="swipe-list">{items.map((t) => <SwipeTodo key={t.id} todo={t} at={timeOf(t)} onDone={onDone} onRemove={onRemove} />)}</ul>;
 }
 
-const TimeIcon = () => <svg className="time-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
+export const TimeIcon = () => <svg className="time-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
 
 /** Sinal de tarefa com horário (está na agenda): relógio e hora. */
 export function TimeTag({ at }) {

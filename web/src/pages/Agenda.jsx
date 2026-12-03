@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, startWorkout, useLoad } from '../api.js';
 import { workoutBlock } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
-import { TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
+import { TimeIcon, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
 import Icon from '../components/Icon.jsx';
 import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, planToIcs, snap } from '../data/plan.js';
 import { addDays, dateKey, startOfWeek } from '../util.js';
@@ -42,20 +42,21 @@ function AddSheet({ date, at, min, onAdd, onClose, timedDefault = true }) {
   return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <form className="modal stack" style={{ height: 'auto' }} onClick={(e) => e.stopPropagation()} onSubmit={submit} role="dialog" aria-label="Adicionar à agenda">
-        <div className="row between"><h2>Adicionar</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
-        <label className="field">O que é<input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} autoFocus required /></label>
+        <div className="row between"><h2>Nova tarefa</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
+        <label className="field">O que é<input value={text} maxLength={200} placeholder="Ex.: ligar para o banco" onChange={(e) => setText(e.target.value)} autoFocus required /></label>
         <label className="field">Dia<input type="date" min={min} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
-        <div className="sheet-row">
-          <span className="grow"><b>Horário</b><span className="muted small">{timed ? 'Com lembrete 10 min antes.' : 'Fica sem horário, para encaixar depois.'}</span></span>
-          <button type="button" className={`switch${timed ? ' on' : ''}`} role="switch" aria-checked={timed} aria-label="Com horário" onClick={() => setTimed(!timed)}><i /></button>
+        <div className="seg add-kind" role="radiogroup" aria-label="Horário">
+          <button type="button" role="radio" aria-checked={!timed} className={timed ? '' : 'on'} onClick={() => setTimed(false)}>Sem horário</button>
+          <button type="button" role="radio" aria-checked={timed} className={timed ? 'on' : ''} onClick={() => setTimed(true)}><TimeIcon />Na agenda</button>
         </div>
-        {timed && (
-          <div className="row wrap">
-            <label className="field grow">Começa às<input type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} /></label>
-            <label className="field grow">Duração<select value={dur} onChange={(e) => setDur(Number(e.target.value))}>{DURATIONS.map((d) => <option key={d} value={d}>{fmtDur(d)}</option>)}</select></label>
+        {timed ? (
+          <div className="add-time">
+            <label className="field">Começa às<input type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} /></label>
+            <label className="field">Duração<select value={dur} onChange={(e) => setDur(Number(e.target.value))}>{DURATIONS.map((d) => <option key={d} value={d}>{fmtDur(d)}</option>)}</select></label>
           </div>
-        )}
-        <button className="btn primary block" disabled={busy || !text.trim()}>{busy ? 'Salvando…' : 'Adicionar'}</button>
+        ) : null}
+        <p className="muted small add-note">{timed ? 'Com lembrete 10 minutos antes.' : 'Fica na lista de tarefas, para encaixar depois.'}</p>
+        <button className="btn primary block" disabled={busy || !text.trim()}>{busy ? 'Salvando…' : timed ? 'Pôr na agenda' : 'Adicionar tarefa'}</button>
       </form>
     </div>,
     document.body,
