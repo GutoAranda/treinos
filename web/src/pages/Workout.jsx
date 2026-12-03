@@ -634,7 +634,7 @@ export default function Workout() {
                 })}
               </div>
               <div className="row">
-                <button className="btn sm grow" onClick={() => update((n) => { n.exercises[xi].sets.push(blankSet()); })}>+ Adicionar {cardio ? 'trecho' : 'série'}</button>
+                <button className="btn sm grow" onClick={() => update((n) => { n.exercises[xi].sets.push(blankSet()); })}><Icon name="adicionar" size={16} />Adicionar {cardio ? 'trecho' : 'série'}</button>
                 {!cardio && (
                   <select className="select-inline" value={x.rest_seconds} onChange={(e) => update((n) => { n.exercises[xi].rest_seconds = Number(e.target.value); })} aria-label={`Descanso de ${x.name}`}>
                     {REST_OPTIONS.map((r) => <option key={r} value={r}>⏱ {fmtRest(r)}</option>)}
@@ -660,7 +660,7 @@ export default function Workout() {
         );
       }} />
 
-      <button className="btn block" onClick={() => setPicker('add')}>+ Adicionar exercícios</button>
+      <button className="btn block" onClick={() => setPicker('add')}><Icon name="adicionar" size={16} />Adicionar exercícios</button>
       <button className="btn ghost danger block" onClick={discard}>Descartar treino</button>
 
       {plates !== null && <PlateCalc initial={plates} onClose={() => setPlates(null)} />}

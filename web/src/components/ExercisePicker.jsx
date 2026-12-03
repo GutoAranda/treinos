@@ -138,7 +138,7 @@ export default function ExercisePicker({ onAdd, onClose, single = false, group =
               {f.total > f.filtered.length && <p className="muted small center" style={{ padding: 10 }}>Mostrando {f.filtered.length} de {f.total}. Use a busca para encontrar o que procura.</p>}
               {error && <p className="error small" role="alert">{error}</p>}
               {exercises && f.filtered.length === 0 && <p className="muted center" style={{ padding: 20 }}>Nenhum exercício encontrado.</p>}
-              <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCreating(true)}>+ Criar exercício personalizado</button>
+              <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCreating(true)}><Icon name="adicionar" size={16} />Criar exercício personalizado</button>
             </div>
             {!single && <button className="btn primary block" disabled={!picked.length} onClick={() => finish(picked)}>
               {picked.length ? `Adicionar ${picked.length} exercício${picked.length > 1 ? 's' : ''}` : 'Selecione exercícios'}

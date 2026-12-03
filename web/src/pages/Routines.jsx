@@ -211,11 +211,11 @@ export function Routines() {
           <p className="section-title" style={{ margin: 0 }}>Rotinas</p>
           <div className="row" style={{ gap: 6 }}>
             <button className="btn sm" aria-expanded={models} onClick={() => setModels(!models)}>Modelos</button>
-            <a className="btn sm primary" href="#/rotinas/nova">+ Nova</a>
+            <a className="btn sm primary" href="#/rotinas/nova"><Icon name="adicionar" size={16} />Nova</a>
           </div>
         </div>
         {(models || routines?.length === 0) && <Templates onDone={(m) => { setMsg(m); setModels(false); }} onError={setErr} />}
-        {routines?.length === 0 && <p className="empty">Use um modelo acima ou crie sua rotina do zero em "+ Nova".</p>}
+        {routines?.length === 0 && <p className="empty">Use um modelo acima ou crie sua rotina do zero em "Nova".</p>}
         {ordered.map(([folder, list]) => (
           <div key={folder} className="stack tight">
             {folder && (
@@ -337,7 +337,7 @@ export function RoutineEditor({ id }) {
           )}
         </div>
       )} />
-      <button type="button" className="btn block" onClick={() => setPicker(true)}>+ Adicionar exercícios</button>
+      <button type="button" className="btn block" onClick={() => setPicker(true)}><Icon name="adicionar" size={16} />Adicionar exercícios</button>
 
       {error && <p className="error">{error}</p>}
       <div className="sticky-foot"><button className="btn primary block">Salvar rotina</button></div>

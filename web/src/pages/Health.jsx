@@ -214,7 +214,7 @@ function MedicationForm({ initial, onSaved, onCancel }) {
               <button type="button" className="icon-btn" disabled={form.times.length === 1} aria-label={`Remover horário ${i + 1}`} onClick={() => setForm({ ...form, times: form.times.filter((_, j) => j !== i) })}><Icon name="fechar" /></button>
             </div>
           ))}
-          <button type="button" className="btn sm" onClick={() => setForm({ ...form, times: [...form.times, '20:00'] })}>+ Adicionar horário</button>
+          <button type="button" className="btn sm" onClick={() => setForm({ ...form, times: [...form.times, '20:00'] })}><Icon name="adicionar" size={16} />Adicionar horário</button>
         </div>
       )}
       {error && <p className="error small" role="alert">{error}</p>}
@@ -240,7 +240,7 @@ function MedicationHistory({ version, onChange }) {
     <div className="card stack">
       <div className="card-title">
         <h2>Histórico de mudanças</h2>
-        <button className="btn sm" onClick={() => setAdding(!adding)}>+ Anotar</button>
+        <button className="btn sm" onClick={() => setAdding(!adding)}><Icon name="adicionar" size={16} />Anotar</button>
       </div>
       <p className="muted small">Início, mudanças de dose e pausas entram aqui sozinhos e aparecem como linhas tracejadas no gráfico.</p>
       {adding && (
@@ -348,7 +348,7 @@ function Medications({ version, bump }) {
       )}
       <div className="card-title">
         <h2>Minhas medicações</h2>
-        <button className="btn sm primary" onClick={() => setEditing('new')}>+ Nova</button>
+        <button className="btn sm primary" onClick={() => setEditing('new')}><Icon name="adicionar" size={16} />Nova</button>
       </div>
       {error && <p className="error small">{error.message}</p>}
       {editing === 'new' && <MedicationForm onSaved={saved} onCancel={() => setEditing(null)} />}

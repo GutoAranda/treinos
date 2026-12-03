@@ -6,6 +6,7 @@ import { imageUrl, useLibrary } from '../library.js';
 import { LineChart } from '../components/Charts.jsx';
 import { fmtDate, fmtKg, fmtNum, fmtSet, fmtShort, getUnit, isCardio, toDisplay } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
+import Icon from '../components/Icon.jsx';
 
 export function Exercises() {
   const { data: exercises, error, reload } = useLoad('/exercises');
@@ -18,7 +19,7 @@ export function Exercises() {
       <a className="back" href="#/rotinas">← Treino</a>
       <div className="page-head">
         <h1>Exercícios</h1>
-        <button className="btn primary" onClick={() => setCreating(true)}>+ Novo</button>
+        <button className="btn primary" onClick={() => setCreating(true)}><Icon name="adicionar" size={16} />Novo</button>
       </div>
       {creating && <ExerciseForm onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />}
       {error && <p className="error">{error.message}</p>}

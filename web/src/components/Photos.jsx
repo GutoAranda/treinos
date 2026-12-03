@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { addPhoto, getPhoto, listPhotos, removePhoto } from '../photos.js';
 import { dateKey } from '../util.js';
 import { ask } from './Dialog.jsx';
+import Icon from './Icon.jsx';
 
 const br = (date) => new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: '2-digit' });
 
@@ -45,7 +46,7 @@ export default function Photos() {
       <div className="row wrap" style={{ alignItems: 'flex-end' }}>
         <label className="field" style={{ width: 170 }}>Data da foto<input type="date" value={date} max={dateKey(new Date())} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
         <label className={`btn primary${busy ? ' busy' : ''}`} style={{ cursor: 'pointer' }}>
-          {busy ? 'Guardando…' : '+ Adicionar foto'}
+          {busy ? 'Guardando…' : <><Icon name="adicionar" size={16} />Adicionar foto</>}
           <input type="file" accept="image/*" multiple hidden onChange={add} disabled={busy} aria-label="Escolher foto" />
         </label>
       </div>

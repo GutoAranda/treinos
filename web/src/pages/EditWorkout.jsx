@@ -104,10 +104,10 @@ export default function EditWorkout({ id }) {
                 ))}
               </tbody>
             </table>
-            <button type="button" className="btn sm block" onClick={() => update((n) => { n.exercises[xi].sets.push({ type: 'normal', weight: '', reps: '', done: true }); })}>+ Adicionar série</button>
+            <button type="button" className="btn sm block" onClick={() => update((n) => { n.exercises[xi].sets.push({ type: 'normal', weight: '', reps: '', done: true }); })}><Icon name="adicionar" size={16} />Adicionar série</button>
           </section>
         ))}
-        <button type="button" className="btn block" onClick={() => setPicker(true)}>+ Adicionar exercícios</button>
+        <button type="button" className="btn block" onClick={() => setPicker(true)}><Icon name="adicionar" size={16} />Adicionar exercícios</button>
 
         {error && <p className="error" role="alert">{error}</p>}
         <div className="sticky-foot"><button className="btn primary block" disabled={busy}>{busy ? 'Salvando…' : 'Salvar alterações'}</button></div>
