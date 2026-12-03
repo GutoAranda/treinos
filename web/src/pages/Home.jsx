@@ -218,7 +218,7 @@ export default function Home() {
               {weekDays.map((d) => {
                 const key = dateKey(d);
                 const future = key > todayKey;
-                return <span key={key} className={`${key === todayKey ? 'today' : ''}${future ? ' future' : ''}`}><DayHex faces={ready ? (future ? dayFaces({ rotina: { done: 0, total: 1 }, mente: { done: 0, total: 1 }, corpo: { planned: !!planned[d.getDay()], trained: false } }) : facesOn(d)) : { rotina: 0, mente: 0, corpo: 0 }} size={34} label={false} />{WEEKDAYS[d.getDay()][0]}</span>;
+                return <span key={key} className={`${key === todayKey ? 'today' : ''}${future ? ' future' : ''}`}><DayHex faces={ready ? (future ? dayFaces({ rotina: { done: 0, total: 1 }, mente: { done: 0, total: 1 }, corpo: { planned: !!planned[d.getDay()], trained: false } }) : facesOn(d)) : { rotina: 0, mente: 0, corpo: 0 }} size={44} label={false} /><em>{WEEKDAYS[d.getDay()].slice(0, 3).toLowerCase()}</em></span>;
               })}
             </div>
             <p className="legend small muted"><i className="lg-rotina" />rotina <i className="lg-mente" />saúde <i className="lg-corpo" />corpo <i className="lg-livre" />livre ou descanso</p>
