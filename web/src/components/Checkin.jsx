@@ -122,7 +122,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
     ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
     ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'A agenda do dia: toque numa tarefa para colocá-la na linha pontilhada, segure para manter o horário de antes, ou adicione uma nova.', optional: true }] : []),
-    ...(isToday && (hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: 'Medicações e hábitos de hoje.', optional: true }] : []),
+    ...((hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: `Medicações e hábitos ${isToday ? 'de hoje' : 'deste dia'}.`, optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
   ]), [morning, mixed, isToday, hasMeds, hasHabits, hadOpen, askWorkout, todayRoutine?.id]);
   const step = steps[Math.min(i, steps.length - 1)];
@@ -328,8 +328,8 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           )}
           {step.key === 'routine' && (
             <div className="stack">
-              <MedsToday hideWhenEmpty />
-              {!morning && <HabitsToday hideWhenEmpty />}
+              <MedsToday hideWhenEmpty date={date} />
+              {!morning && <HabitsToday hideWhenEmpty date={date} />}
             </div>
           )}
           {step.key === 'note' && (

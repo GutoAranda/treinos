@@ -314,6 +314,7 @@ function Medications({ version, bump }) {
   const { data: meds, error } = useLoad('/medications', [version]);
   const { data: logs } = useLoad(`/medication-logs?since=${weekAgo}`, [version]);
   const [editing, setEditing] = useState(null); // null | 'new' | id
+  const [day, setDay] = useState(today); // dia das doses que aparecem para marcar
   const saved = () => { setEditing(null); bump(); };
   const { data: prefs, reload: reloadPrefs } = useLoad('/settings', [version]);
   const { data: allLogs } = useLoad(`/medication-logs?since=${dateKey(addDays(new Date(), -400))}`, [version]);
@@ -336,7 +337,12 @@ function Medications({ version, bump }) {
   return (
     <>
       <div className="stack">
-      <MedsToday version={version} onChange={bump} />
+      <div className="row between med-day">
+        <button type="button" className="icon-btn" onClick={() => setDay(dateKey(addDays(new Date(`${day}T12:00`), -1)))} aria-label="Dia anterior">‹</button>
+        <b>{day === today ? 'Hoje' : day === dateKey(addDays(new Date(), -1)) ? 'Ontem' : new Date(`${day}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</b>
+        <button type="button" className="icon-btn" onClick={() => setDay(dateKey(addDays(new Date(`${day}T12:00`), 1)))} disabled={day >= today} aria-label="Próximo dia">›</button>
+      </div>
+      <MedsToday version={version} onChange={bump} date={day} />
       {week?.percent != null && (
         <p className="muted small" style={{ padding: '0 4px' }}><b style={{ color: 'var(--text)' }}>{week.percent}%</b> das doses com horário fixo tomadas nos últimos 7 dias ({week.done} de {week.expected}).</p>
       )}
@@ -569,6 +575,7 @@ export default function Health({ tab = '', sub = null }) {
           {part === 'hoje' && (
             <>
               <div id="checkin"><Checkin date={date} onDate={setDate} onChange={bump} version={version} /></div>
+              {date !== dateKey(new Date()) && <><MedsToday hideWhenEmpty date={date} version={version} onChange={bump} /><HabitsToday hideWhenEmpty date={date} version={version} onChange={bump} /></>}
               <Records version={version} onChange={bump} onPick={openDay} />
             </>
           )}

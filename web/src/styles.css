@@ -1155,3 +1155,5 @@ body:has(.shell.focus) { background: #3C4047; }
 .agenda-page.embedded { gap: 10px; }
 .chip-was { margin-left: 6px; font-size: 0.78rem; color: var(--muted); font-weight: 600; }
 .agenda-tray .chip { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+.med-day { background: var(--surface); border-radius: 16px; padding: 4px 6px; box-shadow: var(--shadow); }
+.med-day b { font: 500 1.05rem var(--display); text-transform: capitalize; }

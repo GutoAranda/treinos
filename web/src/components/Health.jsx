@@ -42,10 +42,13 @@ const moodLine = (m) => [
 ].filter(Boolean).join(' · ');
 
 /** Medicações de hoje: marca cada horário previsto e registra doses avulsas. */
-export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
-  const today = dateKey(new Date());
+const dayName = (key) => (key === dateKey(new Date()) ? 'hoje' : key === dateKey(addDays(new Date(), -1)) ? 'ontem' : new Date(`${key}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }));
+
+/** Medicações de um dia (hoje, por padrão): marca e desmarca as doses daquele dia. */
+export function MedsToday({ hideWhenEmpty = false, version = 0, onChange, date = null }) {
+  const today = date ?? dateKey(new Date());
   const { data: meds, error } = useLoad('/medications', [version]);
-  const { data: logs, reload } = useLoad(`/medication-logs?since=${today}`, [version]);
+  const { data: logs, reload } = useLoad(`/medication-logs?since=${today}`, [version, today]);
   const [err, setErr] = useState('');
   const active = (meds ?? []).filter((m) => m.active);
   if (hideWhenEmpty && !error && active.length === 0) return null;
@@ -60,7 +63,7 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
   return (
     <div className="card stack tight">
       <div className="card-title">
-        <h2>Medicações</h2>
+        <h2>Medicações{date && today !== dateKey(new Date()) ? <span className="muted"> · {dayName(today)}</span> : null}</h2>
         {slots.length > 0 && <span className={`tag tabnum${taken === slots.length ? ' ok' : ''}`}>{taken}/{slots.length} tomadas</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
@@ -81,7 +84,7 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
               <span className="grow" style={{ minWidth: '55%' }}>
                 <span className="truncate" style={{ display: 'block' }}>{m.name}{m.dose ? <span className="muted"> · {m.dose}</span> : null}</span>
                 <span className="muted small tabnum">
-                  {mine.length ? `Hoje: ${mine.map((l) => new Date(l.taken_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })).join(', ')}` : 'Se necessário · nenhuma dose hoje'}
+                  {mine.length ? `${dayName(today).replace(/^./, (c) => c.toUpperCase())}: ${mine.map((l) => new Date(l.taken_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })).join(', ')}` : `Se necessário · nenhuma dose ${dayName(today)}`}
                 </span>
               </span>
               {mine.length > 0 && <button className="btn sm ghost" onClick={() => act(() => api(`/medication-logs/${mine.at(-1).id}`, { method: 'DELETE' }))}>Desfazer</button>}
@@ -95,8 +98,8 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange }) {
 }
 
 /** Hábitos de hoje: marca e desmarca com um toque. */
-export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
-  const today = dateKey(new Date());
+export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange, date = null }) {
+  const today = date ?? dateKey(new Date());
   const { data: habits, error } = useLoad('/habits', [version]);
   const { data: logs, reload } = useLoad(`/habit-logs?since=${dateKey(addDays(new Date(), -120))}`, [version]);
   const { data: prefs } = useLoad('/settings', [version]);
@@ -113,7 +116,7 @@ export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange }) {
   return (
     <div className="card stack tight">
       <div className="card-title">
-        <h2>Hábitos</h2>
+        <h2>Hábitos{date && today !== dateKey(new Date()) ? <span className="muted"> · {dayName(today)}</span> : null}</h2>
         {active.length > 0 && <span className={`tag tabnum${done === active.length ? ' ok' : ''}`}>{done}/{active.length} feitos</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
