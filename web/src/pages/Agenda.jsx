@@ -131,10 +131,21 @@ export default function Agenda({ embedded = false, initialDate = null }) {
     await savePlan({ ...plan, [id]: { date, remind: DEFAULT_REMIND, ...plan[id], ...patch } });
   };
   const guideAt = guide ?? (isToday ? snap(now) : 8 * 60);
-  const place = async (t) => {
+  // Horário que a tarefa tinha antes (por exemplo, a sobra de hoje levada para amanhã).
+  const before = (t) => (plan[t.id] && plan[t.id].date !== date ? plan[t.id] : null);
+  const place = async (t, keep = false) => {
     if (t.date !== date && date > todayKey) await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
-    await setBlock(t.id, { date, ...fitBlock({ start: guideAt, dur: 30 }) });
+    const old = keep ? before(t) : null;
+    const block = fitBlock(old ? { start: old.start, dur: old.dur ?? 30 } : { start: guideAt, dur: 30 });
+    await setBlock(t.id, { date, ...block });
+    // Mantido o horário de antes: a linha do tempo vai até lá, para mostrar onde a tarefa ficou.
+    if (old && scroller.current) { scroller.current.scrollTop = (block.start - DAY_START) * PX; setGuide(block.start); }
   };
+  // Tocar coloca na linha pontilhada; apertar e segurar mantém o horário de antes.
+  const press = useRef(null);
+  const chipDown = (t) => () => { if (!before(t)) return; press.current = { id: t.id, fired: false, timer: setTimeout(() => { press.current.fired = true; navigator.vibrate?.(12); place(t, true); }, 500) }; };
+  const chipUp = () => { if (press.current) clearTimeout(press.current.timer); };
+  const chipClick = (t) => () => { if (press.current?.id === t.id && press.current.fired) { press.current = null; return; } press.current = null; place(t); };
 
   // Abre a agenda já na hora atual (ou às 8h, nos outros dias).
   const ready = !!prefs && todos.loaded;
@@ -284,7 +295,12 @@ export default function Agenda({ embedded = false, initialDate = null }) {
 
       {past ? <p className="muted small">Dia que já passou: a agenda mostra os treinos feitos.</p> : (loose.length > 0 || looseGhosts.length > 0) && (
         <div className="agenda-tray" aria-label="Sem horário marcado">
-          {loose.map((t) => <button key={t.id} type="button" className="chip" onClick={() => place(t)} aria-label={`Colocar às ${hhmm(guideAt)}: ${t.text}`}>＋ {t.text}</button>)}
+          {loose.map((t) => (
+            <button key={t.id} type="button" className="chip" onClick={chipClick(t)} onPointerDown={chipDown(t)} onPointerUp={chipUp} onPointerLeave={chipUp} onPointerCancel={chipUp} onContextMenu={(e) => e.preventDefault()}
+              aria-label={`Colocar às ${hhmm(guideAt)}: ${t.text}${before(t) ? `. Segure para manter às ${hhmm(before(t).start)}` : ''}`}>
+              ＋ {t.text}{before(t) && <span className="chip-was tabnum">{hhmm(before(t).start)}</span>}
+            </button>
+          ))}
           {looseGhosts.map((r) => <span key={r.id} className="chip ghost">↻ {r.text}</span>)}
         </div>
       )}
@@ -326,7 +342,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
       <ul className="legend agenda-legend" aria-label="Cores da agenda">
         <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li><li><i className="k-ghost" />vai se repetir</li>
       </ul>
-      <p className="muted small">Toque em “Adicionar” para marcar algo em qualquer dia. Uma pendência sem horário aparece no topo: toque nela para colocá-la na linha pontilhada. Arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
+      <p className="muted small">Toque em “Adicionar” para marcar algo em qualquer dia. Uma pendência sem horário aparece no topo: toque nela para colocá-la na linha pontilhada, ou segure para manter o horário que ela tinha. Arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
       <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done && !b.ghost)))}>Levar para o calendário do celular</button></div>
       </>)}
       </>

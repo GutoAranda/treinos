@@ -1153,3 +1153,5 @@ body:has(.shell.focus) { background: #3C4047; }
 @media (prefers-reduced-motion: reduce) { .sw-tile i { animation: none; transition: none; } }
 .agenda-wrap.embedded { --agenda-h: min(46vh, 460px); }
 .agenda-page.embedded { gap: 10px; }
+.chip-was { margin-left: 6px; font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+.agenda-tray .chip { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
