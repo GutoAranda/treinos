@@ -74,6 +74,7 @@ export default function Home() {
   const measure = useMeasureStatus();
   const { rows } = useHealthRows(14);
   const [flow, setFlow] = useState(null); // 'in' | 'out'
+  const [flowDate, setFlowDate] = useState(null); // nulo = hoje; ou a data de um checkout pendente
   const [notices, setNotices] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => today.getHours() * 60 + today.getMinutes());
@@ -145,6 +146,9 @@ export default function Home() {
   // Itens reservados (libido, segurança) ficam só na aba Saúde: a tela inicial pode ser vista por outras pessoas.
   for (const s of rows ? attentionSignals(rows).filter((x) => !x.private) : []) items.push({ ...s, actions: [{ label: 'Ver em Mente', href: '#/saude' }] });
   for (const m of activeMeds) { const st = stockLeft(m, prefs?.med_stock?.[m.id], medLogs ?? []); if (st?.low) items.push({ key: `stock-${m.id}`, level: st.days <= 2 ? 'alert' : 'warn', title: `${m.name}: estoque para ${st.days} ${st.days === 1 ? 'dia' : 'dias'}`, text: 'Vale providenciar a reposição.', actions: [{ label: 'Ver medicações', href: '#/saude/medicacoes' }] }); }
+  // Checkout de ontem que ficou sem resposta: lembra até o fim do dia seguinte.
+  const yesterday = dateKey(addDays(today, -1));
+  if (mood && mood.length > 0 && !mood.some((m) => m.date === yesterday)) items.unshift({ key: 'checkout-ontem', level: 'warn', title: 'Checkout de ontem pendente', text: 'Ainda dá para registrar como foi o dia de ontem e o que fica para hoje.', actions: [{ label: 'Fazer o checkout de ontem', run: () => { setFlowDate(yesterday); setFlow('out'); } }] });
   const urgent = items.find((n) => n.level === 'alert') ?? items.find((n) => n.level === 'warn') ?? items[0];
 
   // Hexágono do dia: o que foi feito do previsto em cada área.
@@ -252,7 +256,7 @@ export default function Home() {
         </div>
       </div>
 
-      {flow && <Checkin flow={flow} onClose={() => { setFlow(null); refresh(); }} />}
+      {flow && <Checkin flow={flow} date={flowDate ?? undefined} onClose={() => { setFlow(null); setFlowDate(null); refresh(); }} />}
       {notices && <Notices items={items} onClose={() => setNotices(false)} />}
     </>
   );

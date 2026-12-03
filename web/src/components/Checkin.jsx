@@ -66,9 +66,9 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const morning = mode === 'in';
   const name = morning ? 'check-in' : 'checkout';
   const isToday = date === dateKey(new Date());
-  // Checkout de ontem feito depois da meia-noite (até as 6h): as tarefas valem como se fosse a mesma noite,
-  // e "amanhã" passa a ser o dia que acabou de começar.
-  const lateNight = !morning && date === dateKey(addDays(new Date(), -1)) && new Date().getHours() < 6;
+  // Checkout de ontem feito hoje (depois da meia-noite ou atrasado): as tarefas continuam valendo,
+  // e "amanhã" passa a ser hoje.
+  const lateNight = !morning && date === dateKey(addDays(new Date(), -1));
   const dayTasks = isToday || lateNight;
   const nextDay = lateNight ? dateKey(new Date()) : dateKey(addDays(new Date(), 1));
   const [a, setA] = useState(initial ? { ...EMPTY, ...initial, bed_time: initial.bed_time ?? '', wake_time: initial.wake_time ?? '' } : EMPTY);
