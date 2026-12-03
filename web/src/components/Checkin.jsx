@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, useLoad } from '../api.js';
-import { DAY_SIGNALS, LIBIDO, sleepBetween } from '../data/logic.js';
+import { DAY_SIGNALS, LIBIDO, leftoverOf, sleepBetween } from '../data/logic.js';
 import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
 import { HabitsToday, MedsToday } from './Health.jsx';
-import { TimeTag, TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
+import { SwipeTodo, TodoAdd, TodoList, useTodos } from './Todos.jsx';
 import Agenda from '../pages/Agenda.jsx';
 import { fitBlock, fromHhmm, hhmm } from '../data/plan.js';
 import { routineMinutes } from '../data/today.js';
@@ -101,7 +101,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const hasHabits = (habits ?? []).some((h) => h.active);
   // A tela de sobras só existe se havia algo aberto quando o checkout começou (não some no meio do caminho).
   const [hadOpen, setHadOpen] = useState(null);
-  useEffect(() => { if (todos.loaded && hadOpen === null) setHadOpen(todos.open.length > 0); }, [todos.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (todos.loaded && hadOpen === null) setHadOpen(leftoverOf(todos.open, todos.plan, date).length > 0); }, [todos.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const steps = useMemo(() => (morning ? [
     { key: 'sleep', title: 'Quanto você dormiu?', optional: true },
@@ -121,7 +121,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
     { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
-    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `O que você não mexer vai para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
+    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Tudo vai para ${lateNight ? 'hoje' : 'amanhã'}. Arraste para o lado o que foi feito ou o que sai.`, optional: true }] : []),
     ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'A agenda do dia: toque numa tarefa para colocá-la na linha pontilhada, segure para manter o horário de antes, ou adicione uma nova.', optional: true }] : []),
     ...((hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: `Medicações e hábitos ${isToday ? 'de hoje' : 'deste dia'}.`, optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
@@ -310,33 +310,23 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           )}
           {step.key === 'leftover' && (() => {
             const when = (t) => (todos.plan[t.id] ? hhmm(todos.plan[t.id].start) : null);
-            const dest = lateNight ? 'hoje' : 'amanhã';
+            // Tudo nasce amarelo (vai para o dia seguinte); arrastar muda a cor e o lugar: verde no meio, vermelho embaixo.
+            const rows = [...leftoverOf(todos.open, todos.plan, date).map((todo) => ({ type: 'next', todo })), ...sorted.filter((x) => x.type === 'done'), ...sorted.filter((x) => x.type === 'remove')];
             return (
               <div className="stack leftover">
-                <section className="lo-box next" aria-label={`Vai para ${dest}`}>
-                  <h3 className="lo-h">Vai para {dest} <span className="lo-n">{todos.open.length}</span></h3>
-                  <p className="lo-tip">← arraste para tirar · arraste para concluir →</p>
-                  <TodoSwipeList items={todos.open} timeOf={when} onDone={(t) => swiped('done', t)} onRemove={(t) => swiped('remove', t)} />
-                  {todos.open.length === 0 && <p className="lo-empty">Nada passa para {dest}.</p>}
-                </section>
-                {['done', 'remove'].map((type) => {
-                  const list = sorted.filter((x) => x.type === type);
-                  return (
-                    <section key={type} className={`lo-box ${type}`} aria-label={type === 'done' ? 'Feito' : 'Sai da lista'}>
-                      <h3 className="lo-h">{type === 'done' ? 'Feito' : 'Sai da lista'} <span className="lo-n">{list.length}</span></h3>
-                      {list.length === 0 && <p className="lo-empty">{type === 'done' ? 'Toque ✓ no que você fez hoje.' : 'Toque ✕ no que não faz mais sentido.'}</p>}
-                      {list.length > 0 && (
-                        <ul className="lo-list">
-                          {list.map((x) => (
-                            <li key={x.todo.id}><span className="lo-mark" aria-hidden="true">{type === 'done' ? '✓' : '✕'}</span><span className="grow">{x.todo.text}</span>
-                              {when(x.todo) && <TimeTag at={when(x.todo)} />}
-                              <button type="button" className="lo-undo" onClick={() => unsort(x)}>Desfazer</button></li>
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  );
-                })}
+                <div className="lo-legend" aria-hidden="true">
+                  <span className="remove">← sai da lista</span>
+                  <span className="next">{lateNight ? 'hoje' : 'amanhã'}</span>
+                  <span className="done">feito →</span>
+                </div>
+                <ul className="swipe-list">
+                  {rows.map((r) => (
+                    <SwipeTodo key={r.todo.id} todo={r.todo} at={when(r.todo)} state={r.type}
+                      onDone={r.type === 'next' ? (t) => swiped('done', t) : r.type === 'remove' ? () => unsort(r) : null}
+                      onRemove={r.type === 'next' ? (t) => swiped('remove', t) : r.type === 'done' ? () => unsort(r) : null} />
+                  ))}
+                </ul>
+                {rows.length === 0 && <p className="empty">Nada ficou em aberto.</p>}
               </div>
             );
           })()}

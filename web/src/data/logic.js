@@ -690,3 +690,11 @@ export function backfillMissed(workout, routine, exById) {
   }
   return changed ? list : null;
 }
+
+/**
+ * O que sobrou de um dia para o checkout: só tarefas abertas daquele dia (ou atrasadas).
+ * Ficam de fora as concluídas e as que já foram remarcadas para depois, pela data ou pelo horário na agenda.
+ */
+export function leftoverOf(todos, plan, dateKey) {
+  return todos.filter((t) => !t.done && t.date <= dateKey && !(plan?.[t.id]?.date > dateKey));
+}

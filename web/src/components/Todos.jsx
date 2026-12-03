@@ -127,7 +127,7 @@ export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover' })
 }
 
 /** Um item que se arrasta: para a direita conclui, para a esquerda elimina. Rolagem vertical segue normal. */
-function SwipeTodo({ todo, at, onDone, onRemove }) {
+export function SwipeTodo({ todo, at, state = 'next', onDone, onRemove }) {
   const row = useRef(null);
   const fg = useRef(null);
   const g = useRef(null);
@@ -153,6 +153,7 @@ function SwipeTodo({ todo, at, onDone, onRemove }) {
       s.on = true;
       try { row.current.setPointerCapture(e.pointerId); } catch { /* ponteiro já encerrado */ }
     }
+    if ((dx > 0 && !onDone) || (dx < 0 && !onRemove)) { set(0, false); s.dx = 0; return; }
     s.dx = dx;
     set(dx, false);
     const armed = Math.abs(dx) >= s.width * 0.35;
@@ -166,19 +167,22 @@ function SwipeTodo({ todo, at, onDone, onRemove }) {
     const right = s.dx > 0;
     set(right ? s.width : -s.width, true); // sai da tela para o lado do gesto
     row.current.classList.add('leaving');
-    setTimeout(() => (right ? onDone(todo) : onRemove(todo)), 220);
+    setTimeout(() => {
+      (right ? onDone : onRemove)(todo);
+      // A mesma linha muda de cor e de lugar: volta ao normal depois de sair pela lateral.
+      row.current?.classList.remove('leaving', 'armed');
+      set(0, false);
+    }, 220);
   };
   // Sem gesto (teclado ou leitor de tela): as mesmas duas ações pelas teclas.
-  const key = (e) => { if (e.key === 'Enter') onDone(todo); else if (e.key === 'Delete' || e.key === 'Backspace') onRemove(todo); };
+  const key = (e) => { if (e.key === 'Enter' && onDone) onDone(todo); else if ((e.key === 'Delete' || e.key === 'Backspace') && onRemove) onRemove(todo); };
   return (
-    <li ref={row} className="swipe" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>
-      <span className="swipe-bg done" aria-hidden="true">✓ Concluir</span>
-      <span className="swipe-bg remove" aria-hidden="true">Eliminar ✕</span>
-      <div ref={fg} className="swipe-fg" tabIndex={0} onKeyDown={key} aria-label={`${todo.text}. Arraste para a direita para concluir, para a esquerda para eliminar. No teclado: Enter conclui, Delete elimina.`}>
+    <li ref={row} className="swipe" data-state={state} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>
+      <span className="swipe-bg done" aria-hidden="true">{state === 'next' ? '✓ Feito' : '↩ Volta'}</span>
+      <span className="swipe-bg remove" aria-hidden="true">{state === 'next' ? 'Sai ✕' : 'Volta ↩'}</span>
+      <div ref={fg} className="swipe-fg" tabIndex={0} onKeyDown={key} aria-label={`${todo.text}. ${{ next: 'Vai para amanhã', done: 'Feito', remove: 'Sai da lista' }[state]}. Arraste para os lados para mudar. No teclado: Enter move para a direita, Delete para a esquerda.`}>
         <span className="grow">{todo.text}</span>
         {at && <TimeTag at={at} />}
-        <button type="button" className="sw-act out" onClick={() => onRemove(todo)} aria-label={`Tirar da lista: ${todo.text}`}>✕</button>
-        <button type="button" className="sw-act done" onClick={() => onDone(todo)} aria-label={`Feito: ${todo.text}`}>✓</button>
       </div>
     </li>
   );

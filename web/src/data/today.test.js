@@ -49,3 +49,17 @@ test('treino com horário é um compromisso: só vira a ação do momento na sua
   assert.equal(nextAction({ ...ctx, now: at(15), blocks: [] }).label, 'Treino das 12:00', 'atrasado continua valendo');
   assert.equal(nextAction({ ...ctx, workout: null, skipped: true, now: at(15), blocks: [] }).kind, 'todo', 'dia sem treino: não insiste');
 });
+
+test('sobras do checkout ignoram concluídas e remarcadas', async () => {
+  const { leftoverOf } = await import('./logic.js');
+  const todos = [
+    { id: 1, text: 'aberta', date: '2026-12-02', done: false },
+    { id: 2, text: 'feita', date: '2026-12-02', done: true },
+    { id: 3, text: 'remarcada pela data', date: '2026-12-03', done: false },
+    { id: 4, text: 'remarcada na agenda', date: '2026-12-02', done: false },
+    { id: 5, text: 'atrasada', date: '2026-11-30', done: false },
+    { id: 6, text: 'mais tarde no mesmo dia', date: '2026-12-02', done: false },
+  ];
+  const plan = { 4: { date: '2026-12-03', start: 600 }, 6: { date: '2026-12-02', start: 1320 } };
+  assert.deepEqual(leftoverOf(todos, plan, '2026-12-02').map((t) => t.id), [1, 5, 6]);
+});
