@@ -5,7 +5,7 @@ import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
 import { HabitsToday, MedsToday } from './Health.jsx';
-import { TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
+import { TimeTag, TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
 import Agenda from '../pages/Agenda.jsx';
 import { fitBlock, fromHhmm, hhmm } from '../data/plan.js';
 import { routineMinutes } from '../data/today.js';
@@ -121,7 +121,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
     { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
-    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Marque ✓ (ou arraste para a direita) o que foi feito e ✕ (ou para a esquerda) o que sai da lista. O que você não mexer vai para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
+    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `O que você não mexer vai para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
     ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'A agenda do dia: toque numa tarefa para colocá-la na linha pontilhada, segure para manter o horário de antes, ou adicione uma nova.', optional: true }] : []),
     ...((hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: `Medicações e hábitos ${isToday ? 'de hoje' : 'deste dia'}.`, optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
@@ -308,30 +308,38 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
               <TodoAdd onAdd={(text) => todos.add(text)} placeholder="Acrescentar para hoje…" />
             </>
           )}
-          {step.key === 'leftover' && (
-            <div className="stack leftover">
-              <div className="swipe-legend" aria-hidden="true"><span>← tira da lista</span><span>feito →</span></div>
-              <section aria-label="Vai para o dia seguinte">
-                <h3 className="lo-h"><i className="lo-dot next" />Vai para {lateNight ? 'hoje' : 'amanhã'} <span className="tabnum">{todos.open.length}</span></h3>
-                <TodoSwipeList items={todos.open} onDone={(t) => swiped('done', t)} onRemove={(t) => swiped('remove', t)} />
-                {todos.open.length === 0 && <p className="empty">Nada passa para {lateNight ? 'hoje' : 'amanhã'}.</p>}
-              </section>
-              {['done', 'remove'].map((type) => {
-                const list = sorted.filter((x) => x.type === type);
-                return list.length > 0 && (
-                  <section key={type} aria-label={type === 'done' ? 'Feito' : 'Sai da lista'}>
-                    <h3 className="lo-h"><i className={`lo-dot ${type}`} />{type === 'done' ? 'Feito' : 'Sai da lista'} <span className="tabnum">{list.length}</span></h3>
-                    <ul className={`lo-list ${type}`}>
-                      {list.map((x) => (
-                        <li key={x.todo.id}><span className="lo-mark" aria-hidden="true">{type === 'done' ? '✓' : '✕'}</span><span className="grow truncate">{x.todo.text}</span>
-                          <button type="button" className="btn sm ghost" onClick={() => unsort(x)}>Desfazer</button></li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
-          )}
+          {step.key === 'leftover' && (() => {
+            const when = (t) => (todos.plan[t.id] ? hhmm(todos.plan[t.id].start) : null);
+            const dest = lateNight ? 'hoje' : 'amanhã';
+            return (
+              <div className="stack leftover">
+                <section className="lo-box next" aria-label={`Vai para ${dest}`}>
+                  <h3 className="lo-h">Vai para {dest} <span className="lo-n">{todos.open.length}</span></h3>
+                  <p className="lo-tip">← arraste para tirar · arraste para concluir →</p>
+                  <TodoSwipeList items={todos.open} timeOf={when} onDone={(t) => swiped('done', t)} onRemove={(t) => swiped('remove', t)} />
+                  {todos.open.length === 0 && <p className="lo-empty">Nada passa para {dest}.</p>}
+                </section>
+                {['done', 'remove'].map((type) => {
+                  const list = sorted.filter((x) => x.type === type);
+                  return (
+                    <section key={type} className={`lo-box ${type}`} aria-label={type === 'done' ? 'Feito' : 'Sai da lista'}>
+                      <h3 className="lo-h">{type === 'done' ? 'Feito' : 'Sai da lista'} <span className="lo-n">{list.length}</span></h3>
+                      {list.length === 0 && <p className="lo-empty">{type === 'done' ? 'Toque ✓ no que você fez hoje.' : 'Toque ✕ no que não faz mais sentido.'}</p>}
+                      {list.length > 0 && (
+                        <ul className="lo-list">
+                          {list.map((x) => (
+                            <li key={x.todo.id}><span className="lo-mark" aria-hidden="true">{type === 'done' ? '✓' : '✕'}</span><span className="grow">{x.todo.text}</span>
+                              {when(x.todo) && <TimeTag at={when(x.todo)} />}
+                              <button type="button" className="lo-undo" onClick={() => unsort(x)}>Desfazer</button></li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            );
+          })()}
           {step.key === 'tomorrow' && (
             <>
               <Agenda embedded initialDate={nextDay} />

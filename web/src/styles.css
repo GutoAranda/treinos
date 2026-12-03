@@ -31,6 +31,7 @@
   --treino-soft: #F6E2D9;
   --mente-soft: #DFE7F4;
   --rotina-soft: #F7EBCD;
+  --rotina-ink: #855A00;
   --gold: #B8862F;
   --gold-soft: #F4E8CF;
   --shadow: 0 1px 2px rgba(23, 29, 26, 0.05), 0 6px 20px rgba(23, 29, 26, 0.05);
@@ -71,6 +72,8 @@
     --treino-soft: #6A4C45;
     --mente-soft: #48536A;
     --rotina-soft: #66593C;
+  --rotina-ink: #F2C24A;
+    --rotina-ink: #F2C24A;
     --gold: #D4A24C;
     --gold-soft: #605848;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -1160,19 +1163,26 @@ body:has(.shell.focus) { background: #3C4047; }
 .med-day { background: var(--surface); border-radius: 16px; padding: 4px 6px; box-shadow: var(--shadow); }
 .med-day b { font: 500 1.05rem var(--display); text-transform: capitalize; }
 /* Checkout: sobras separadas em vai para amanhã, feito e sai da lista. */
-.leftover section { display: flex; flex-direction: column; gap: 8px; }
-.lo-h { display: flex; align-items: center; gap: 8px; font: 500 1.05rem var(--display); margin: 0; }
-.lo-h .tabnum { color: var(--muted); font-size: 0.9rem; }
-.lo-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.lo-dot.next { background: var(--rotina); } .lo-dot.done { background: var(--accent); } .lo-dot.remove { background: var(--danger); }
+.leftover { gap: 12px; }
+/* Três caixas fixas, sempre na mesma ordem: amarelo vai para amanhã, verde foi feito, vermelho sai. */
+.lo-box { --c: var(--rotina); --c-soft: var(--rotina-soft); --c-ink: var(--rotina-ink); display: flex; flex-direction: column; gap: 8px; background: var(--c-soft); border-radius: 20px; padding: 14px 12px 12px; }
+.lo-box.done { --c: var(--accent); --c-soft: var(--accent-soft); --c-ink: var(--accent-strong); }
+.lo-box.remove { --c: var(--danger); --c-soft: var(--danger-soft); --c-ink: var(--danger); }
+.lo-h { display: flex; align-items: center; gap: 8px; font: 600 1.1rem var(--display); margin: 0 4px; color: var(--c-ink); }
+.lo-n { margin-left: auto; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 99px; background: var(--c); color: var(--surface); display: grid; place-items: center; font: 600 0.95rem var(--display); font-variant-numeric: tabular-nums; }
+.lo-box.next .lo-n { color: #1F1E1C; }
+.lo-tip { margin: -4px 4px 2px; font-size: 0.8rem; color: var(--c-ink); opacity: 0.8; }
+.lo-empty { margin: 0 4px 2px; font-size: 0.875rem; color: var(--c-ink); opacity: 0.85; }
+.lo-box .swipe { background: color-mix(in srgb, var(--c) 18%, var(--surface)); }
+.lo-box .swipe-fg { box-shadow: none; }
 .swipe-fg { display: flex; align-items: center; gap: 8px; }
 .sw-act { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; font: 700 0.95rem var(--body); cursor: pointer; }
 .sw-act.done { background: var(--accent-soft); color: var(--accent-strong); }
 .sw-act.out { background: var(--danger-soft); color: var(--danger); }
 .lo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.lo-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; }
-.lo-list.done li { background: var(--accent-soft); }
-.lo-list.done .lo-mark { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; font-size: 0.8rem; flex: none; }
-.lo-list.remove li { background: transparent; border: 1.5px dashed var(--border); color: var(--muted); }
-.lo-list.remove .grow { text-decoration: line-through; }
-.lo-list.remove .lo-mark { color: var(--danger); font-weight: 700; width: 24px; text-align: center; flex: none; }
+.lo-list li { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.lo-mark { width: 24px; height: 24px; border-radius: 50%; background: var(--c); color: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 0.8rem; flex: none; }
+.lo-box.remove .grow { text-decoration: line-through; color: var(--muted); }
+.lo-undo { border: 0; background: none; color: var(--c-ink); font: 600 0.85rem var(--body); padding: 6px 8px; cursor: pointer; }
+.time-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font: 600 0.8rem var(--display); color: var(--mente); background: var(--mente-soft); border-radius: 99px; padding: 2px 8px 2px 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.time-tag svg { width: 13px; height: 13px; }

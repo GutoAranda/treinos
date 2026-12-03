@@ -127,7 +127,7 @@ export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover' })
 }
 
 /** Um item que se arrasta: para a direita conclui, para a esquerda elimina. Rolagem vertical segue normal. */
-function SwipeTodo({ todo, onDone, onRemove }) {
+function SwipeTodo({ todo, at, onDone, onRemove }) {
   const row = useRef(null);
   const fg = useRef(null);
   const g = useRef(null);
@@ -176,6 +176,7 @@ function SwipeTodo({ todo, onDone, onRemove }) {
       <span className="swipe-bg remove" aria-hidden="true">Eliminar ✕</span>
       <div ref={fg} className="swipe-fg" tabIndex={0} onKeyDown={key} aria-label={`${todo.text}. Arraste para a direita para concluir, para a esquerda para eliminar. No teclado: Enter conclui, Delete elimina.`}>
         <span className="grow">{todo.text}</span>
+        {at && <TimeTag at={at} />}
         <button type="button" className="sw-act out" onClick={() => onRemove(todo)} aria-label={`Tirar da lista: ${todo.text}`}>✕</button>
         <button type="button" className="sw-act done" onClick={() => onDone(todo)} aria-label={`Feito: ${todo.text}`}>✓</button>
       </div>
@@ -184,9 +185,18 @@ function SwipeTodo({ todo, onDone, onRemove }) {
 }
 
 /** Sobras do dia: cada item sai por gesto; o que ficar parado vai para amanhã. */
-export function TodoSwipeList({ items, onDone, onRemove }) {
+export function TodoSwipeList({ items, timeOf = () => null, onDone, onRemove }) {
   if (!items.length) return null;
-  return <ul className="swipe-list">{items.map((t) => <SwipeTodo key={t.id} todo={t} onDone={onDone} onRemove={onRemove} />)}</ul>;
+  return <ul className="swipe-list">{items.map((t) => <SwipeTodo key={t.id} todo={t} at={timeOf(t)} onDone={onDone} onRemove={onRemove} />)}</ul>;
+}
+
+/** Sinal de tarefa com horário (está na agenda): relógio e hora. */
+export function TimeTag({ at }) {
+  return (
+    <span className="time-tag" aria-label={`na agenda às ${at}`}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>{at}
+    </span>
+  );
 }
 
 const DOW = [[1, 'S', 'segunda'], [2, 'T', 'terça'], [3, 'Q', 'quarta'], [4, 'Q', 'quinta'], [5, 'S', 'sexta'], [6, 'S', 'sábado'], [0, 'D', 'domingo']];
