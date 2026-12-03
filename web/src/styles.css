@@ -369,7 +369,7 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 @media (max-width: 899px) { .only-desktop { display: none !important; } }
 
 /* ---------- Modal ---------- */
-.modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(10, 16, 13, 0.5); display: flex; align-items: flex-end; justify-content: center; }
+.modal-bg { position: fixed; inset: 0; z-index: 70; background: rgba(10, 16, 13, 0.5); display: flex; align-items: flex-end; justify-content: center; }
 .modal { background: var(--bg); border-radius: 24px 24px 0 0; width: 100%; max-width: 640px; height: 90vh; display: flex; flex-direction: column; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); gap: 14px; box-shadow: var(--shadow-lg); }
 .modal-body { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
 

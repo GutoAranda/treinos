@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, useLoad } from '../api.js';
 import { addDays, dateKey } from '../util.js';
 import SortList, { moved } from './Reorder.jsx';
@@ -239,7 +240,7 @@ export function TodoSheet({ todo, todos, onClose }) {
     if (remind != null && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
     setBlock({ ...block, remind });
   };
-  return (
+  return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" style={{ height: 'auto', maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Detalhes de ${todo.text}`}>
         <div className="row between"><h2>Tarefa</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
@@ -317,7 +318,8 @@ export function TodoSheet({ todo, todos, onClose }) {
           <button className="btn block ghost danger" onClick={() => { if (rule) todos.setRule(todo, null); todos.remove(todo); onClose(); }}>{rule ? 'Descartar e parar de repetir' : 'Descartar'}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

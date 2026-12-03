@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, startWorkout, useLoad } from '../api.js';
 import { workoutBlock } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
@@ -37,7 +38,8 @@ function AddSheet({ date, at, min, onAdd, onClose }) {
     setBusy(true);
     try { await onAdd({ text, day, at: fromHhmm(time) ?? at, dur, timed }); } finally { setBusy(false); }
   };
-  return (
+  // Fora da área que rola (no checkout, a folha ficava presa dentro dele e pulava com o teclado).
+  return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <form className="modal stack" style={{ height: 'auto' }} onClick={(e) => e.stopPropagation()} onSubmit={submit} role="dialog" aria-label="Adicionar à agenda">
         <div className="row between"><h2>Adicionar</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
@@ -55,7 +57,8 @@ function AddSheet({ date, at, min, onAdd, onClose }) {
         )}
         <button className="btn primary block" disabled={busy || !text.trim()}>{busy ? 'Salvando…' : 'Adicionar'}</button>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -349,7 +352,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
       )}
 
       {!past && !embedded && <button type="button" className="fab no-print" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar</button>}
-      {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); if (x.timed) focus.current = x.at; if (x.day !== date) go(x.day); else if (x.timed && scroller.current) { const at = fitBlock({ start: x.at, dur: 30 }).start; focus.current = null; scroller.current.scrollTop = (at - DAY_START) * PX; setGuide(at); } }} />}
+      {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); if (x.timed) focus.current = x.at; if (x.day !== date) go(x.day); else if (x.timed && scroller.current) { const at = fitBlock({ start: x.at, dur: 30 }).start; focus.current = null; scroller.current.scrollTop = (at - DAY_START) * PX; setGuide(at); if (embedded) scroller.current.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }} />}
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
   );
