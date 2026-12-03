@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { addDays, dateKey } from '../util.js';
 import SortList, { moved } from './Reorder.jsx';
@@ -106,44 +106,70 @@ export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = fal
 
 /** Itens com caixa de marcar (quando há onToggle) e botão de remover. */
 /**
- * Pendências de um dia com horário opcional: escrever, escolher a hora (ou deixar sem) e ela já entra na agenda,
- * com lembrete de 10 minutos. A lista mostra o dia em ordem de horário; tocar na hora muda.
+ * O dia seguinte como uma agenda: linhas de hora, as tarefas no seu horário e as sem horário no topo.
+ * Toque numa hora vazia para escrever ali; toque numa tarefa sem horário e depois numa hora para encaixá-la.
+ * Tudo que ganha horário entra na agenda com lembrete de 10 minutos.
  */
-export function DayPlanner({ todos, date, items, note }) {
-  const [text, setText] = useState('');
-  const [time, setTime] = useState('');
-  const [error, setError] = useState('');
+export function DayPlanner({ todos, date, items, note, extra = [] }) {
   const plan = todos.plan;
   const at = (t) => (plan[t.id]?.date === date ? plan[t.id].start : null);
-  const sorted = [...items].sort((a, b) => (at(a) ?? 9999) - (at(b) ?? 9999));
-  const add = async (e) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    try { await todos.schedule({ text: text.trim() }, date, fromHhmm(time)); setText(''); setTime(''); setError(''); } catch (x) { setError(x.message); }
-  };
+  const [writing, setWriting] = useState(null); // hora (em minutos) em que se está escrevendo, ou 'loose'
+  const [text, setText] = useState('');
+  const [picked, setPicked] = useState(null); // tarefa sem horário escolhida para encaixar
+  const [error, setError] = useState('');
+  const box = useRef(null);
+  const hours = Array.from({ length: 18 }, (_, i) => (6 + i) * 60);
+  const timed = items.filter((t) => at(t) != null);
+  const loose = items.filter((t) => at(t) == null);
+  const inHour = (h) => [...timed.filter((t) => at(t) >= h && at(t) < h + 60).map((t) => ({ t, start: at(t) })), ...extra.filter((e) => e.start >= h && e.start < h + 60).map((e) => ({ e, start: e.start }))].sort((x, y) => x.start - y.start);
+  useEffect(() => { if (box.current) box.current.scrollTop = 2 * 52; }, []);
+  const run = async (fn) => { try { await fn(); setError(''); } catch (x) { setError(x.message); } };
+  const save = (e) => { e.preventDefault(); const clean = text.trim(); if (!clean) { setWriting(null); return; } run(async () => { await todos.schedule({ text: clean }, date, writing === 'loose' ? null : writing); setText(''); setWriting(null); }); };
+  const tapHour = (h) => { if (picked) { const t = picked; setPicked(null); run(() => todos.schedule(t, date, h)); } else { setWriting(h); setText(''); } };
+  const editor = (placeholder) => (
+    <form className="dp-write" onSubmit={save}>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} maxLength={200} autoFocus onBlur={(e) => { if (!e.relatedTarget) save(e); }} aria-label="Nova tarefa" />
+      <button className="btn sm primary" disabled={!text.trim()}>OK</button>
+    </form>
+  );
   return (
     <div className="stack tight">
-      <form className="planner-add" onSubmit={add}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: ligar para o contador" maxLength={200} aria-label="Nova tarefa" autoFocus />
-        <div className="row">
-          <label className="planner-time"><span className="muted small">Horário</span><input type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} aria-label="Horário (opcional)" /></label>
-          <button className="btn primary" disabled={!text.trim()}>Adicionar</button>
-        </div>
-        <span className="muted small">{time ? 'Entra na agenda com lembrete 10 min antes.' : 'Sem horário, fica na lista do dia. Escolha uma hora para ir para a agenda.'}</span>
-      </form>
+      <div className="dp-loose">
+        <span className="muted small">Sem horário</span>
+        {loose.map((t) => (
+          <span key={t.id} className={`chip dp-chip${picked?.id === t.id ? ' on' : ''}`}>
+            <button type="button" onClick={() => setPicked(picked?.id === t.id ? null : t)} aria-pressed={picked?.id === t.id}>{t.text}</button>
+            <button type="button" className="dp-x" onClick={() => run(() => todos.remove(t))} aria-label={`Remover: ${t.text}`}>×</button>
+          </span>
+        ))}
+        {writing === 'loose' ? editor('Tarefa sem horário…') : <button type="button" className="chip ghost" onClick={() => { setWriting('loose'); setText(''); }}>＋ sem horário</button>}
+      </div>
+      {picked && <p className="small dp-hint">Toque numa hora para colocar “{picked.text}”.</p>}
+      <div className="card dp-day" ref={box} aria-label="Agenda do dia">
+        {hours.map((h) => {
+          const here = inHour(h);
+          return (
+            <div key={h} className="dp-hour">
+              <span className="dp-h tabnum">{hhmm(h)}</span>
+              <div className="dp-slot">
+                {here.map((x) => (x.e
+                  ? <span key={`e${x.start}`} className="dp-block treino"><b>{hhmm(x.start)}</b>{x.e.text}</span>
+                  : (
+                    <span key={x.t.id} className="dp-block">
+                      <label className="dp-time"><b className="tabnum">{hhmm(x.start)}</b>
+                        <input type="time" step={900} value={hhmm(x.start)} onChange={(e) => e.target.value && run(() => todos.schedule(x.t, date, fromHhmm(e.target.value)))} aria-label={`Mudar o horário de ${x.t.text}`} />
+                      </label>
+                      <span className="grow truncate">{x.t.text}</span>
+                      <button type="button" className="dp-x" onClick={() => run(() => todos.schedule(x.t, date, null))} aria-label={`Tirar o horário de ${x.t.text}`}>×</button>
+                    </span>
+                  )))}
+                {writing === h ? editor(`O que às ${hhmm(h)}?`) : <button type="button" className="dp-add" onClick={() => tapHour(h)} aria-label={picked ? `Colocar às ${hhmm(h)}` : `Nova tarefa às ${hhmm(h)}`}>{picked ? `colocar às ${hhmm(h)}` : ''}</button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
       {error && <p className="error small" role="alert">{error}</p>}
-      {sorted.length > 0 && (
-        <ul className="todo-list planner-list">
-          {sorted.map((t) => (
-            <li key={t.id}>
-              <input type="time" step={900} className={`planner-chip${at(t) == null ? ' empty' : ''}`} value={at(t) == null ? '' : hhmm(at(t))} aria-label={`Horário de ${t.text}`}
-                onChange={(e) => todos.schedule(t, date, fromHhmm(e.target.value))} />
-              <span className="grow">{t.text}</span>
-              <button type="button" className="btn sm ghost" onClick={() => todos.remove(t)} aria-label={`Remover: ${t.text}`}>Remover</button>
-            </li>
-          ))}
-        </ul>
-      )}
       {note}
     </div>
   );

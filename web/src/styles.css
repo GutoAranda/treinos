@@ -1151,10 +1151,24 @@ body:has(.shell.focus) { background: #3C4047; }
 .sw-tile i { transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); animation: sw-flow 1.6s linear infinite; }
 @keyframes sw-flow { from { background-position-x: 0; } to { background-position-x: 16px; } }
 @media (prefers-reduced-motion: reduce) { .sw-tile i { animation: none; transition: none; } }
-/* Checkout: tarefas do dia seguinte com horário opcional. */
-.planner-add { display: flex; flex-direction: column; gap: 8px; }
-.planner-add .row { gap: 8px; align-items: flex-end; }
-.planner-time { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.planner-list li { gap: 10px; }
-.planner-chip { width: 92px; flex: none; min-height: 38px; padding: 4px 8px; border-radius: 999px; font: 600 0.95rem var(--display); text-align: center; background: var(--rotina-soft); border: 0; }
-.planner-chip.empty { background: var(--surface-2); color: var(--muted); font-weight: 500; }
+/* Checkout: o dia seguinte como uma agenda. */
+.dp-loose { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dp-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 12px; }
+.dp-chip button { border: 0; background: none; color: inherit; font: inherit; padding: 6px 0; cursor: pointer; }
+.dp-chip.on { background: var(--rotina); color: #1F1E1C; }
+.dp-x { border: 0; background: none; color: var(--muted); font-size: 1.1rem; width: 28px; height: 28px; cursor: pointer; flex: none; }
+.dp-hint { color: var(--rotina); font-weight: 600; margin: 0; }
+.dp-day { padding: 4px 10px; max-height: 46vh; overflow-y: auto; }
+.dp-hour { display: grid; grid-template-columns: 48px minmax(0, 1fr); min-height: 52px; border-top: 1px solid var(--border); }
+.dp-hour:first-child { border-top: 0; }
+.dp-h { font-size: 0.75rem; color: var(--muted); padding-top: 6px; }
+.dp-slot { display: flex; flex-direction: column; gap: 4px; padding: 5px 0; }
+.dp-add { flex: 1; min-height: 40px; border: 0; background: none; border-radius: 10px; color: var(--rotina); font: 600 0.85rem var(--body); text-align: left; padding: 0 10px; cursor: pointer; }
+@media (hover: hover) { .dp-add:hover { background: var(--surface-2); } }
+.dp-add:focus-visible { background: var(--surface-2); }
+.dp-block { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 4px 0 10px; border-radius: 10px; background: var(--rotina-soft); border-left: 4px solid var(--rotina); }
+.dp-time { position: relative; flex: none; } .dp-time b { font: 600 0.95rem var(--display); }
+.dp-time input { position: absolute; inset: 0; opacity: 0; width: 100%; min-height: 0; padding: 0; }
+.dp-block.treino { background: var(--treino-soft); border-left-color: var(--treino); gap: 8px; font-size: 0.92rem; }
+.dp-block.treino b { font: 600 0.9rem var(--display); }
+.dp-write { display: flex; gap: 6px; } .dp-write input { flex: 1; min-height: 40px; }
