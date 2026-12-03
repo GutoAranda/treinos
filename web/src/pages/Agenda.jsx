@@ -236,7 +236,8 @@ export default function Agenda({ embedded = false, initialDate = null }) {
   const daysIn = new Date(my, mm, 0).getDate();
   const cells = Array.from({ length: Math.ceil((lead + daysIn) / 7) * 7 }, (_, i) => { const n = i - lead + 1; return n >= 1 && n <= daysIn ? `${month}-${String(n).padStart(2, '0')}` : null; });
   const shiftMonth = (k) => { const d = new Date(my, mm - 1 + k, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); };
-  const dots = (key) => { const c = countOn(key); return <span className="ag-dots" aria-hidden="true">{c.todos > 0 && <i className="d-rotina" />}{c.todos > 2 && <i className="d-rotina" />}{c.treino && <i className="d-treino" />}</span>; };
+  // Traço de duas partes sob o número: amarelo quando o dia tem tarefas, urucum quando tem treino.
+  const dots = (key) => { const c = countOn(key); return <span className="ag-mark" aria-hidden="true"><i className={c.todos > 0 ? 'r' : ''} /><i className={c.treino ? 't' : ''} /></span>; };
   // Próximos 14 dias: tarefas com data, repetições e treinos previstos.
   const upcoming = Array.from({ length: 14 }, (_, i) => keyOf(addDays(new Date(), i + 1))).flatMap((key) => [
     ...todos.later.filter((t) => t.date === key).map((t) => ({ key: `t${t.id}`, date: key, text: t.text, at: plan[t.id]?.date === key ? plan[t.id].start : null, kind: 'rotina', todo: t })),
