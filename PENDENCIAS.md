@@ -2,6 +2,19 @@
 
 Itens conhecidos que ficaram para depois, do mais para o menos importante.
 
+## Pauta atual (reunião de 03/12/2026)
+
+Em ordem. O que está marcado como feito saiu das listas abaixo.
+
+1. **Arrumação** (feito): este arquivo revisado; botões de adicionar com o ícone da marca; folha "Nova tarefa" e proporção dos cartões revistas.
+2. **Uso real**: uma semana de uso no iPhone, anotando o que incomoda (teclado, gestos, tema escuro, leitor de tela).
+3. **Hábitos**: rever a função de acompanhar hábitos (registro do dia, metas, sequência, tela de gestão). Levantar o que incomoda antes de desenhar.
+4. **Notificações em um toque**: chave pública fixa no app, tela só com "Ativar neste aparelho", avisos de check-in da manhã e do checkout. A chave e a publicação da função dependem de quem instala.
+5. **Rotina, segunda fase**: atalhos na tela inicial (item 39).
+6. **Treino**: equipamentos da academia para as substituições (item 16).
+
+Fora deste ciclo: abrir o app para outras pessoas (ver "Abrir para outros usuários"). Dados de saúde de terceiros são dados sensíveis pela LGPD e exigem o encarregado de privacidade e orientação jurídica antes de qualquer convite.
+
 ## Notificações: configuração precisa ficar simples
 
 O envio funciona, mas a configuração atual foi pensada para um único usuário que também é o dono do projeto
@@ -30,7 +43,6 @@ no Supabase. Antes de abrir o app para outras pessoas:
 ## Interface
 
 - Reordenar exercícios arrastando (hoje é por setas, na rotina, e por menu, no treino).
-- Nome e ícone: o app se chama "Treinos" e o ícone é um halter, mas metade dele hoje é saúde.
 - "Esqueci a senha" depende de a URL do site estar autorizada no Supabase (Authentication > URL Configuration).
 - Revisão em aparelho real: teclado cobrindo campos, gestos, leitor de tela. O tema escuro e o tablet foram vistos só em parte.
 
@@ -57,7 +69,6 @@ no Supabase. Antes de abrir o app para outras pessoas:
 Lista levantada em 01/12/2026. Os números são os da lista original; os que faltam aqui foram escolhidos para implementação.
 
 **Treino**
-- 15. Vídeo ou link próprio por exercício visível na ficha (hoje há só a anotação fixada).
 - 16. Cadastro dos equipamentos da academia, para as substituições sugerirem só o que existe lá.
 
 **Saúde**
@@ -66,9 +77,6 @@ Lista levantada em 01/12/2026. Os números são os da lista original; os que fal
 - 25. Água, cafeína e alimentação.
 - 26. Compartilhar o relatório por link com validade, em vez de PDF.
 
-**Pendências e rotina**
-- 27. Pendências com horário ou data futura (hoje é só "hoje" e "amanhã").
-
 **Uso por outras pessoas**
 - 31. Cadastro pelo próprio usuário (hoje a conta é criada à mão no Supabase).
 - 32. Termo de consentimento e política de privacidade (LGPD; envolver o encarregado de privacidade).
@@ -76,7 +84,6 @@ Lista levantada em 01/12/2026. Os números são os da lista original; os que fal
 - 34. Conteúdo neutro: registro de humor genérico ou configurável.
 
 **App e infraestrutura**
-- 37. Nome e ícone definitivos.
 - 38. Publicação nas lojas (App Store e Google Play).
 - 39. Widget e atalhos na tela inicial do celular.
 - 40. Apple Watch ou Wear OS para marcar séries.
@@ -93,10 +100,10 @@ Lista levantada em 01/12/2026. Os números são os da lista original; os que fal
 - **Fotos de progresso (14)**: ficam só no aparelho. Sincronizar exige armazenamento de arquivos no Supabase e decisão sobre guardar imagens sensíveis no servidor.
 - **Séries arrastáveis (6)**: exercícios se reordenam arrastando; séries, pelo menu da série (o arrasto lateral da fileira já é o gesto de repetir).
 
-## Marca Aranda (em andamento)
+## Marca Aranda
 
-- Nome escrito e símbolo do Aranda: o app ainda mostra "Treinos" e o logo antigo de halter (barra lateral, ícone da tela inicial, título da aba).
+Feito: nome, símbolo, ícones, fontes, tela de abertura e ícone de adicionar nos botões.
+
 - Frases da abertura e do fechamento do dia: ficam "Check-in feito. Bom dia." e "Dia registrado. Boa noite." até nova decisão.
-- Ícones: trocar o "+" em texto dos botões ("+ Adicionar série", "+ Nova") pelo ícone de adicionar.
 - Divulgação (loja de apps, site, posts): padronagem de equipamentos para o treino, Athos para a rotina, Burle Marx para a mente, fotos em cor natural e textos no tom de voz definido.
 - Testar a importação do Apple Saúde (VeryFit) com um arquivo real e ajustar se algo não entrar.

@@ -181,7 +181,7 @@ export default function Settings({ onLogout }) {
         <h1>Ajustes</h1>
       </div>
 
-      <div className="stack tight" style={{ maxWidth: 720 }}>
+      <div className="settings-list" style={{ maxWidth: 720 }}>
       <Profile />
       <Training />
       <Section title="Unidade de carga" hint={getUnit()}>
