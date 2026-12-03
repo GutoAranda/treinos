@@ -5,7 +5,8 @@ import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
 import { HabitsToday, MedsToday } from './Health.jsx';
-import { DayPlanner, TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
+import { TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
+import Agenda from '../pages/Agenda.jsx';
 import { fitBlock, fromHhmm, hhmm } from '../data/plan.js';
 import { routineMinutes } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
@@ -70,7 +71,6 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   // e "amanhã" passa a ser hoje.
   const lateNight = !morning && date === dateKey(addDays(new Date(), -1));
   const dayTasks = isToday || lateNight;
-  // Treino previsto para o dia seguinte, para aparecer na agenda do checkout.
   const nextDay = lateNight ? dateKey(new Date()) : dateKey(addDays(new Date(), 1));
   const [a, setA] = useState(initial ? { ...EMPTY, ...initial, bed_time: initial.bed_time ?? '', wake_time: initial.wake_time ?? '' } : EMPTY);
   const [mixed, setMixed] = useState(!!initial && initial.depression > 0 && initial.elevation > 0);
@@ -96,9 +96,6 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const [wk, setWk] = useState(null); // { time: 'HH:MM', remind, skip }
   const saved = prefs?.workout_today?.date === date ? prefs.workout_today : null;
   const workout = wk ?? { time: saved?.start != null ? hhmm(saved.start) : (prefs?.workout_default?.time || '18:00'), remind: saved ? saved.remind ?? null : prefs?.workout_default?.remind ?? null, skip: !!saved?.skip };
-  const nextDow = new Date(`${nextDay}T12:00`).getDay();
-  const nextRoutine = (routines ?? []).find((r) => r.id === (schedule ?? []).find((x) => x.weekday === nextDow)?.routine_id) ?? null;
-  const nextWorkoutAt = fromHhmm(prefs?.workout_default?.time);
   const hasMeds = (meds ?? []).some((m) => m.active);
   const hasHabits = (habits ?? []).some((h) => h.active);
   // A tela de sobras só existe se havia algo aberto quando o checkout começou (não some no meio do caminho).
@@ -124,7 +121,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
     ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
-    ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'Tire da cabeça e já dê um lugar no dia.', optional: true }] : []),
+    ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'A agenda do dia: role até a hora, toque numa tarefa para colocá-la na linha pontilhada, ou adicione uma nova.', optional: true }] : []),
     ...(isToday && (hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: 'Medicações e hábitos de hoje.', optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
   ]), [morning, mixed, isToday, hasMeds, hasHabits, hadOpen, askWorkout, todayRoutine?.id]);
@@ -326,9 +323,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           )}
           {step.key === 'tomorrow' && (
             <>
-              <DayPlanner todos={todos} date={nextDay} items={lateNight ? todos.open : [...todos.later.filter((t) => t.date === nextDay), ...todos.open]}
-                extra={nextRoutine && nextWorkoutAt != null ? [{ start: nextWorkoutAt, text: `Treino: ${nextRoutine.name}` }] : []}
-                note={<p className="muted small">Toque numa hora para escrever ali. {todos.open.length > 0 ? `Inclui o que sobrou de ${lateNight ? 'ontem' : 'hoje'}: toque nela e depois numa hora para encaixar.` : ''} Com horário, entra na agenda com lembrete 10 min antes.</p>} />
+              <Agenda embedded initialDate={nextDay} />
             </>
           )}
           {step.key === 'routine' && (

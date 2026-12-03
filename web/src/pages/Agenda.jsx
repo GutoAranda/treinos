@@ -67,11 +67,11 @@ const DOW_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
  * Agenda: qualquer dia, por semana ou por mês. No dia escolhido, as pendências numa linha do tempo:
  * arraste pela alça para mudar o horário e pela borda de baixo para esticar.
  */
-export default function Agenda() {
+export default function Agenda({ embedded = false, initialDate = null }) {
   const todos = useTodos();
   const { data: prefs, reload } = useLoad('/settings');
   const todayKey = dateKey(new Date());
-  const [date, setDate] = useState(todayKey);
+  const [date, setDate] = useState(initialDate ?? todayKey);
   const [view, setView] = useState('dia'); // 'dia' | 'mes'
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [live, setLive] = useState(null); // bloco sendo arrastado: { id, start, dur }
@@ -96,7 +96,8 @@ export default function Agenda() {
   const wBlock = prefs && routine && workouts ? workoutBlock({ prefs, routine, today: date, trained: trainedOn(date).length > 0 }) : null;
   const plan = prefs?.todo_plan ?? {};
   const rules = prefs?.todo_recurring ?? [];
-  const pool = isToday ? todos.open : past ? [] : todos.later.filter((t) => t.date === date);
+  // No checkout (embutida), as sobras de hoje também aparecem para serem levadas ao dia seguinte.
+  const pool = isToday ? todos.open : past ? [] : [...todos.later.filter((t) => t.date === date), ...(embedded ? todos.open : [])];
   // O que foi concluído hoje continua na agenda, em outra cor: ela mostra como o dia aconteceu.
   const finished = isToday ? todos.doneToday.filter((t) => plan[t.id]?.date === date) : [];
   // Próximas vezes das pendências que se repetem: ainda não existem, aparecem tracejadas.
@@ -130,7 +131,10 @@ export default function Agenda() {
     await savePlan({ ...plan, [id]: { date, remind: DEFAULT_REMIND, ...plan[id], ...patch } });
   };
   const guideAt = guide ?? (isToday ? snap(now) : 8 * 60);
-  const place = (t) => setBlock(t.id, { date, ...fitBlock({ start: guideAt, dur: 30 }) });
+  const place = async (t) => {
+    if (t.date !== date && date > todayKey) await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
+    await setBlock(t.id, { date, ...fitBlock({ start: guideAt, dur: 30 }) });
+  };
 
   // Abre a agenda já na hora atual (ou às 8h, nos outros dias).
   const ready = !!prefs && todos.loaded;
@@ -218,8 +222,8 @@ export default function Agenda() {
   ]);
 
   return (
-    <div className="stack agenda-page">
-      <header className="row between">
+    <div className={`stack agenda-page${embedded ? ' embedded' : ''}`}>
+      {!embedded && <header className="row between">
         <div>
           <p className="eyebrow" data-cap="">{atNoon(date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           <h1>Agenda</h1>
@@ -228,7 +232,7 @@ export default function Agenda() {
           <button type="button" className={view === 'dia' ? 'on' : ''} aria-pressed={view === 'dia'} onClick={() => setView('dia')}>Dia</button>
           <button type="button" className={view === 'mes' ? 'on' : ''} aria-pressed={view === 'mes'} onClick={() => { setMonth(date.slice(0, 7)); setView('mes'); }}>Mês</button>
         </div>
-      </header>
+      </header>}
 
       {view === 'mes' ? (
         <>
@@ -261,6 +265,7 @@ export default function Agenda() {
         </>
       ) : (
       <>
+      {!embedded && (
       <nav className="ag-week" aria-label="Semana">
         <button type="button" className="icon-btn" onClick={() => go(keyOf(addDays(atNoon(date), -7)))} aria-label="Semana anterior">‹</button>
         <div className="ag-week-days">
@@ -273,7 +278,9 @@ export default function Agenda() {
         </div>
         <button type="button" className="icon-btn" onClick={() => go(keyOf(addDays(atNoon(date), 7)))} aria-label="Próxima semana">›</button>
       </nav>
-      {!isToday && <div><button type="button" className="btn sm" onClick={() => go(todayKey)}>Voltar para hoje</button></div>}
+      )}
+      {!isToday && !embedded && <div><button type="button" className="btn sm" onClick={() => go(todayKey)}>Voltar para hoje</button></div>}
+      {embedded && <button type="button" className="btn block" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar tarefa</button>}
 
       {past ? <p className="muted small">Dia que já passou: a agenda mostra os treinos feitos.</p> : (loose.length > 0 || looseGhosts.length > 0) && (
         <div className="agenda-tray" aria-label="Sem horário marcado">
@@ -282,7 +289,7 @@ export default function Agenda() {
         </div>
       )}
 
-      <div className="agenda-wrap">
+      <div className={`agenda-wrap${embedded ? ' embedded' : ''}`}>
       <div className="agenda-guide" aria-hidden="true"><span className="tabnum">{hhmm(guideAt)}</span></div>
       <div className="agenda" ref={scroller} onScroll={onScroll} tabIndex={0} aria-label={`Linha do tempo do dia. Linha guia às ${hhmm(guideAt)}.`}>
         <div className="agenda-grid" style={{ height: (DAY_END - DAY_START) * PX }}>
@@ -315,15 +322,17 @@ export default function Agenda() {
       </div>
       </div>
 
+      {!embedded && (<>
       <ul className="legend agenda-legend" aria-label="Cores da agenda">
         <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li><li><i className="k-ghost" />vai se repetir</li>
       </ul>
       <p className="muted small">Toque em “Adicionar” para marcar algo em qualquer dia. Uma pendência sem horário aparece no topo: toque nela para colocá-la na linha pontilhada. Arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
       <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done && !b.ghost)))}>Levar para o calendário do celular</button></div>
+      </>)}
       </>
       )}
 
-      {!past && <button type="button" className="fab no-print" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar</button>}
+      {!past && !embedded && <button type="button" className="fab no-print" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar</button>}
       {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); if (x.timed) focus.current = x.at; if (x.day !== date) go(x.day); else if (x.timed && scroller.current) { const at = fitBlock({ start: x.at, dur: 30 }).start; focus.current = null; scroller.current.scrollTop = (at - DAY_START) * PX; setGuide(at); } }} />}
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
