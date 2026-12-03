@@ -8,6 +8,30 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- Abertura no iPhone (app na tela de início): mesma imagem da tela de abertura, clara e escura. -->
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-750x1334.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-750x1334-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-828x1792.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-828x1792-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1125x2436.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1125x2436-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1242x2688.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1242x2688-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1170x2532-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1179x2556-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1284x2778-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1290x2796.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1290x2796-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1206x2622.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1206x2622-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1320x2868.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1320x2868-dark.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 360px) and (device-height: 780px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="./splash/launch-1080x2340.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 360px) and (device-height: 780px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="./splash/launch-1080x2340-dark.png" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Aranda</title>
     <script>
@@ -16,6 +40,41 @@
     </script>
   </head>
   <body>
+    <!-- Tela de abertura: aparece na hora, antes do app carregar, e sai quando ele está pronto. -->
+    <div id="splash" aria-hidden="true">
+      <style>
+        #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #F3F2EE; transition: opacity 0.35s ease; }
+        #splash.out { opacity: 0; pointer-events: none; }
+        #splash .sp { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+        #splash .tile { width: 132px; height: 132px; display: grid; place-items: center; }
+        #splash img { width: 120px; height: 120px; animation: sp-in 0.5s ease-out both, sp-breathe 2.4s ease-in-out 0.5s infinite; }
+        #splash .bar { width: 72px; height: 3px; border-radius: 3px; background: rgba(31, 30, 28, 0.1); overflow: hidden; opacity: 0; animation: sp-show 0.3s 0.9s forwards; }
+        #splash .bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #D99A06, #1F4FA8, #D24E2A); animation: sp-run 1.2s ease-in-out infinite; }
+        @keyframes sp-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+        @keyframes sp-breathe { 50% { transform: scale(1.035); } }
+        @keyframes sp-show { to { opacity: 1; } }
+        @keyframes sp-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+        @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #splash { background: #3C4047; } }
+        :root[data-theme="dark"] #splash { background: #3C4047; }
+        @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #splash .tile { background: #F3F2EE; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); } }
+        :root[data-theme="dark"] #splash .tile { background: #F3F2EE; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+        @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #splash .bar { background: rgba(255, 255, 255, 0.12); } }
+        :root[data-theme="dark"] #splash .bar { background: rgba(255, 255, 255, 0.12); }
+        @media (prefers-reduced-motion: reduce) { #splash img, #splash .bar i { animation: none; } #splash .bar { opacity: 1; animation: none; } }
+      </style>
+      <div class="sp"><div class="tile"><img src="./splash-mark.svg" alt="" /></div><div class="bar"><i></i></div></div>
+    </div>
+    <script>
+      // O app chama esta função quando a primeira tela dele está pronta.
+      window.__hideSplash = function () {
+        var s = document.getElementById('splash');
+        if (!s || s.classList.contains('out')) return;
+        s.classList.add('out');
+        setTimeout(function () { s.remove(); }, 400);
+      };
+      // Segurança: nunca prende a pessoa na abertura.
+      setTimeout(function () { window.__hideSplash(); }, 12000);
+    </script>
     <div id="root"></div>
     <script type="module" src="./src/main.jsx"></script>
   </body>

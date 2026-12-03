@@ -120,6 +120,10 @@ export default function App() {
     return () => window.removeEventListener('treinos:data', load);
   }, [page, arg, userId]);
 
+  // A tela de abertura sai quando o app sabe o que mostrar (login, primeiro download ou o app em si).
+  const decided = !supabase || firstLoad || userId !== undefined;
+  useEffect(() => { if (decided) requestAnimationFrame(() => window.__hideSplash?.()); }, [decided]);
+
   if (!supabase) return <Setup />;
   if (firstLoad) {
     return (
