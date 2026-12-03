@@ -1184,3 +1184,11 @@ body:has(.shell.focus) { background: #3C4047; }
 .time-tag svg { width: 13px; height: 13px; }
 .agenda-past { display: flex; flex-direction: column; gap: 8px; }
 .chip.done { background: var(--accent-soft); color: var(--accent-strong); cursor: default; }
+.btn .time-ico { width: 16px; height: 16px; margin-right: 6px; }
+.time-tag .time-ico { width: 13px; height: 13px; }
+/* Tarefas sem horário e o que está na agenda, separados no checkout e na agenda. */
+.ag-part { display: flex; flex-direction: column; gap: 6px; }
+.ag-part-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ag-part-h h3 { margin: 0; font: 600 1.05rem var(--display); display: flex; align-items: center; gap: 8px; }
+.ag-part-h h3 .tabnum { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+.ag-part-tip { margin: 0; font-size: 0.85rem; color: var(--muted); }

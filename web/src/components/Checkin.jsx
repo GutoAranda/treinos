@@ -122,7 +122,7 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
     ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Tudo vai para ${lateNight ? 'hoje' : 'amanhã'}. Arraste para o lado o que foi feito ou o que sai.`, optional: true }] : []),
-    ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'A agenda do dia: toque numa tarefa para colocá-la na linha pontilhada, segure para manter o horário de antes, ou adicione uma nova.', optional: true }] : []),
+    ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: 'Em cima, as tarefas sem horário; embaixo, o que já está na agenda. Toque numa tarefa sem horário para dar a ela o horário da linha pontilhada.', optional: true }] : []),
     ...((hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: `Medicações e hábitos ${isToday ? 'de hoje' : 'deste dia'}.`, optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
   ]), [morning, mixed, isToday, hasMeds, hasHabits, hadOpen, askWorkout, todayRoutine?.id]);

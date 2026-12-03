@@ -195,13 +195,11 @@ export function TodoSwipeList({ items, timeOf = () => null, onDone, onRemove }) 
   return <ul className="swipe-list">{items.map((t) => <SwipeTodo key={t.id} todo={t} at={timeOf(t)} onDone={onDone} onRemove={onRemove} />)}</ul>;
 }
 
+const TimeIcon = () => <svg className="time-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>;
+
 /** Sinal de tarefa com horário (está na agenda): relógio e hora. */
 export function TimeTag({ at }) {
-  return (
-    <span className="time-tag" aria-label={`na agenda às ${at}`}>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>{at}
-    </span>
-  );
+  return <span className="time-tag" aria-label={`na agenda às ${at}`}><TimeIcon />{at}</span>;
 }
 
 const DOW = [[1, 'S', 'segunda'], [2, 'T', 'terça'], [3, 'Q', 'quarta'], [4, 'Q', 'quinta'], [5, 'S', 'sexta'], [6, 'S', 'sábado'], [0, 'D', 'domingo']];
@@ -259,10 +257,13 @@ export function TodoSheet({ todo, todos, onClose }) {
           <button type="button" className={`switch${todos.isStar(todo) ? ' on' : ''}`} role="switch" aria-checked={todos.isStar(todo)} aria-label="Prioridade" onClick={() => todos.star(todo, todos.open)}><i /></button>
         </div>
 
+        {/* Toda agenda é uma tarefa; nem toda tarefa tem agenda. Uma ação leva de uma para a outra. */}
         <div className="sheet-row">
-          <span className="grow"><b>Horário</b><span className="muted small">{block ? `Na agenda, das ${hhmm(block.start)} às ${hhmm(block.start + block.dur)}.` : 'Sem horário marcado.'}</span></span>
-          <button type="button" className={`switch${block ? ' on' : ''}`} role="switch" aria-checked={!!block} aria-label="Horário na agenda"
-            onClick={() => setBlock(block ? null : { ...fitBlock({ start: nextFreeSlot(Object.values(todos.plan), new Date().getHours() * 60 + new Date().getMinutes()), dur: 30 }), remind: DEFAULT_REMIND })}><i /></button>
+          <span className="grow"><b>{block ? 'Na agenda' : 'Sem horário'}</b><span className="muted small">{block ? `Das ${hhmm(block.start)} às ${hhmm(block.start + block.dur)}, com lembrete${block.remind == null ? ' desligado' : ''}.` : 'Fica só na lista de tarefas.'}</span></span>
+          <button type="button" className={`btn sm${block ? ' ghost' : ''}`}
+            onClick={() => setBlock(block ? null : { ...fitBlock({ start: nextFreeSlot(Object.values(todos.plan), new Date().getHours() * 60 + new Date().getMinutes()), dur: 30 }), remind: DEFAULT_REMIND })}>
+            {block ? 'Tirar horário' : <><TimeIcon />Dar horário</>}
+          </button>
         </div>
         {block && (
           <div className="row wrap">
@@ -334,14 +335,17 @@ export function TodosToday({ page = false }) {
     const rule = todos.ruleOf(t);
     const block = todos.plan[t.id];
     const day = t.date > today && new Date(`${t.date}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
-    return [day, block && block.date === (t.date > today ? t.date : today) && hhmm(block.start), rule && `↻ ${repeatLabel(rule)}`].filter(Boolean).join(' · ');
+    return [day, rule && `↻ ${repeatLabel(rule)}`].filter(Boolean).join(' · ');
   };
+  // Tarefa com horário mostra o relógio e a hora; sem horário, só o círculo de marcar.
+  const at = (t) => { const block = todos.plan[t.id]; return block && block.date === (t.date > today ? t.date : today) ? hhmm(block.start) : null; };
   const row = (t, handle) => (
     <div className={`todo-row${todos.isStar(t) ? ' star' : ''}`}>
       {handle}
       <button type="button" className="todo-check" aria-label={`Concluir: ${t.text}`} onClick={() => todos.toggle(t)}><span className="check" /></button>
       <button type="button" className="todo-open" onClick={() => setOpenId(t.id)} aria-label={`Detalhes de ${t.text}`}>
         <span className="grow">{todos.isStar(t) && <span aria-hidden="true">★ </span>}{t.text}{meta(t) && <span className="muted small tabnum" style={{ display: 'block', fontWeight: 400 }}>{meta(t)}</span>}</span>
+        {at(t) && <TimeTag at={at(t)} />}
         <span className="muted" aria-hidden="true">›</span>
       </button>
     </div>

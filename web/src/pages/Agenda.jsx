@@ -25,11 +25,11 @@ function download(name, text) {
 
 /** Agenda do dia: as tarefas em uma linha do tempo. Arraste pela alça para mudar o horário e pela borda de baixo para esticar. */
 /** Folha para marcar algo em qualquer dia: o que é, o dia e o horário (lembrete de 10 min por padrão). */
-function AddSheet({ date, at, min, onAdd, onClose }) {
+function AddSheet({ date, at, min, onAdd, onClose, timedDefault = true }) {
   const [text, setText] = useState('');
   const [day, setDay] = useState(date);
   const [time, setTime] = useState(hhmm(at));
-  const [timed, setTimed] = useState(true);
+  const [timed, setTimed] = useState(timedDefault);
   const [dur, setDur] = useState(30);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
@@ -304,7 +304,6 @@ export default function Agenda({ embedded = false, initialDate = null }) {
       </nav>
       )}
       {!isToday && !embedded && <div><button type="button" className="btn sm" onClick={() => go(todayKey)}>Voltar para hoje</button></div>}
-      {embedded && <button type="button" className="btn block" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar tarefa</button>}
 
       {past ? (
         <div className="agenda-past">
@@ -315,8 +314,12 @@ export default function Agenda({ embedded = false, initialDate = null }) {
             </div>
           )}
         </div>
-      ) : (loose.length > 0 || looseGhosts.length > 0) && (
-        <div className="agenda-tray" aria-label="Sem horário marcado">
+      ) : (embedded || loose.length > 0 || looseGhosts.length > 0) && (
+        <section className="ag-part" aria-label="Sem horário">
+        <div className="ag-part-h"><h3>Sem horário <span className="tabnum">{loose.length + looseGhosts.length}</span></h3>
+          {embedded && <button type="button" className="btn sm" onClick={() => setAdding('untimed')}><Icon name="adicionar" size={16} />Tarefa</button>}</div>
+        {loose.length + looseGhosts.length > 0 ? <p className="ag-part-tip">Toque para pôr na linha pontilhada.{loose.some((t) => before(t)) ? ' Segure para manter o horário de antes.' : ''}</p> : <p className="ag-part-tip">Nada sem horário.</p>}
+        <div className="agenda-tray">
           {loose.map((t) => (
             <button key={t.id} type="button" className="chip" onClick={chipClick(t)} onPointerDown={chipDown(t)} onPointerUp={chipUp} onPointerLeave={chipUp} onPointerCancel={chipUp} onContextMenu={(e) => e.preventDefault()}
               aria-label={`Colocar às ${hhmm(guideAt)}: ${t.text}${before(t) ? `. Segure para manter às ${hhmm(before(t).start)}` : ''}`}>
@@ -325,6 +328,12 @@ export default function Agenda({ embedded = false, initialDate = null }) {
           ))}
           {looseGhosts.map((r) => <span key={r.id} className="chip ghost">↻ {r.text}</span>)}
         </div>
+        </section>
+      )}
+
+      {embedded && (
+        <div className="ag-part-h"><h3>Na agenda <span className="tabnum">{blocks.filter((b) => !b.ghost).length}</span></h3>
+          <button type="button" className="btn sm" onClick={() => setAdding('timed')}><Icon name="adicionar" size={16} />Com horário</button></div>
       )}
 
       <div className={`agenda-wrap${embedded ? ' embedded' : ''}`}>
@@ -371,7 +380,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
       )}
 
       {!past && !embedded && <button type="button" className="fab no-print" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar</button>}
-      {adding && <AddSheet date={date} at={guideAt} min={todayKey} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); if (x.timed) focus.current = x.at; if (x.day !== date) go(x.day); else if (x.timed && scroller.current) { const at = fitBlock({ start: x.at, dur: 30 }).start; focus.current = null; scroller.current.scrollTop = (at - DAY_START) * PX; setGuide(at); if (embedded) scroller.current.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }} />}
+      {adding && <AddSheet date={date} at={guideAt} min={todayKey} timedDefault={adding !== 'untimed'} onClose={() => setAdding(false)} onAdd={async (x) => { await addNew(x); setAdding(false); if (x.timed) focus.current = x.at; if (x.day !== date) go(x.day); else if (x.timed && scroller.current) { const at = fitBlock({ start: x.at, dur: 30 }).start; focus.current = null; scroller.current.scrollTop = (at - DAY_START) * PX; setGuide(at); if (embedded) scroller.current.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }} />}
       {editingBlock && <TodoSheet todo={editingBlock.todo} todos={todos} onClose={() => setEditing(null)} />}
     </div>
   );
