@@ -35,6 +35,14 @@ export function useTodos() {
     add: (text, forTomorrow = false) => run(() => api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } })),
     /** Cria a pendência numa data qualquer (hoje ou depois). */
     addOn: (text, date) => run(() => api('/todos', { method: 'POST', body: { text, date: date < today ? today : date } })),
+    /** Cria (ou leva) uma pendência para um dia, já com horário na agenda (ou sem, se start for nulo). */
+    schedule: (t, date, start) => run(async () => {
+      const item = t.id ? t : await api('/todos', { method: 'POST', body: { text: t.text, date } });
+      if (t.id && t.date !== date) await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
+      const plan = { ...((await api('/settings')).todo_plan ?? {}) };
+      if (start == null) delete plan[item.id]; else plan[item.id] = { date, start, dur: plan[item.id]?.dur ?? 30, remind: plan[item.id]?.remind ?? DEFAULT_REMIND };
+      await savePrefs({ todo_plan: plan });
+    }),
     /** Leva a pendência para outra data; o horário na agenda vai junto. */
     moveTo: (t, date) => run(async () => {
       await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
@@ -97,6 +105,50 @@ export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = fal
 }
 
 /** Itens com caixa de marcar (quando há onToggle) e botão de remover. */
+/**
+ * Pendências de um dia com horário opcional: escrever, escolher a hora (ou deixar sem) e ela já entra na agenda,
+ * com lembrete de 10 minutos. A lista mostra o dia em ordem de horário; tocar na hora muda.
+ */
+export function DayPlanner({ todos, date, items, note }) {
+  const [text, setText] = useState('');
+  const [time, setTime] = useState('');
+  const [error, setError] = useState('');
+  const plan = todos.plan;
+  const at = (t) => (plan[t.id]?.date === date ? plan[t.id].start : null);
+  const sorted = [...items].sort((a, b) => (at(a) ?? 9999) - (at(b) ?? 9999));
+  const add = async (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    try { await todos.schedule({ text: text.trim() }, date, fromHhmm(time)); setText(''); setTime(''); setError(''); } catch (x) { setError(x.message); }
+  };
+  return (
+    <div className="stack tight">
+      <form className="planner-add" onSubmit={add}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: ligar para o contador" maxLength={200} aria-label="Nova tarefa" autoFocus />
+        <div className="row">
+          <label className="planner-time"><span className="muted small">Horário</span><input type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} aria-label="Horário (opcional)" /></label>
+          <button className="btn primary" disabled={!text.trim()}>Adicionar</button>
+        </div>
+        <span className="muted small">{time ? 'Entra na agenda com lembrete 10 min antes.' : 'Sem horário, fica na lista do dia. Escolha uma hora para ir para a agenda.'}</span>
+      </form>
+      {error && <p className="error small" role="alert">{error}</p>}
+      {sorted.length > 0 && (
+        <ul className="todo-list planner-list">
+          {sorted.map((t) => (
+            <li key={t.id}>
+              <input type="time" step={900} className={`planner-chip${at(t) == null ? ' empty' : ''}`} value={at(t) == null ? '' : hhmm(at(t))} aria-label={`Horário de ${t.text}`}
+                onChange={(e) => todos.schedule(t, date, fromHhmm(e.target.value))} />
+              <span className="grow">{t.text}</span>
+              <button type="button" className="btn sm ghost" onClick={() => todos.remove(t)} aria-label={`Remover: ${t.text}`}>Remover</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note}
+    </div>
+  );
+}
+
 export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover' }) {
   if (!items.length) return null;
   return (

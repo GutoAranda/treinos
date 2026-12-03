@@ -1151,3 +1151,10 @@ body:has(.shell.focus) { background: #3C4047; }
 .sw-tile i { transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); animation: sw-flow 1.6s linear infinite; }
 @keyframes sw-flow { from { background-position-x: 0; } to { background-position-x: 16px; } }
 @media (prefers-reduced-motion: reduce) { .sw-tile i { animation: none; transition: none; } }
+/* Checkout: tarefas do dia seguinte com horário opcional. */
+.planner-add { display: flex; flex-direction: column; gap: 8px; }
+.planner-add .row { gap: 8px; align-items: flex-end; }
+.planner-time { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.planner-list li { gap: 10px; }
+.planner-chip { width: 92px; flex: none; min-height: 38px; padding: 4px 8px; border-radius: 999px; font: 600 0.95rem var(--display); text-align: center; background: var(--rotina-soft); border: 0; }
+.planner-chip.empty { background: var(--surface-2); color: var(--muted); font-weight: 500; }

@@ -5,7 +5,7 @@ import { addDays, dateKey, fmtHours } from '../util.js';
 import { ENERGY } from './Health.jsx';
 import { ask } from './Dialog.jsx';
 import { HabitsToday, MedsToday } from './Health.jsx';
-import { TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
+import { DayPlanner, TodoAdd, TodoList, TodoSwipeList, useTodos } from './Todos.jsx';
 import { fitBlock, fromHhmm, hhmm } from '../data/plan.js';
 import { routineMinutes } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
@@ -66,6 +66,11 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const morning = mode === 'in';
   const name = morning ? 'check-in' : 'checkout';
   const isToday = date === dateKey(new Date());
+  // Checkout de ontem feito depois da meia-noite (até as 6h): as tarefas valem como se fosse a mesma noite,
+  // e "amanhã" passa a ser o dia que acabou de começar.
+  const lateNight = !morning && date === dateKey(addDays(new Date(), -1)) && new Date().getHours() < 6;
+  const dayTasks = isToday || lateNight;
+  const nextDay = lateNight ? dateKey(new Date()) : dateKey(addDays(new Date(), 1));
   const [a, setA] = useState(initial ? { ...EMPTY, ...initial, bed_time: initial.bed_time ?? '', wake_time: initial.wake_time ?? '' } : EMPTY);
   const [mixed, setMixed] = useState(!!initial && initial.depression > 0 && initial.elevation > 0);
   // Calculado uma vez, na abertura: o aviso tem de corresponder ao que foi de fato preenchido.
@@ -114,8 +119,8 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
     { key: 'alcohol', title: 'Usou álcool ou outras substâncias?', optional: true },
     { key: 'signals', title: 'Algum destes aconteceu hoje?', hint: 'Toque no que valer. Se nada aconteceu, é só continuar.', optional: true },
     { key: 'libido', title: 'Como esteve sua libido?', hint: 'Em relação ao que é habitual para você.', optional: true },
-    ...(isToday && hadOpen ? [{ key: 'leftover', title: 'O que ficou de hoje?', hint: 'Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para amanhã.', optional: true }] : []),
-    ...(isToday ? [{ key: 'tomorrow', title: 'O que fica para amanhã?', hint: 'Tire da cabeça. Amanhã cedo o app mostra de volta.', optional: true }] : []),
+    ...(dayTasks && hadOpen ? [{ key: 'leftover', title: lateNight ? 'O que ficou de ontem?' : 'O que ficou de hoje?', hint: `Arraste para a direita o que foi concluído e para a esquerda o que pode ser eliminado. O que você não mexer fica para ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
+    ...(dayTasks ? [{ key: 'tomorrow', title: lateNight ? 'O que fica para hoje?' : 'O que fica para amanhã?', hint: `Tire da cabeça. Com horário, já entra na agenda de ${lateNight ? 'hoje' : 'amanhã'}.`, optional: true }] : []),
     ...(isToday && (hasMeds || hasHabits) ? [{ key: 'routine', title: 'Faltou marcar algo?', hint: 'Medicações e hábitos de hoje.', optional: true }] : []),
     { key: 'note', title: 'Quer anotar algo sobre o dia?', optional: true },
   ]), [morning, mixed, isToday, hasMeds, hasHabits, hadOpen, askWorkout, todayRoutine?.id]);
@@ -317,9 +322,8 @@ function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
           )}
           {step.key === 'tomorrow' && (
             <>
-              <TodoAdd onAdd={(text) => todos.add(text, true)} placeholder="Ex.: ligar para o contador" autoFocus />
-              <TodoList items={[...todos.later, ...todos.open]} onRemove={todos.remove} />
-              {todos.open.length > 0 && <p className="muted small">Inclui o que sobrou de hoje.</p>}
+              <DayPlanner todos={todos} date={nextDay} items={lateNight ? todos.open : [...todos.later.filter((t) => t.date === nextDay), ...todos.open]}
+                note={todos.open.length > 0 && <p className="muted small">{lateNight ? 'Inclui o que sobrou de ontem.' : 'Inclui o que sobrou de hoje.'} Dê um horário para levar à agenda.</p>} />
             </>
           )}
           {step.key === 'routine' && (
