@@ -92,16 +92,36 @@ export function ExerciseForm({ initial, onSaved, onCancel }) {
   );
 }
 
-/** Modal de seleção múltipla de exercícios. onAdd recebe a lista escolhida. */
-export default function ExercisePicker({ onAdd, onClose, single = false, group = '', title = 'Adicionar exercícios' }) {
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/**
+ * Modal de seleção múltipla de exercícios. onAdd recebe a lista escolhida.
+ * `leftovers` (opcional): o que ficou sem fazer em outros treinos da semana, oferecido no topo para repescar.
+ */
+export default function ExercisePicker({ onAdd, onClose, single = false, group = '', title = 'Adicionar exercícios', leftovers = [] }) {
   const { data: exercises, reload } = useLoad('/exercises');
-  const f = useExerciseFilter(useCatalog(exercises), group);
+  const catalog = useCatalog(exercises);
+  const f = useExerciseFilter(catalog, group);
   const [picked, setPicked] = useState([]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   // Fichas da biblioteca só viram exercício da conta ao confirmar. No modo de escolha única, tocar já conclui.
   const finish = async (list) => {
     try { onAdd(await Promise.all(list.map(materialize))); } catch (e) { setError(e.message); }
+  };
+  const behind = !f.q && f.group === group ? leftovers.map((l) => ({ l, e: (catalog ?? []).find((x) => !x.libOnly && x.id === l.exercise_id) })).filter((x) => x.e) : [];
+  const row = (e, sub, key = e.id) => {
+    const on = picked.some((x) => x.id === e.id);
+    return (
+      <button key={key} className="list-item" onClick={() => toggle(e)} aria-pressed={on}>
+        <span className={`check${on ? ' on' : ''}`}>{on ? '✓' : ''}</span>
+        {e.lib?.frames > 0 && <img className="thumb" src={imageUrl(e.lib.id, 0)} alt="" loading="lazy" />}
+        <span className="grow">
+          <span className="truncate" style={{ display: 'block' }}>{e.name}</span>
+          <span className="muted small">{sub}</span>
+        </span>
+      </button>
+    );
   };
   const toggle = (e) => (single ? finish([e]) : setPicked((p) => (p.some((x) => x.id === e.id) ? p.filter((x) => x.id !== e.id) : [...p, e])));
 
@@ -122,19 +142,14 @@ export default function ExercisePicker({ onAdd, onClose, single = false, group =
           <>
             <ExerciseFilters f={f} />
             <div className="modal-body list">
-              {f.filtered.map((e) => {
-                const on = picked.some((x) => x.id === e.id);
-                return (
-                  <button key={e.id} className="list-item" onClick={() => toggle(e)} aria-pressed={on}>
-                    <span className={`check${on ? ' on' : ''}`}>{on ? '✓' : ''}</span>
-                    {e.lib?.frames > 0 && <img className="thumb" src={imageUrl(e.lib.id, 0)} alt="" loading="lazy" />}
-                    <span className="grow">
-                      <span className="truncate" style={{ display: 'block' }}>{e.name}</span>
-                      <span className="muted small">{e.muscle_group} · {e.equipment}</span>
-                    </span>
-                  </button>
-                );
-              })}
+              {behind.length > 0 && (
+                <section className="behind" aria-label="Ficou para trás">
+                  <h3>Ficou para trás nesta semana</h3>
+                  {behind.map(({ l, e }) => row(e, `${l.from.split(/\s*[·—–]\s*/)[0]}, ${DIAS[new Date(`${l.date}T12:00:00`).getDay()]} · ${l.sets === 1 ? 'faltou 1 série' : `faltaram ${l.sets} séries`}`, `b${e.id}`))}
+                  <h3>Todos os exercícios</h3>
+                </section>
+              )}
+              {f.filtered.map((e) => row(e, `${e.muscle_group} · ${e.equipment}`))}
               {f.total > f.filtered.length && <p className="muted small center" style={{ padding: 10 }}>Mostrando {f.filtered.length} de {f.total}. Use a busca para encontrar o que procura.</p>}
               {error && <p className="error small" role="alert">{error}</p>}
               {exercises && f.filtered.length === 0 && <p className="muted center" style={{ padding: 20 }}>Nenhum exercício encontrado.</p>}

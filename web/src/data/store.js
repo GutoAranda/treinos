@@ -5,7 +5,7 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, DEFAULT_REMIND,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, leftBehind, DEFAULT_REMIND,
 } from './logic.js';
 
 const today = () => {
@@ -180,6 +180,11 @@ export function createStore(db) {
     ['GET', 'workouts/active', async () => {
       const w = await activeRow();
       return w ? hydrate(w) : null;
+    }],
+    // O que ficou sem fazer em outros treinos desta semana e pode entrar no treino em curso.
+    ['GET', 'workouts/leftovers', async () => {
+      const [done, schedule, routines, active, exById] = await Promise.all([finished(), run(db.from('schedule').select('*').order('weekday')), routineRows(), activeRow(), exMap()]);
+      return leftBehind({ finished: done, schedule, routines, active, halve: (await deload()).active }).filter((l) => exById.has(l.exercise_id));
     }],
     // Inicia um treino (vazio ou a partir de uma rotina). Só pode haver um em andamento.
     ['POST', 'workouts', async ({ body }) => {

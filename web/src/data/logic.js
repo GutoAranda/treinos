@@ -699,3 +699,50 @@ export function backfillMissed(workout, routine, exById) {
 export function leftoverOf(todos, plan, dateKey) {
   return todos.filter((t) => !t.done && t.date <= dateKey && !(plan?.[t.id]?.date > dateKey));
 }
+
+/**
+ * O que ficou para trás nesta semana (segunda a domingo) e pode ser repescado no treino em curso:
+ * séries marcadas como não feitas em treinos concluídos e os exercícios de um treino previsto para um dia que passou em branco.
+ * A dívida de um exercício diminui com as séries dele feitas depois, em qualquer treino da semana, e some quando zera.
+ * Exercícios que já estão no treino em andamento não entram.
+ */
+export function leftBehind({ finished = [], schedule = [], routines = [], active = null, today = new Date(), halve = false }) {
+  const week = weekKey(today);
+  const todayK = dayKey(today);
+  const mine = finished.filter((w) => weekKey(w.started_at) === week);
+  const events = mine.map((w) => ({ at: new Date(w.started_at).getTime(), w }));
+  const routinesDone = new Set([...mine, ...(active ? [active] : [])].map((w) => w.routine_id).filter(Boolean));
+  const trainedOn = new Set(mine.map((w) => dayKey(w.started_at)));
+  for (const s of schedule) {
+    const d = new Date(`${week}T12:00:00`);
+    d.setDate(d.getDate() + ((s.weekday + 6) % 7));
+    const key = dayKey(d);
+    const routine = routines.find((r) => r.id === s.routine_id);
+    // Só dia que já passou, sem treino nenhum, de uma rotina que não foi feita em outro dia da semana.
+    if (!routine || key >= todayK || trainedOn.has(key) || routinesDone.has(routine.id)) continue;
+    d.setHours(23, 59, 0, 0);
+    events.push({ at: d.getTime(), routine, key });
+  }
+  events.sort((a, b) => a.at - b.at);
+  const debt = new Map();
+  const owe = (id, n, from, date, x) => {
+    if (!(n > 0)) return;
+    const cur = debt.get(id);
+    if (cur) cur.sets += n;
+    else debt.set(id, { exercise_id: id, sets: n, from, date, target_reps: x.target_reps ?? '', rest_seconds: x.rest_seconds ?? 90 });
+  };
+  for (const ev of events) {
+    if (ev.w) {
+      for (const x of ev.w.exercises ?? []) {
+        const cur = debt.get(x.exercise_id);
+        const done = (x.sets ?? []).filter((t) => t.done !== false).length;
+        if (cur && done) { cur.sets -= done; if (cur.sets <= 0) debt.delete(x.exercise_id); }
+      }
+      for (const x of ev.w.exercises ?? []) owe(x.exercise_id, x.missed?.length ?? 0, ev.w.name, dayKey(ev.w.started_at), x);
+    } else {
+      for (const x of ev.routine.exercises ?? []) owe(x.exercise_id, halve ? Math.ceil((x.target_sets ?? 3) / 2) : (x.target_sets ?? 3), ev.routine.name, ev.key, x);
+    }
+  }
+  const inActive = new Set((active?.exercises ?? []).map((x) => x.exercise_id));
+  return [...debt.values()].filter((d) => !inActive.has(d.exercise_id)).map((d) => ({ ...d, sets: Math.min(d.sets, 10) }));
+}

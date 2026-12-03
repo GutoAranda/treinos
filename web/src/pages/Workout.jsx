@@ -268,6 +268,8 @@ export default function Workout() {
   const [prefs, setPrefs] = useState({ track_rir: true, rest_alert: false });
   const [error, setError] = useState('');
   const [picker, setPicker] = useState(null); // null | 'add' | índice do exercício a trocar (busca livre)
+  const [behind, setBehind] = useState([]); // o que ficou sem fazer em outros treinos da semana
+  useEffect(() => { if (picker === 'add') api('/workouts/leftovers').then(setBehind).catch(() => setBehind([])); }, [picker]);
   const [swapping, setSwapping] = useState(null); // índice do exercício sendo substituído
   const [plates, setPlates] = useState(null);
   const [pinning, setPinning] = useState(null);
@@ -672,10 +674,16 @@ export default function Workout() {
       )}
       {picker === 'add' && (
         <ExercisePicker
+          leftovers={behind.filter((l) => !w.exercises.some((x) => x.exercise_id === l.exercise_id))}
           onClose={() => setPicker(null)}
           onAdd={async (list) => {
             setPicker(null);
-            const added = await Promise.all(list.map((e) => fresh(e)));
+            // Exercício repescado entra com as séries que faltaram, a meta e o descanso de onde veio.
+            const added = await Promise.all(list.map(async (e) => {
+              const l = behind.find((b) => b.exercise_id === e.id);
+              const x = await fresh(e, l?.sets);
+              return l ? { ...x, target_reps: l.target_reps || x.target_reps, rest_seconds: l.rest_seconds || x.rest_seconds } : x;
+            }));
             update((n) => { n.exercises.push(...added); });
           }}
         />

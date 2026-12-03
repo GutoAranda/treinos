@@ -1226,3 +1226,7 @@ body:has(.shell.focus) { background: #3C4047; }
 .card > .list:last-child, .card > .todo-list:last-child, .card > .sortlist:last-child { margin-bottom: -8px; }
 .list-item .muted.small { display: block; line-height: 1.4; }
 .settings-list { display: flex; flex-direction: column; gap: 12px; }
+
+/* Janela de adicionar exercício: o que ficou para trás na semana, antes da biblioteca. */
+.behind h3 { font: 700 0.72rem/1.2 var(--body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0; padding: 14px 2px 4px; }
+.behind h3:last-child { padding-top: 22px; }
