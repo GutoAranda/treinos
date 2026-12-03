@@ -1,6 +1,6 @@
 // Deixa o app abrir sem internet: guarda a página e os arquivos do site.
 // Os dados (Supabase) não passam por aqui; o próprio app cuida deles.
-const CACHE = 'aranda-v2';
+const CACHE = 'aranda-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
