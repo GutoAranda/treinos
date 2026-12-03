@@ -15,6 +15,7 @@ export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPic
   const { data: mine } = useLoad('/exercises');
   const { data: prefs } = useLoad('/settings');
   const [equipment, setEquipment] = useState('');
+  const [q, setQ] = useState('');
   const [all, setAll] = useState(false);
   const [preview, setPreview] = useState(null);
   const [alsoRoutine, setAlsoRoutine] = useState(false);
@@ -28,7 +29,18 @@ export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPic
     preferred: prefs?.substitutes?.[exercise.exercise_id] ?? [],
   }), [lib, entry, mine, prefs, inWorkout, exercise.exercise_id]);
   const kinds = [...new Set(subs.map((s) => s.entry.equipment))].sort((a, b) => a.localeCompare(b, 'pt'));
-  const shown = subs.filter((s) => !equipment || s.entry.equipment === equipment);
+  // Busca direta por nome ou equipamento, na biblioteca toda: os parecidos continuam vindo primeiro.
+  const words = norm(q).split(' ').filter(Boolean);
+  const found = useMemo(() => {
+    if (!words.length || !lib) return null;
+    const skip = new Set(inWorkout.map((n) => lib.find(n)?.key ?? norm(n)));
+    const rank = new Map(subs.map((x, i) => [x.entry.id, i]));
+    return lib.items
+      .filter((x) => !skip.has(x.key) && words.every((w) => `${x.key} ${norm(x.equipment)} ${norm(x.group)}`.includes(w)))
+      .sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999) || a.name.localeCompare(b.name, 'pt'))
+      .map((x) => ({ entry: x, why: subs[rank.get(x.id)]?.why ?? [] }));
+  }, [q, lib, subs, inWorkout]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = found ?? subs.filter((s) => !equipment || s.entry.equipment === equipment);
 
   const choose = async (sub) => {
     setBusy(true);
@@ -68,7 +80,8 @@ export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPic
           </>
         ) : (
           <>
-            {entry && kinds.length > 1 && (
+            <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setAll(false); }} placeholder="Buscar exercício ou equipamento" aria-label="Buscar exercício ou equipamento" />
+            {!found && entry && kinds.length > 1 && (
               <div className="chips" role="radiogroup" aria-label="Equipamento livre">
                 <button className={`chip${equipment === '' ? ' on' : ''}`} role="radio" aria-checked={equipment === ''} onClick={() => setEquipment('')}>Qualquer equipamento</button>
                 {kinds.map((k) => <button key={k} className={`chip${equipment === k ? ' on' : ''}`} role="radio" aria-checked={equipment === k} onClick={() => setEquipment(k)}>{k}</button>)}
@@ -76,7 +89,7 @@ export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPic
             )}
             <div className="modal-body list">
               {!lib && <p className="muted center" style={{ padding: 20 }}>Carregando a biblioteca…</p>}
-              {lib && !entry && <p className="muted" style={{ padding: '12px 0' }}>Este exercício não tem ficha na biblioteca, então não consigo sugerir parecidos. Use a busca para escolher o substituto.</p>}
+              {lib && !entry && !found && <p className="muted" style={{ padding: '12px 0' }}>Este exercício não tem ficha na biblioteca, então não consigo sugerir parecidos. Use a busca para escolher o substituto.</p>}
               {shown.slice(0, all ? 40 : 8).map(({ entry: s, why }) => (
                 <div key={s.id} className="list-item">
                   {s.frames > 0 && <img className="thumb" src={imageUrl(s.id, 0)} alt="" loading="lazy" />}
@@ -87,9 +100,9 @@ export default function Substitute({ exercise, lib, inWorkout, hasRoutine, onPic
                   <button className="btn sm" onClick={() => setPreview(s)} aria-label={`Ver como fazer ${s.name}`}>Ver</button>
                 </div>
               ))}
-              {entry && shown.length === 0 && <p className="muted center" style={{ padding: 20 }}>Nenhum substituto com esse equipamento.</p>}
+              {(entry || found) && shown.length === 0 && <p className="muted center" style={{ padding: 20 }}>{found ? 'Nada com esse nome ou equipamento na biblioteca.' : 'Nenhum substituto com esse equipamento.'}</p>}
               {shown.length > 8 && !all && <button className="btn ghost block" onClick={() => setAll(true)}>Ver mais {Math.min(shown.length, 40) - 8} opções</button>}
-              <button className="btn ghost block" style={{ marginTop: 6 }} onClick={onSearch}>Buscar em todos os exercícios</button>
+              <button className="btn ghost block" style={{ marginTop: 6 }} onClick={onSearch}>Buscar nos meus exercícios</button>
             </div>
             {error && <p className="error small" role="alert">{error}</p>}
             {hasRoutine && (

@@ -15,7 +15,8 @@ Toda correção tem duas partes, sempre:
 ## Regras do projeto
 
 - Respostas em português do Brasil.
-- Mudança visual: renderizar (capturas do app real, claro e escuro) e pedir aprovação antes de publicar.
+- Mudança visual: renderizar (capturas do app real) e pedir aprovação antes de publicar.
+- Toda mudança de interface ou design vale para os três tamanhos e os dois temas: conferir sempre em celular (390 px), tablet (820 px) e PC (1280 px), no claro e no escuro, com antes e depois. Não dar por pronto o que foi visto só no celular.
 - Publicar em `main` só com a aprovação explícita do usuário; o trabalho fica num branch até lá.
 - Rodar `npm test` antes de cada commit.
 - Nada de dados de saúde pessoais do usuário em código, commits ou no site público.

@@ -11,7 +11,7 @@ Em ordem. O que está marcado como feito saiu das listas abaixo.
 3. **Hábitos**: rever a função de acompanhar hábitos (registro do dia, metas, sequência, tela de gestão). Levantar o que incomoda antes de desenhar.
 4. **Notificações em um toque**: avisos de check-in da manhã e de checkout da noite feitos no app e na função (falta republicar a função `notify` no Supabase com `supabase/functions/notify.bundle.ts`). Ainda falta: chave pública fixa no app e tela só com "Ativar neste aparelho".
 5. **Rotina, segunda fase**: atalhos na tela inicial (item 39).
-6. **Treino**: equipamentos da academia para as substituições (item 16).
+6. **Treino**: a janela de substituir ganhou busca direta por exercício ou equipamento (feito). O cadastro de equipamentos da academia (item 16) foi descartado: ninguém preencheria.
 
 Fora deste ciclo: abrir o app para outras pessoas (ver "Abrir para outros usuários"). Dados de saúde de terceiros são dados sensíveis pela LGPD e exigem o encarregado de privacidade e orientação jurídica antes de qualquer convite.
 
@@ -69,7 +69,6 @@ no Supabase. Antes de abrir o app para outras pessoas:
 Lista levantada em 01/12/2026. Os números são os da lista original; os que faltam aqui foram escolhidos para implementação.
 
 **Treino**
-- 16. Cadastro dos equipamentos da academia, para as substituições sugerirem só o que existe lá.
 
 **Saúde**
 - 21. Ciclo menstrual.
