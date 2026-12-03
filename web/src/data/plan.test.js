@@ -4,7 +4,8 @@ import { dueReminders, fitBlock, hhmm, layoutColumns, nextFreeSlot, planToIcs } 
 
 test('blocos ficam na grade de 15 minutos e dentro do dia', () => {
   assert.deepEqual(fitBlock({ start: 9 * 60 + 7, dur: 40 }), { start: 9 * 60, dur: 45 });
-  assert.deepEqual(fitBlock({ start: 2 * 60, dur: 5 }), { start: 5 * 60, dur: 15 });
+  assert.deepEqual(fitBlock({ start: 2 * 60, dur: 5 }), { start: 2 * 60, dur: 15 }, 'madrugada também vale');
+  assert.deepEqual(fitBlock({ start: -20, dur: 30 }), { start: 0, dur: 30 });
   assert.deepEqual(fitBlock({ start: 23 * 60 + 50, dur: 60 }), { start: 23 * 60, dur: 60 });
 });
 

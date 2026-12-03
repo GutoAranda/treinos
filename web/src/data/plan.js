@@ -2,7 +2,7 @@
 // Cada bloco: { date: 'AAAA-MM-DD', start: minutos desde 0h, dur: minutos, remind: minutos antes (nulo = sem lembrete) }.
 export const SNAP = 15;
 export const MIN_DUR = 15;
-export const DAY_START = 5 * 60; // a linha do tempo vai das 5h à meia-noite
+export const DAY_START = 0; // a linha do tempo cobre o dia inteiro, da 0h à meia-noite
 export const DAY_END = 24 * 60;
 
 export const snap = (min) => Math.round(min / SNAP) * SNAP;

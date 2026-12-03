@@ -98,11 +98,15 @@ export default function Agenda({ embedded = false, initialDate = null }) {
   const routine = past ? null : routineOn(date);
   const wBlock = prefs && routine && workouts ? workoutBlock({ prefs, routine, today: date, trained: trainedOn(date).length > 0 }) : null;
   const plan = prefs?.todo_plan ?? {};
+  // O que foi concluído nos dias que passaram fica gravado: a agenda desses dias mostra como eles aconteceram.
+  const { data: history } = useLoad('/todos-history?since=2000-01-01');
+  const doneOn = (key) => (history ?? []).filter((t) => t.date === key);
   const rules = prefs?.todo_recurring ?? [];
   // No checkout (embutida), as sobras de hoje também aparecem para serem levadas ao dia seguinte.
   const pool = isToday ? todos.open : past ? [] : [...todos.later.filter((t) => t.date === date), ...(embedded ? todos.open : [])];
   // O que foi concluído hoje continua na agenda, em outra cor: ela mostra como o dia aconteceu.
-  const finished = isToday ? todos.doneToday.filter((t) => plan[t.id]?.date === date) : [];
+  const finished = isToday ? todos.doneToday.filter((t) => plan[t.id]?.date === date) : past ? doneOn(date).filter((t) => plan[t.id]?.date === date) : [];
+  const pastLoose = past ? doneOn(date).filter((t) => plan[t.id]?.date !== date) : [];
   // Próximas vezes das tarefas que se repetem: ainda não existem, aparecem tracejadas.
   const ghostsOn = (key) => (key <= todayKey ? [] : rules.filter((r) => occursOn(r, key) && !todos.later.some((t) => t.date === key && t.text === r.text)));
   const ghosts = ghostsOn(date);
@@ -112,14 +116,14 @@ export default function Agenda({ embedded = false, initialDate = null }) {
     ...(wBlock ? [{ ...wBlock, text: `Treino: ${wBlock.text}`, todo: null, fixed: !isToday, ...(live?.id === 'treino' ? live : {}) }] : []),
     ...trainedOn(date).map((w) => { const d = new Date(w.started_at); return { id: `feito-${w.id}`, workout: true, done: true, href: `#/historico/${w.id}`, todo: null, text: `Treino: ${w.name}`, remind: null, ...fitBlock({ start: d.getHours() * 60 + d.getMinutes(), dur: Math.max(15, Math.round(w.duration_seconds / 60)) }) }; }),
     ...ghosts.filter((r) => r.start != null).map((r) => ({ id: `rep-${r.id}`, ghost: true, fixed: true, todo: null, text: r.text, remind: r.remind ?? null, ...fitBlock({ start: r.start, dur: r.dur ?? 30 }) })),
-  ], [pool, finished.length, workouts, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind, ghosts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  ], [pool, finished.length, history, workouts, plan, date, live, wBlock?.start, wBlock?.dur, wBlock?.remind, ghosts.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const loose = pool.filter((t) => plan[t.id]?.date !== date);
   const looseGhosts = ghosts.filter((r) => r.start == null);
   const columns = useMemo(() => layoutColumns(blocks), [blocks]);
 
   // Quanto há em cada dia (para os pontos da semana e do mês).
   const countOn = (key) => {
-    const own = key === todayKey ? todos.open.length : key < todayKey ? 0 : todos.later.filter((t) => t.date === key).length;
+    const own = key === todayKey ? todos.open.length : key < todayKey ? doneOn(key).length : todos.later.filter((t) => t.date === key).length;
     return { todos: own + ghostsOn(key).length, treino: key < todayKey ? trainedOn(key).length > 0 : !!routineOn(key) };
   };
 
@@ -150,11 +154,15 @@ export default function Agenda({ embedded = false, initialDate = null }) {
   const chipUp = () => { if (press.current) clearTimeout(press.current.timer); };
   const chipClick = (t) => () => { if (press.current?.id === t.id && press.current.fired) { press.current = null; return; } press.current = null; place(t); };
 
-  // Abre a agenda já na hora atual (ou às 8h, nos outros dias).
+  // Abre a agenda já na hora atual (ou às 8h, nos outros dias). Ao trocar de dia, a linha pontilhada
+  // fica no mesmo horário em que estava.
   const ready = !!prefs && todos.loaded;
+  const opened = useRef(false);
   useEffect(() => {
     if (!ready || !scroller.current) return;
-    const at = fitBlock({ start: focus.current ?? (isToday ? now : 8 * 60), dur: 30 }).start;
+    const keep = opened.current && guide != null ? guide : null;
+    opened.current = true;
+    const at = fitBlock({ start: focus.current ?? keep ?? (isToday ? now : 8 * 60), dur: 30 }).start;
     focus.current = null;
     scroller.current.scrollTop = (at - DAY_START) * PX; // a grade tem meia janela de folga em cima: rolagem 0 = início do dia sob a linha
     setGuide(at);
@@ -166,13 +174,14 @@ export default function Agenda({ embedded = false, initialDate = null }) {
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  // Limpa da agenda o que já foi concluído ou descartado.
+  // Limpa da agenda só o que foi descartado (a tarefa não existe mais). As concluídas guardam o horário:
+  // a agenda dos dias que passaram mostra quando cada uma aconteceu.
   useEffect(() => {
-    if (!ready) return;
-    const alive = new Set([...todos.open, ...todos.later, ...todos.doneToday].map((t) => String(t.id)));
+    if (!ready || !history) return;
+    const alive = new Set([...todos.open, ...todos.later, ...todos.doneToday, ...history].map((t) => String(t.id)));
     const stale = Object.keys(plan).filter((id) => !alive.has(id));
     if (stale.length) { const next = { ...plan }; stale.forEach((id) => delete next[id]); savePlan(next); }
-  }, [ready, todos.open.length, todos.later.length, todos.doneToday.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, history, todos.open.length, todos.later.length, todos.doneToday.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (b, mode) => (e) => {
     if (b.fixed || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -296,7 +305,16 @@ export default function Agenda({ embedded = false, initialDate = null }) {
       {!isToday && !embedded && <div><button type="button" className="btn sm" onClick={() => go(todayKey)}>Voltar para hoje</button></div>}
       {embedded && <button type="button" className="btn block" onClick={() => setAdding(true)}><Icon name="adicionar" size={18} />Adicionar tarefa</button>}
 
-      {past ? <p className="muted small">Dia que já passou: a agenda mostra os treinos feitos.</p> : (loose.length > 0 || looseGhosts.length > 0) && (
+      {past ? (
+        <div className="agenda-past">
+          <p className="muted small">{finished.length + pastLoose.length + trainedOn(date).length === 0 ? 'Nada concluído neste dia.' : 'Dia que já passou: o que foi concluído e os treinos feitos.'}</p>
+          {pastLoose.length > 0 && (
+            <div className="agenda-tray" aria-label="Concluídas sem horário">
+              {pastLoose.map((t) => <span key={t.id} className="chip done">✓ {t.text}</span>)}
+            </div>
+          )}
+        </div>
+      ) : (loose.length > 0 || looseGhosts.length > 0) && (
         <div className="agenda-tray" aria-label="Sem horário marcado">
           {loose.map((t) => (
             <button key={t.id} type="button" className="chip" onClick={chipClick(t)} onPointerDown={chipDown(t)} onPointerUp={chipUp} onPointerLeave={chipUp} onPointerCancel={chipUp} onContextMenu={(e) => e.preventDefault()}
@@ -326,7 +344,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
                   aria-label={`Mover ${b.text}, ${hhmm(b.start)} a ${hhmm(b.start + b.dur)}. Arraste, ou use as setas; com Shift, muda a duração.`}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1.4" /><circle cx="11" cy="3" r="1.4" /><circle cx="5" cy="8" r="1.4" /><circle cx="11" cy="8" r="1.4" /><circle cx="5" cy="13" r="1.4" /><circle cx="11" cy="13" r="1.4" /></svg>
                 </button>}
-                <button type="button" className="agenda-body" onClick={() => (b.fixed ? null : b.href ? (window.location.hash = b.href) : b.workout ? startWorkout(b.routine_id) : b.done ? todos.toggle(b.todo) : setEditing(b.id))} aria-label={b.href ? `Ver ${b.text}` : b.workout ? `Iniciar ${b.text}` : b.done ? `${b.text}, concluída. Tocar para reabrir.` : `Ajustar ${b.text}`}>
+                <button type="button" className="agenda-body" onClick={() => (b.fixed ? null : b.href ? (window.location.hash = b.href) : b.workout ? startWorkout(b.routine_id) : b.done ? (past ? null : todos.toggle(b.todo)) : setEditing(b.id))} aria-label={b.href ? `Ver ${b.text}` : b.workout ? `Iniciar ${b.text}` : b.done ? `${b.text}, concluída.${past ? '' : ' Tocar para reabrir.'}` : `Ajustar ${b.text}`}>
                   <b>{b.text}</b>
                   <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.ghost ? ' · ↻ repete' : ''}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.done ? ' · feito' : state === 'late' ? ' · atrasada' : b.workout ? ' · toque para iniciar' : ''}</span>
                 </button>

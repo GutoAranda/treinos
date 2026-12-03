@@ -101,7 +101,9 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange, date =
 export function HabitsToday({ hideWhenEmpty = false, version = 0, onChange, date = null }) {
   const today = date ?? dateKey(new Date());
   const { data: habits, error } = useLoad('/habits', [version]);
-  const { data: logs, reload } = useLoad(`/habit-logs?since=${dateKey(addDays(new Date(), -120))}`, [version]);
+  // Um dia antigo (do Diário) também precisa dos registros dele, não só dos últimos 120 dias.
+  const since = [today, dateKey(addDays(new Date(), -120))].sort()[0];
+  const { data: logs, reload } = useLoad(`/habit-logs?since=${since}`, [version, since]);
   const { data: prefs } = useLoad('/settings', [version]);
   const [err, setErr] = useState('');
   const active = (habits ?? []).filter((h) => h.active);

@@ -328,12 +328,11 @@ export function createStore(db) {
     }],
 
     // ---------- Tarefas ----------
-    // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem no dia seguinte.
+    // Ficam visíveis até serem resolvidas ou descartadas. As resolvidas saem da lista no dia seguinte,
+    // mas continuam gravadas: a agenda dos dias que passaram mostra o que foi feito (ver 'todos-history').
     ['GET', 'todos', async () => {
       const rows = await run(db.from('todos').select('*').order('created_at'));
-      const stale = rows.filter((t) => t.done && t.date < today());
-      for (const t of stale) await run(db.from('todos').delete().eq('id', t.id));
-      const live = rows.filter((t) => !stale.includes(t));
+      const live = rows.filter((t) => !(t.done && t.date < today()));
       // Tarefas que se repetem: cada uma entra uma vez nos dias da semana marcados.
       const prefs = await settings();
       const due = (prefs.todo_recurring ?? []).filter((r) => ruleDue(r, today()));
@@ -357,6 +356,8 @@ export function createStore(db) {
       }
       return live;
     }],
+    // Concluídas em dias anteriores, a partir de 'since' (a data de cada uma é o dia em que foi concluída).
+    ['GET', 'todos-history', async ({ query }) => (await run(db.from('todos').select('*').eq('done', true).gte('date', cleanDate(query.get('since'))).order('created_at'))).filter((t) => t.date < today())],
     ['POST', 'todos', ({ body }) => run(db.from('todos').insert({ text: cleanTodoText(body.text), date: cleanDate(body.date ?? today()), done: false }).select().single())],
     ['PUT', 'todos/:id', async ({ id, body }) => {
       const patch = {};

@@ -583,3 +583,20 @@ test('treinos antigos: o que a rotina previa e não foi feito é marcado uma ún
   assert.deepEqual(w.exercises.map((x) => [x.name, x.sets.length, (x.missed ?? []).length]), [['Antigo Um', 2, 1], ['Antigo substituto', 2, 0], ['Antigo Três', 0, 2]]);
   assert.deepEqual(await api('/workouts/backfill-missed', { method: 'POST' }), { updated: 0, skipped: true }, 'não roda de novo');
 });
+
+test('tarefas concluídas em dias anteriores ficam gravadas e saem só da lista', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const d = new Date();
+  const key = (off) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + off); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const t = await api('/todos', POST({ text: 'Pagar a conta', date: key(0) }));
+  await api(`/todos/${t.id}`, PUT({ done: true }));
+  assert.equal((await api('/todos')).length, 1, 'concluída hoje continua na lista de hoje');
+  const store = createFakeDb(seed());
+  const api2 = createStore(store);
+  const old = await api2('/todos', POST({ text: 'Levar o carro', date: key(-1) }));
+  await api2(`/todos/${old.id}`, PUT({ done: true }));
+  await api2(`/todos/${old.id}`, PUT({ date: key(-1) }));
+  assert.deepEqual((await api2('/todos')).map((x) => x.id), [], 'sai da lista do dia');
+  assert.deepEqual((await api2('/todos')).length, 0, 'e não é apagada ao recarregar');
+  assert.deepEqual((await api2(`/todos-history?since=${key(-7)}`)).map((x) => [x.text, x.date]), [['Levar o carro', key(-1)]]);
+});
