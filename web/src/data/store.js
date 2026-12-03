@@ -327,14 +327,14 @@ export function createStore(db) {
       return saveDay(c.date, { wake_feeling: c.wake_feeling, checkin_at: new Date().toISOString() });
     }],
 
-    // ---------- Pendências ----------
+    // ---------- Tarefas ----------
     // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem no dia seguinte.
     ['GET', 'todos', async () => {
       const rows = await run(db.from('todos').select('*').order('created_at'));
       const stale = rows.filter((t) => t.done && t.date < today());
       for (const t of stale) await run(db.from('todos').delete().eq('id', t.id));
       const live = rows.filter((t) => !stale.includes(t));
-      // Pendências que se repetem: cada uma entra uma vez nos dias da semana marcados.
+      // Tarefas que se repetem: cada uma entra uma vez nos dias da semana marcados.
       const prefs = await settings();
       const due = (prefs.todo_recurring ?? []).filter((r) => ruleDue(r, today()));
       if (due.length) {
@@ -349,7 +349,7 @@ export function createStore(db) {
           }
           const made = await run(db.from('todos').insert({ text: cleanTodoText(r.text), date: today(), done: false }).select().single());
           live.push(made);
-          // Repetição com horário fixo: a pendência já nasce no lugar certo da agenda.
+          // Repetição com horário fixo: a tarefa já nasce no lugar certo da agenda.
           if (Number.isFinite(r.start)) planned[made.id] = { date: today(), start: r.start, dur: r.dur ?? 30, remind: 'remind' in r ? r.remind : DEFAULT_REMIND };
         }
         const ids = new Set(due.map((r) => r.id));

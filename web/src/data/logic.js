@@ -190,9 +190,9 @@ export const SETTINGS_DEFAULTS = {
   cycle: null, // { preset, start: segunda-feira da 1ª semana }
   profile: { name: '', birth: '', figure: 'male' }, // figure: desenho do mapa muscular
   todo_recurring: [], // [{ id, text, days: [0..6], last: 'AAAA-MM-DD' }]
-  todo_plan: {}, // { [id da pendência]: { date, start, dur, remind } } (agenda do dia)
-  todo_order: [], // ids das pendências na ordem escolhida
-  todo_star: [], // ids das pendências marcadas como prioridade
+  todo_plan: {}, // { [id da tarefa]: { date, start, dur, remind } } (agenda do dia)
+  todo_order: [], // ids das tarefas na ordem escolhida
+  todo_star: [], // ids das tarefas marcadas como prioridade
   missed_backfilled: false, // os treinos antigos já foram comparados com as rotinas para marcar o que ficou sem fazer
   week_notes: {}, // { [segunda-feira da semana]: intenção escrita na revisão }
   med_stock: {}, // { [id da medicação]: { count, per_dose, at } }
@@ -369,7 +369,7 @@ export function cleanCheckin(body) {
 
 export function cleanTodoText(text) {
   const out = str(text, 200);
-  if (!out) throw new AppError(400, 'Escreva a pendência.');
+  if (!out) throw new AppError(400, 'Escreva a tarefa.');
   return out;
 }
 
@@ -592,11 +592,11 @@ export function activityAggregator() {
 }
 
 /**
- * Uma pendência que se repete deve entrar hoje?
+ * Uma tarefa que se repete deve entrar hoje?
  * - semanal (padrão): nos dias da semana marcados em `days`, só no próprio dia;
  * - quinzenal (freq 'biweekly'): a cada 14 dias a partir de `anchor`;
  * - mensal (freq 'monthly'): no dia `day` de cada mês (em meses mais curtos, no último dia).
- * Quinzenal e mensal recuperam o dia perdido: se o app não foi aberto na data, a pendência entra na abertura seguinte.
+ * Quinzenal e mensal recuperam o dia perdido: se o app não foi aberto na data, a tarefa entra na abertura seguinte.
  * `last` é a última data em que a regra gerou (ou em que foi criada).
  */
 export function ruleDue(rule, todayKey) {

@@ -127,9 +127,9 @@ export default function Week() {
       )}
 
       {current && (
-        <section className="card stack tight" aria-label="Pendências abertas">
-          <h2>Pendências</h2>
-          <p className="small">{todos.open.length + todos.later.length === 0 ? 'Nenhuma pendência aberta.' : `${todos.open.length + todos.later.length} em aberto: ${[...todos.open, ...todos.later].slice(0, 5).map((t) => t.text).join(' · ')}${todos.open.length + todos.later.length > 5 ? '…' : ''}`}</p>
+        <section className="card stack tight" aria-label="Tarefas abertas">
+          <h2>Tarefas</h2>
+          <p className="small">{todos.open.length + todos.later.length === 0 ? 'Nenhuma tarefa aberta.' : `${todos.open.length + todos.later.length} em aberto: ${[...todos.open, ...todos.later].slice(0, 5).map((t) => t.text).join(' · ')}${todos.open.length + todos.later.length > 5 ? '…' : ''}`}</p>
         </section>
       )}
 

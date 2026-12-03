@@ -384,7 +384,7 @@ test('plano de treino: atualiza rotinas de mesmo nome e completa preferências s
   assert.deepEqual((await api('/schedule')).map((s) => [s.weekday, s.routine_name]), [[1, 'Treino A']]);
 });
 
-test('check-in da manhã, checkout da noite e pendências', async () => {
+test('check-in da manhã, checkout da noite e tarefas', async () => {
   const api = createStore(createFakeDb(seed()));
   const d = new Date();
   const day = (off) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + off); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -410,7 +410,7 @@ test('check-in da manhã, checkout da noite e pendências', async () => {
   await api('/checkin', POST({ date: today, wake_feeling: 0 }));
   assert.equal((await api('/sleep'))[0].hours, 6);
 
-  // pendências
+  // tarefas
   await rejects(api('/todos', POST({ text: '  ' })), 400);
   const old = await api('/todos', POST({ text: 'Resolvida ontem', date: day(-1) }));
   const kept = await api('/todos', POST({ text: 'Ligar para o contador', date: day(-1) }));
@@ -458,7 +458,7 @@ test('importação de atividade: grava por dia e não troca um peso registrado �
   assert.deepEqual((await api('/measurements')).map((m) => [m.date, m.weight_kg]), [['2026-11-29', 81], ['2026-11-30', 80]]);
 });
 
-test('pendência que se repete com horário fixo já nasce na agenda', async () => {
+test('tarefa que se repete com horário fixo já nasce na agenda', async () => {
   const api = createStore(createFakeDb(seed()));
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

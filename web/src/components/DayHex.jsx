@@ -4,7 +4,7 @@ import { LIVRE } from '../data/dayfaces.js';
 const V = [0, 1, 2, 3, 4, 5].map((k) => { const a = ((-90 + 60 * k) * Math.PI) / 180; return [50 + 46 * Math.cos(a), 50 + 46 * Math.sin(a)]; });
 const face = (i) => `M50 50L${V[i].join(' ')}L${V[(i + 1) % 6].join(' ')}L${V[(i + 2) % 6].join(' ')}Z`;
 const FACES = [['rotina', 4, 'var(--rotina)', 'var(--rotina-soft)'], ['mente', 0, 'var(--mente)', 'var(--mente-soft)'], ['corpo', 2, 'var(--treino)', 'var(--treino-soft)']];
-const NAME = { rotina: 'rotina', mente: 'mente', corpo: 'corpo' };
+const NAME = { rotina: 'rotina', mente: 'saúde', corpo: 'corpo' };
 const pct = (v) => (v === LIVRE ? 'livre' : `${Math.round(v * 100)}%`);
 
 /** O dia como o símbolo da marca: cada face se preenche conforme a área avança. */

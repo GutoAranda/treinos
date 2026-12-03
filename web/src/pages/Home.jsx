@@ -113,7 +113,7 @@ export default function Home() {
   const inDone = !!dayLog?.checkin_at;
   const outDone = !!entry;
 
-  // Pendências e agenda
+  // Tarefas e agenda
   const plan = prefs?.todo_plan ?? {};
   const blocks = todos.open.filter((t) => plan[t.id]?.date === todayKey).map((t) => ({ id: t.id, text: t.text, start: plan[t.id].start, dur: plan[t.id].dur }));
   const todoTotal = todos.open.length + todos.doneToday.length;
@@ -144,7 +144,7 @@ export default function Home() {
   if (measure.due) items.push({ key: 'measure', level: 'info', title: 'Hora de um novo registro de medidas e fotos', text: measure.last == null ? 'Você ainda não fez nenhum registro.' : `O último foi há ${measure.last} dias.`, actions: [{ label: 'Registrar agora', href: '#/saude/medidas/novo' }] });
   if ([0, 1].includes(today.getDay())) items.push({ key: 'week', level: 'info', title: 'Revisão da semana', text: 'Como foi a semana e o que você quer para a próxima.', actions: [{ label: 'Abrir a revisão', href: '#/semana' }] });
   // Itens reservados (libido, segurança) ficam só na aba Saúde: a tela inicial pode ser vista por outras pessoas.
-  for (const s of rows ? attentionSignals(rows).filter((x) => !x.private) : []) items.push({ ...s, actions: [{ label: 'Ver em Mente', href: '#/saude' }] });
+  for (const s of rows ? attentionSignals(rows).filter((x) => !x.private) : []) items.push({ ...s, actions: [{ label: 'Ver em Saúde', href: '#/saude' }] });
   for (const m of activeMeds) { const st = stockLeft(m, prefs?.med_stock?.[m.id], medLogs ?? []); if (st?.low) items.push({ key: `stock-${m.id}`, level: st.days <= 2 ? 'alert' : 'warn', title: `${m.name}: estoque para ${st.days} ${st.days === 1 ? 'dia' : 'dias'}`, text: 'Vale providenciar a reposição.', actions: [{ label: 'Ver medicações', href: '#/saude/medicacoes' }] }); }
   // Checkout de ontem que ficou sem resposta: lembra até o fim do dia seguinte.
   const yesterday = dateKey(addDays(today, -1));
@@ -221,7 +221,7 @@ export default function Home() {
                 return <span key={key} className={`${key === todayKey ? 'today' : ''}${future ? ' future' : ''}`}><DayHex faces={ready ? (future ? dayFaces({ rotina: { done: 0, total: 1 }, mente: { done: 0, total: 1 }, corpo: { planned: !!planned[d.getDay()], trained: false } }) : facesOn(d)) : { rotina: 0, mente: 0, corpo: 0 }} size={34} label={false} />{WEEKDAYS[d.getDay()][0]}</span>;
               })}
             </div>
-            <p className="legend small muted"><i className="lg-rotina" />rotina <i className="lg-mente" />mente <i className="lg-corpo" />corpo <i className="lg-livre" />livre ou descanso</p>
+            <p className="legend small muted"><i className="lg-rotina" />rotina <i className="lg-mente" />saúde <i className="lg-corpo" />corpo <i className="lg-livre" />livre ou descanso</p>
           </a>
         </div>
 
@@ -232,7 +232,7 @@ export default function Home() {
             <span className="muted small">{trained ? 'hoje' : 'treinos na semana'}{!trained && (routine && !skipped ? (tone === 'treino' ? '' : ` · hoje: ${routine.name.split(/\s*[·—–]\s*/)[0]}`) : ' · hoje é descanso')}</span>
           </a>
           <a className="area area-mente" href="#/saude">
-            <span className="area-name"><i />Mente</span>
+            <span className="area-name"><i />Saúde</span>
             <div className="area-stats">
               <span><b className="tabnum">{sleepShown != null ? `${fmtHours(sleepShown)} h` : '—'}</b><span className="muted small">{sleepHours != null ? 'de sono' : 'último sono'}</span></span>
               {doses.length > 0 && <span><b className="tabnum">{dosesDone} de {doses.length}</b><span className="muted small">{nextDose ? `doses · próxima ${nextDose.slot}` : 'doses em dia'}</span></span>}
@@ -242,7 +242,7 @@ export default function Home() {
             <span className="area-name"><i />Rotina</span>
             <div className="area-stats">
               {activeHabits.length > 0 && <span><b className="tabnum">{habitsDone} de {activeHabits.length}</b><span className="muted small">hábitos</span></span>}
-              <span><b className="tabnum">{todoTotal ? `${todos.doneToday.length} de ${todoTotal}` : 'Nenhuma'}</b><span className="muted small">pendências</span></span>
+              <span><b className="tabnum">{todoTotal ? `${todos.doneToday.length} de ${todoTotal}` : 'Nenhuma'}</b><span className="muted small">tarefas</span></span>
               {nextBlock && <span><b className="tabnum">{hhmm(nextBlock.start)}</b><span className="muted small truncate">{nextBlock.text}</span></span>}
             </div>
           </a>

@@ -16,9 +16,9 @@ test('próxima ação segue a ordem do dia', () => {
   assert.equal(nextAction({ ...base, now: at(9, 10), inDone: true }).label, 'Às 09:30', 'começa em até 30 min: já aparece');
   assert.equal(kind({ ...base, now: at(10, 20), inDone: true }), 'dose', 'sem atividade agora, a dose atrasada aparece');
   assert.equal(kind({ ...base, doses: [], now: at(10, 20), inDone: true }), 'workout');
-  assert.equal(nextAction({ ...base, doses: [], now: at(10, 20), inDone: true, trained: true }).id, 9, 'pendência sem horário');
+  assert.equal(nextAction({ ...base, doses: [], now: at(10, 20), inDone: true, trained: true }).id, 9, 'tarefa sem horário');
   assert.equal(kind({ ...base, doses: [], blocks: [], now: at(18), inDone: true }), 'workout', 'à noite, o treino ainda não feito vem antes do checkout');
-  assert.equal(kind({ ...base, doses: [], blocks: [], now: at(18), inDone: true, trained: true }), 'todo', 'pendências também vêm antes');
+  assert.equal(kind({ ...base, doses: [], blocks: [], now: at(18), inDone: true, trained: true }), 'todo', 'tarefas também vêm antes');
   assert.equal(kind({ doses: [], blocks: [], now: at(18), inDone: true }), 'checkout', 'nada mais para hoje: checkout');
   assert.equal(kind({ blocks: [{ id: 3, text: 'Jantar', start: at(20), dur: 60 }], now: at(18), inDone: true }), 'done', 'compromisso mais tarde: o checkout espera');
   assert.equal(kind({ doses: [{ label: 'C', time: at(22), taken: false }], now: at(18), inDone: true }), 'done', 'dose mais tarde: o checkout espera');
@@ -41,7 +41,7 @@ test('treino com horário é um compromisso: só vira a ação do momento na sua
 
   const blocks = [{ id: 1, text: 'Relatório', start: at(11, 30), dur: 60 }];
   const ctx = { inDone: true, blocks, todos: [{ id: 9, text: 'Comprar presente' }], plan: { routine_id: 5, name: 'B' }, workout: set };
-  assert.equal(nextAction({ ...ctx, now: at(9) }).kind, 'todo', 'de manhã o treino não se sobrepõe: aparece a pendência');
+  assert.equal(nextAction({ ...ctx, now: at(9) }).kind, 'todo', 'de manhã o treino não se sobrepõe: aparece a tarefa');
   assert.equal(nextAction({ ...ctx, now: at(9) }).next, 'Depois: Relatório às 11:30');
   assert.equal(nextAction({ ...ctx, now: at(11, 40) }).kind, 'block', 'compromisso em curso vem antes');
   const w = nextAction({ ...ctx, now: at(11, 45), blocks: [] });

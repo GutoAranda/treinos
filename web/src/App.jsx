@@ -31,14 +31,14 @@ const ICONS = {
 const TABS = [
   ['', 'Hoje', 'hoje'],
   ['rotinas', 'Treino', 'treino'],
-  ['saude', 'Mente', 'mente'],
+  ['saude', 'Saúde', 'mente'],
   ['agenda', 'Rotina', 'rotina'],
 ];
 // Abas internas de cada seção: aparecem no topo das telas de lista, não nas de detalhe.
 const SECTIONS = {
   rotinas: [['rotinas', 'Rotinas'], ['progresso', 'Progresso'], ['saude/medidas', 'Corpo']],
   saude: [['saude', 'Diário'], ['saude/sono', 'Sono'], ['saude/medicacoes', 'Medicações'], ['saude/relatorio', 'Relatório']],
-  agenda: [['agenda', 'Agenda'], ['pendencias', 'Pendências'], ['saude/habitos', 'Hábitos'], ['semana', 'Semana']],
+  agenda: [['agenda', 'Agenda'], ['pendencias', 'Tarefas'], ['saude/habitos', 'Hábitos'], ['semana', 'Semana']],
 };
 
 const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);

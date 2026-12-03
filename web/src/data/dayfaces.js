@@ -8,7 +8,7 @@ const share = (done, total) => (total > 0 ? Math.min(1, done / total) : LIVRE);
 
 /**
  * @param {object} d
- * @param {{done:number,total:number}} d.rotina hábitos do dia e pendências com prazo para hoje
+ * @param {{done:number,total:number}} d.rotina hábitos do dia e tarefas com prazo para hoje
  * @param {{done:number,total:number}} d.mente check-in, checkout e doses do dia
  * @param {{planned:boolean,trained:boolean}} d.corpo treino previsto e feito
  */

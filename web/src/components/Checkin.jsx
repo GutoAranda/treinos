@@ -58,10 +58,10 @@ function Options({ label, options, value, onPick }) {
 
 /**
  * Fluxo guiado, uma pergunta por tela, com voltar e avançar.
- * mode 'in': check-in da manhã (sono, como acordou, pendências de hoje, medicações).
- * mode 'out': checkout da noite (humor e o dia, pendências para amanhã, medicações e hábitos, anotação).
+ * mode 'in': check-in da manhã (sono, como acordou, tarefas de hoje, medicações).
+ * mode 'out': checkout da noite (humor e o dia, tarefas para amanhã, medicações e hábitos, anotação).
  * Tocar em uma opção já leva à próxima pergunta. As respostas só são gravadas ao concluir;
- * pendências, medicações e hábitos valem na hora, como no resto do app.
+ * tarefas, medicações e hábitos valem na hora, como no resto do app.
  */
 function Flow({ mode, date, initial, lastSleep, onClose, onSaved }) {
   const morning = mode === 'in';

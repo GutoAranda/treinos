@@ -67,7 +67,7 @@ export function MedsToday({ hideWhenEmpty = false, version = 0, onChange, date =
         {slots.length > 0 && <span className={`tag tabnum${taken === slots.length ? ' ok' : ''}`}>{taken}/{slots.length} tomadas</span>}
       </div>
       {(error || err) && <p className="error small">{error?.message || err}</p>}
-      {meds && active.length === 0 && <p className="muted small">Nenhuma medicação ativa. Cadastre em Mente → Medicações.</p>}
+      {meds && active.length === 0 && <p className="muted small">Nenhuma medicação ativa. Cadastre em Saúde → Medicações.</p>}
       <div className="list">
         {slots.map(({ m, t, log }) => (
           <button key={`${m.id}-${t}`} className="list-item" aria-pressed={!!log} disabled={!logs}

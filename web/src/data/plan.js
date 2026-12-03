@@ -1,4 +1,4 @@
-// Agenda do dia: pendências colocadas em horários, como em um calendário.
+// Agenda do dia: tarefas colocadas em horários, como em um calendário.
 // Cada bloco: { date: 'AAAA-MM-DD', start: minutos desde 0h, dur: minutos, remind: minutos antes (nulo = sem lembrete) }.
 export const SNAP = 15;
 export const MIN_DUR = 15;

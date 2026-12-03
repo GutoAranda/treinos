@@ -564,7 +564,7 @@ export default function Health({ tab = '', sub = null }) {
   return (
     <>
       <header className="stack tight">
-        <h1>{{ '': 'Mente', sono: 'Sono', medicacoes: 'Medicações', habitos: 'Hábitos', medidas: 'Corpo' }[current]}</h1>
+        <h1>{{ '': 'Saúde', sono: 'Sono', medicacoes: 'Medicações', habitos: 'Hábitos', medidas: 'Corpo' }[current]}</h1>
       </header>
 
       {current === '' && (

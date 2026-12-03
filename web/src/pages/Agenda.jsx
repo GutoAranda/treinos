@@ -22,7 +22,7 @@ function download(name, text) {
   URL.revokeObjectURL(a.href);
 }
 
-/** Agenda do dia: as pendências em uma linha do tempo. Arraste pela alça para mudar o horário e pela borda de baixo para esticar. */
+/** Agenda do dia: as tarefas em uma linha do tempo. Arraste pela alça para mudar o horário e pela borda de baixo para esticar. */
 /** Folha para marcar algo em qualquer dia: o que é, o dia e o horário (lembrete de 10 min por padrão). */
 function AddSheet({ date, at, min, onAdd, onClose }) {
   const [text, setText] = useState('');
@@ -64,7 +64,7 @@ const atNoon = (key) => new Date(`${key}T12:00`);
 const DOW_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 /**
- * Agenda: qualquer dia, por semana ou por mês. No dia escolhido, as pendências numa linha do tempo:
+ * Agenda: qualquer dia, por semana ou por mês. No dia escolhido, as tarefas numa linha do tempo:
  * arraste pela alça para mudar o horário e pela borda de baixo para esticar.
  */
 export default function Agenda({ embedded = false, initialDate = null }) {
@@ -100,7 +100,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
   const pool = isToday ? todos.open : past ? [] : [...todos.later.filter((t) => t.date === date), ...(embedded ? todos.open : [])];
   // O que foi concluído hoje continua na agenda, em outra cor: ela mostra como o dia aconteceu.
   const finished = isToday ? todos.doneToday.filter((t) => plan[t.id]?.date === date) : [];
-  // Próximas vezes das pendências que se repetem: ainda não existem, aparecem tracejadas.
+  // Próximas vezes das tarefas que se repetem: ainda não existem, aparecem tracejadas.
   const ghostsOn = (key) => (key <= todayKey ? [] : rules.filter((r) => occursOn(r, key) && !todos.later.some((t) => t.date === key && t.text === r.text)));
   const ghosts = ghostsOn(date);
   const blocks = useMemo(() => [
@@ -225,7 +225,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
   const cells = Array.from({ length: Math.ceil((lead + daysIn) / 7) * 7 }, (_, i) => { const n = i - lead + 1; return n >= 1 && n <= daysIn ? `${month}-${String(n).padStart(2, '0')}` : null; });
   const shiftMonth = (k) => { const d = new Date(my, mm - 1 + k, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); };
   const dots = (key) => { const c = countOn(key); return <span className="ag-dots" aria-hidden="true">{c.todos > 0 && <i className="d-rotina" />}{c.todos > 2 && <i className="d-rotina" />}{c.treino && <i className="d-treino" />}</span>; };
-  // Próximos 14 dias: pendências com data, repetições e treinos previstos.
+  // Próximos 14 dias: tarefas com data, repetições e treinos previstos.
   const upcoming = Array.from({ length: 14 }, (_, i) => keyOf(addDays(new Date(), i + 1))).flatMap((key) => [
     ...todos.later.filter((t) => t.date === key).map((t) => ({ key: `t${t.id}`, date: key, text: t.text, at: plan[t.id]?.date === key ? plan[t.id].start : null, kind: 'rotina', todo: t })),
     ...ghostsOn(key).map((r) => ({ key: `r${r.id}${key}`, date: key, text: r.text, at: r.start ?? null, kind: 'rotina', rep: true })),
@@ -259,7 +259,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
                 ? <button key={key} type="button" className={`ag-day${key === todayKey ? ' today' : ''}${key === date ? ' on' : ''}${key < todayKey ? ' past' : ''}`} onClick={() => go(key)} aria-label={atNoon(key).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}><b>{Number(key.slice(8))}</b>{dots(key)}</button>
                 : <span key={`x${i}`} />))}
             </div>
-            <p className="legend small muted"><i className="lg-rotina" />compromissos e pendências <i className="lg-corpo" />treino</p>
+            <p className="legend small muted"><i className="lg-rotina" />compromissos e tarefas <i className="lg-corpo" />treino</p>
           </section>
           <section className="card stack tight" aria-label="Próximos dias">
             <h2>Próximos dias</h2>
@@ -342,7 +342,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
       <ul className="legend agenda-legend" aria-label="Cores da agenda">
         <li><i className="k-todo" />a fazer</li><li><i className="k-now" />agora</li><li><i className="k-late" />atrasada</li><li><i className="k-done" />concluída</li><li><i className="k-ghost" />vai se repetir</li>
       </ul>
-      <p className="muted small">Toque em “Adicionar” para marcar algo em qualquer dia. Uma pendência sem horário aparece no topo: toque nela para colocá-la na linha pontilhada, ou segure para manter o horário que ela tinha. Arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
+      <p className="muted small">Toque em “Adicionar” para marcar algo em qualquer dia. Uma tarefa sem horário aparece no topo: toque nela para colocá-la na linha pontilhada, ou segure para manter o horário que ela tinha. Arraste pela alça para mudar o horário e pela borda de baixo para esticar.</p>
       <div><button className="btn sm" disabled={blocks.length === 0} onClick={() => download(`agenda-${date}.ics`, planToIcs(date, blocks.filter((b) => !b.done && !b.ghost)))}>Levar para o calendário do celular</button></div>
       </>)}
       </>

@@ -6,10 +6,10 @@ import { fitBlock, fromHhmm, hhmm, nextFreeSlot } from '../data/plan.js';
 import Icon from './Icon.jsx';
 import { DEFAULT_REMIND } from '../data/logic.js';
 
-// Pendências: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
+// Tarefas: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
 // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem na virada do dia.
 
-/** Lista viva das pendências, separada em "para hoje" e "para amanhã", com as ações de alterar. */
+/** Lista viva das tarefas, separada em "para hoje" e "para amanhã", com as ações de alterar. */
 export function useTodos() {
   const { data, error } = useLoad('/todos');
   const today = dateKey(new Date());
@@ -21,7 +21,7 @@ export function useTodos() {
   const all = [...(data ?? [])].sort((a, b) => rank(a) - rank(b));
   const stars = new Set(prefs?.todo_star ?? []);
   const savePrefs = (patch) => api('/settings', { method: 'PUT', body: patch });
-  // Toda tela que mostra pendências escuta este aviso e se atualiza.
+  // Toda tela que mostra tarefas escuta este aviso e se atualiza.
   const changed = () => window.dispatchEvent(new Event('treinos:data'));
   const run = async (fn) => { await fn(); changed(); };
   return {
@@ -33,9 +33,9 @@ export function useTodos() {
     /** Abertas guardadas para depois de hoje. */
     later: all.filter((t) => !t.done && t.date > today),
     add: (text, forTomorrow = false) => run(() => api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } })),
-    /** Cria a pendência numa data qualquer (hoje ou depois). */
+    /** Cria a tarefa numa data qualquer (hoje ou depois). */
     addOn: (text, date) => run(() => api('/todos', { method: 'POST', body: { text, date: date < today ? today : date } })),
-    /** Cria (ou leva) uma pendência para um dia, já com horário na agenda (ou sem, se start for nulo). */
+    /** Cria (ou leva) uma tarefa para um dia, já com horário na agenda (ou sem, se start for nulo). */
     schedule: (t, date, start) => run(async () => {
       const item = t.id ? t : await api('/todos', { method: 'POST', body: { text: t.text, date } });
       if (t.id && t.date !== date) await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
@@ -43,7 +43,7 @@ export function useTodos() {
       if (start == null) delete plan[item.id]; else plan[item.id] = { date, start, dur: plan[item.id]?.dur ?? 30, remind: plan[item.id]?.remind ?? DEFAULT_REMIND };
       await savePrefs({ todo_plan: plan });
     }),
-    /** Leva a pendência para outra data; o horário na agenda vai junto. */
+    /** Leva a tarefa para outra data; o horário na agenda vai junto. */
     moveTo: (t, date) => run(async () => {
       await api(`/todos/${t.id}`, { method: 'PUT', body: { date } });
       const block = prefs?.todo_plan?.[t.id];
@@ -54,12 +54,12 @@ export function useTodos() {
     isStar: (t) => stars.has(t.id),
     recurring: prefs?.todo_recurring ?? [],
     plan: prefs?.todo_plan ?? {},
-    /** Regra de repetição desta pendência (a ligação é pelo texto), ou nulo. */
+    /** Regra de repetição desta tarefa (a ligação é pelo texto), ou nulo. */
     ruleOf: (t) => (prefs?.todo_recurring ?? []).find((r) => r.text === t.text) ?? null,
-    /** Liga, altera ou desliga (rule = null) a repetição de uma pendência. */
+    /** Liga, altera ou desliga (rule = null) a repetição de uma tarefa. */
     setRule: (t, rule) => run(() => {
       const list = (prefs?.todo_recurring ?? []).filter((r) => r.text !== t.text);
-      // `last` = hoje: a pendência de hoje já existe, a próxima nasce no próximo dia marcado.
+      // `last` = hoje: a tarefa de hoje já existe, a próxima nasce no próximo dia marcado.
       return savePrefs({ todo_recurring: rule ? [...list, { id: Date.now(), last: today, ...rule, text: t.text }] : list });
     }),
     /** Horário na agenda (ou nulo para tirar). */
@@ -68,7 +68,7 @@ export function useTodos() {
       if (block) next[t.id] = { date: t.date > today ? t.date : today, remind: DEFAULT_REMIND, ...block }; else delete next[t.id];
       return savePrefs({ todo_plan: next });
     }),
-    /** Muda o texto; se a pendência se repete, a regra acompanha. */
+    /** Muda o texto; se a tarefa se repete, a regra acompanha. */
     rename: (t, text) => run(async () => {
       const clean = text.trim().slice(0, 200);
       if (!clean || clean === t.text) return;
@@ -86,7 +86,7 @@ export function useTodos() {
   };
 }
 
-/** Campo de uma linha para acrescentar uma pendência; Enter confirma. */
+/** Campo de uma linha para acrescentar uma tarefa; Enter confirma. */
 export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = false }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -97,7 +97,7 @@ export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = fal
   };
   return (
     <form className="todo-add" onSubmit={submit}>
-      <input type="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={placeholder} aria-label="Nova pendência" autoFocus={autoFocus} enterKeyHint="done" />
+      <input type="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={placeholder} aria-label="Nova tarefa" autoFocus={autoFocus} enterKeyHint="done" />
       <button className="btn" type="submit" disabled={!text.trim()}>Adicionar</button>
       {error && <p className="error small" role="alert">{error}</p>}
     </form>
@@ -195,12 +195,12 @@ const WORK = [1, 2, 3, 4, 5];
 const same = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const repeatKind = (rule) => (!rule ? 'none' : rule.freq === 'biweekly' ? 'biweekly' : rule.freq === 'monthly' ? 'monthly' : same(rule.days ?? [], EVERY) ? 'daily' : same(rule.days ?? [], WORK) ? 'work' : 'custom');
 const weekdayOf = (key) => DOW.find(([d]) => d === new Date(`${key}T12:00`).getDay())?.[2] ?? '';
-/** Resumo da repetição em palavras, para a linha da pendência. */
+/** Resumo da repetição em palavras, para a linha da tarefa. */
 export const repeatLabel = (rule) => (!rule ? '' : rule.freq === 'biweekly' ? `a cada 2 semanas, ${weekdayOf(rule.anchor)}` : rule.freq === 'monthly' ? `todo dia ${rule.day}` : same(rule.days, EVERY) ? 'todo dia' : same(rule.days, WORK) ? 'dias úteis' : DOW.filter(([d]) => rule.days.includes(d)).map(([, , n]) => n.slice(0, 3)).join(', '));
 const REMIND = [[null, 'Sem lembrete'], [0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes']];
 
 /**
- * Detalhes de uma pendência: texto, prioridade, horário e repetição.
+ * Detalhes de uma tarefa: texto, prioridade, horário e repetição.
  * A repetição é do próprio item: depois de concluída, ela volta sozinha no próximo dia marcado.
  */
 export function TodoSheet({ todo, todos, onClose }) {
@@ -228,7 +228,7 @@ export function TodoSheet({ todo, todos, onClose }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" style={{ height: 'auto', maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Detalhes de ${todo.text}`}>
-        <div className="row between"><h2>Pendência</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
+        <div className="row between"><h2>Tarefa</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button></div>
         <label className="field">O que é
           <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onBlur={() => todos.rename(todo, text)} />
         </label>
@@ -307,7 +307,7 @@ export function TodoSheet({ todo, todos, onClose }) {
   );
 }
 
-/** Lista de pendências de hoje: marcar, ordenar e abrir os detalhes de cada uma. */
+/** Lista de tarefas de hoje: marcar, ordenar e abrir os detalhes de cada uma. */
 export function TodosToday({ page = false }) {
   const todos = useTodos();
   const [openId, setOpenId] = useState(null);
@@ -331,7 +331,7 @@ export function TodosToday({ page = false }) {
     </div>
   );
   return (
-    <section className={page ? 'stack' : 'card stack tight'} aria-label="Pendências de hoje">
+    <section className={page ? 'stack' : 'card stack tight'} aria-label="Tarefas de hoje">
       <div className={page ? 'card stack tight' : 'stack tight'}>
         <div className="card-title">
           <h2>Para hoje</h2>
@@ -339,11 +339,11 @@ export function TodosToday({ page = false }) {
         </div>
         {todos.error && <p className="error small" role="alert">{todos.error.message}</p>}
         {todos.loaded && total === 0 && <p className="muted small">Nada pendente. O que você anotar no checkout da noite aparece aqui no dia seguinte.</p>}
-        <SortList items={todos.open} keyOf={(t) => t.id} label="pendência" className="todo-sort" onMove={(from, to) => todos.move(todos.open, from, to)}
+        <SortList items={todos.open} keyOf={(t) => t.id} label="tarefa" className="todo-sort" onMove={(from, to) => todos.move(todos.open, from, to)}
           renderItem={(t, i, handle) => row(t, todos.open.length > 1 ? handle : null)} />
         <TodoList items={todos.doneToday} onToggle={todos.toggle} />
         <TodoAdd onAdd={(text) => todos.add(text)} placeholder="Acrescentar para hoje…" />
-        {todos.open.length > 0 && <p className="muted small">Toque em uma pendência para dar horário, lembrete, prioridade ou fazê-la repetir.</p>}
+        {todos.open.length > 0 && <p className="muted small">Toque em uma tarefa para dar horário, lembrete, prioridade ou fazê-la repetir.</p>}
       </div>
       {todos.later.length > 0 && (
         <div className={page ? 'card stack tight' : 'stack tight'}>
