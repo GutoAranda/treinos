@@ -1167,12 +1167,12 @@ body:has(.shell.focus) { background: #3C4047; }
 /* Legenda na mesma direção do gesto: esquerda sai, centro fica para o dia seguinte, direita foi feito. */
 .lo-legend { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 0.9rem var(--display); }
 .lo-legend span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; }
-.lo-legend .next { background: var(--rotina-soft); color: var(--rotina-ink); }
+.lo-legend .next { background: color-mix(in srgb, var(--rotina) 10%, var(--surface)); color: var(--rotina-ink); }
 .lo-legend .done { background: var(--accent-soft); color: var(--accent-strong); }
 .lo-legend .remove { background: var(--danger-soft); color: var(--danger); }
 .swipe-fg { display: flex; align-items: center; gap: 8px; transition: background 0.25s; }
 .leftover .swipe-fg { box-shadow: none; border: 1.5px solid transparent; }
-.leftover .swipe[data-state='next'] .swipe-fg { background: var(--rotina-soft); border-color: color-mix(in srgb, var(--rotina) 45%, transparent); }
+.leftover .swipe[data-state='next'] .swipe-fg { background: color-mix(in srgb, var(--rotina) 7%, var(--surface)); border-color: color-mix(in srgb, var(--rotina) 28%, transparent); }
 .leftover .swipe[data-state='done'] .swipe-fg { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .leftover .swipe[data-state='remove'] .swipe-fg { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .leftover .swipe[data-state='done'][data-side='remove'], .leftover .swipe[data-state='remove'][data-side='done'] { background: var(--rotina-soft); }
