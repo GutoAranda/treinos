@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { b64url, encrypt, fromB64url, sendPush, vapidAuth } from './webpush.js';
-import { collect, doseCounts, localNow } from './logic.js';
+import { collect, doseCounts, localNow, ritualDue } from './logic.js';
 import { run } from './run.js';
 
 const te = new TextEncoder();
@@ -105,15 +105,32 @@ test('doses: um aviso por horário, só do que não foi marcado, e um único avi
   assert.deepEqual(collect({ ...S, dose: false, late: false }, at('08:00'), none), []);
 });
 
-test('fechamento do dia: só avisa se faltar algo', () => {
+test('checkout da noite: lembra só se o dia não foi fechado; com o dia fechado, só os hábitos que faltam', () => {
   const habits = [{ id: 1, active: true }, { id: 2, active: true }, { id: 3, active: false }];
-  const n = collect(S, at('21:00'), { mood: null, habits, habitLogs: [{ habit_id: 1 }] });
+  const n = collect(S, at('21:00'), { dayLog: null, mood: null, habits, habitLogs: [{ habit_id: 1 }] });
   assert.deepEqual(keys(n), ['daily|2026-11-30']);
-  assert.equal(n[0].body, 'Falta: registro de humor e sono e 1 hábito.');
-  assert.equal(collect(S, at('21:00'), { mood: { id: 1 }, habits, habitLogs: [] })[0].body, 'Falta: 2 hábitos.');
-  assert.deepEqual(collect(S, at('21:00'), { mood: { id: 1 }, habits, habitLogs: [{ habit_id: 1 }, { habit_id: 2 }] }), [], 'tudo feito: silêncio');
+  assert.equal(n[0].title, 'Checkout da noite');
+  assert.equal(n[0].body, 'Como foi o dia e o que fica para amanhã. Falta também: 1 hábito.');
+  assert.equal(collect(S, at('21:00'), { dayLog: { checkin_at: 'x', checkout_at: null }, mood: null })[0].body, 'Como foi o dia e o que fica para amanhã.', 'só o check-in não fecha o dia');
+  const closed = collect(S, at('21:00'), { dayLog: { checkout_at: '2026-11-30T23:00:00Z' }, habits, habitLogs: [] });
+  assert.deepEqual([closed[0].title, closed[0].body], ['Hábitos de hoje', 'Falta: 2 hábitos.']);
+  assert.equal(collect(S, at('21:00'), { mood: { id: 1 }, habits, habitLogs: [] })[0].body, 'Falta: 2 hábitos.', 'registro pelo diário também fecha o dia');
+  assert.deepEqual(collect(S, at('21:00'), { dayLog: { checkout_at: 'x' }, habits, habitLogs: [{ habit_id: 1 }, { habit_id: 2 }] }), [], 'tudo feito: silêncio');
   assert.deepEqual(collect(S, at('20:00'), { mood: null }), []);
   assert.deepEqual(collect({ ...S, daily: false }, at('21:00'), { mood: null }), []);
+});
+
+test('check-in da manhã: no horário escolhido, só se ainda não foi feito', () => {
+  assert.equal(ritualDue(undefined, at('07:30')).checkin, true, 'sem preferência: ligado às 07:30');
+  assert.equal(ritualDue(undefined, at('07:20')).checkin, false);
+  assert.equal(ritualDue({ checkin_remind: { on: true, time: '06:15' } }, at('06:17')).checkin, true);
+  assert.equal(ritualDue({ checkin_remind: { on: true, time: '06:15' } }, at('07:30')).checkin, false);
+  assert.equal(ritualDue({ checkin_remind: { on: false, time: '07:30' } }, at('07:30')).checkin, false);
+  const off = { ...S, dose: false, late: false };
+  const n = collect(off, at('07:30'), { checkinDue: true, dayLog: null });
+  assert.deepEqual([keys(n), n[0].title], [['checkin|2026-11-30'], 'Check-in da manhã']);
+  assert.deepEqual(collect(off, at('07:30'), { checkinDue: true, dayLog: { checkin_at: '2026-11-30T09:00:00Z' } }), [], 'já fez: silêncio');
+  assert.deepEqual(collect(off, at('07:30'), { checkinDue: false, dayLog: null }), []);
 });
 
 test('treino do dia e resumo semanal', () => {
@@ -198,7 +215,7 @@ test('execução: fechamento do dia, treino e resumo consultam só o necessário
   const summary = await run({ db, send: async (_s, p) => { sent.push(`${p.title}: ${p.body}`); return 201; }, now: sunday21 });
   assert.equal(summary.sent, 3);
   assert.deepEqual(sent.sort(), [
-    'Fechamento do dia: Falta: registro de humor e sono e 1 hábito.',
+    'Checkout da noite: Como foi o dia e o que fica para amanhã. Falta também: 1 hábito.',
     'Sua semana: 1 treino · 1/7 registros de humor · 7% das doses',
     'Treino de hoje: Treino A',
   ]);
@@ -223,4 +240,19 @@ test('lembretes definidos no app: agenda do dia e treino com horário do check-i
   const out = collect2(settings, now, { agenda: [{ id: '7', start: 750, text: 'Ligar para o contador' }], workoutAt: due.workout, ownsWorkout: true, routineToday: 'B · Pernas', trainedToday: false });
   assert.deepEqual(out.map((n) => [n.title, n.body]), [['Ligar para o contador', 'Começa às 12:30.'], ['Treino de hoje', 'B · Pernas · às 12:30']], 'um aviso por coisa; o aviso fixo de treino não duplica');
   assert.equal(collect2(settings, now, { ownsWorkout: false, routineToday: 'B', trainedToday: false }).length, 1, 'sem horário no app, vale o aviso fixo');
+});
+
+test('execução: check-in da manhã consulta o registro do dia e não repete', async () => {
+  const db = fakeRest({
+    push_subscriptions: [{ endpoint: 'https://a.test/1', user_id: 'u1', p256dh: 'x', auth: 'y' }, { endpoint: 'https://a.test/2', user_id: 'u2', p256dh: 'x', auth: 'y' }],
+    notification_settings: [{ user_id: 'u1', ...S, dose: false, late: false }, { user_id: 'u2', ...S, dose: false, late: false }],
+    user_settings: [{ user_id: 'u1', data: { checkin_remind: { on: true, time: '06:00' } } }, { user_id: 'u2', data: { checkin_remind: { on: true, time: '06:00' } } }],
+    day_logs: [{ user_id: 'u2', date: '2026-11-30', checkin_at: '2026-11-30T08:30:00Z', checkout_at: null }],
+  });
+  const sent = [];
+  const send = async (sub, p) => { sent.push(`${sub.user_id} ${p.title}`); return 201; };
+  const six = new Date('2026-11-30T09:01:00Z'); // 06:01 em São Paulo
+  await run({ db, send, now: six });
+  await run({ db, send, now: new Date('2026-11-30T09:03:00Z') });
+  assert.deepEqual(sent, ['u1 Check-in da manhã'], 'só quem não fez, e uma vez só');
 });

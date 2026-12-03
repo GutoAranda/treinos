@@ -58,6 +58,13 @@ export function agendaDue(prefs, now) {
   return { blocks, workout, ownsWorkout: !!w };
 }
 
+/** Lembrete do check-in da manhã (preferência da conta). Sem preferência gravada: ligado, às 07:30. */
+export function ritualDue(prefs, now) {
+  const c = prefs?.checkin_remind ?? {};
+  const time = /^\d\d:\d\d$/.test(c.time ?? '') ? c.time : '07:30';
+  return { checkin: c.on !== false && isDue(now.minutes, time) };
+}
+
 const medLabel = (m) => `${m.name}${m.dose ? ` ${m.dose}` : ''}`;
 
 /**
@@ -82,11 +89,17 @@ export function collect(settings, now, data) {
   }
 
   const due = plan(settings, now);
+  if (data.checkinDue && !data.dayLog?.checkin_at) {
+    out.push({ key: `checkin|${now.date}`, title: 'Check-in da manhã', body: 'Como você dormiu e acordou. Leva uns 20 segundos.', url: '#/', tag: 'checkin' });
+  }
   if (due.daily) {
     const doneHabits = new Set((data.habitLogs ?? []).map((l) => l.habit_id));
     const pending = (data.habits ?? []).filter((h) => h.active && !doneHabits.has(h.id)).length;
-    const missing = [!data.mood && 'registro de humor e sono', pending > 0 && plural(pending, 'hábito', 'hábitos')].filter(Boolean);
-    if (missing.length) out.push({ key: `daily|${now.date}`, title: 'Fechamento do dia', body: `Falta: ${missing.join(' e ')}.`, url: '#/saude', tag: 'daily' });
+    // O checkout grava o registro do dia; quem registrou pelo diário também conta como dia fechado.
+    const closed = !!data.dayLog?.checkout_at || !!data.mood;
+    const habits = pending > 0 ? plural(pending, 'hábito', 'hábitos') : '';
+    if (!closed) out.push({ key: `daily|${now.date}`, title: 'Checkout da noite', body: `Como foi o dia e o que fica para amanhã.${habits ? ` Falta também: ${habits}.` : ''}`, url: '#/', tag: 'daily' });
+    else if (habits) out.push({ key: `daily|${now.date}`, title: 'Hábitos de hoje', body: `Falta: ${habits}.`, url: '#/saude/habitos', tag: 'daily' });
   }
   for (const b of data.agenda ?? []) {
     out.push({ key: `agenda|${now.date}|${b.id}|${b.start}`, title: b.text, body: b.start > now.minutes ? `Começa às ${hhmm(b.start)}.` : 'Agora.', url: '#/agenda', tag: `agenda-${b.id}` });

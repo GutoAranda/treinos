@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
+import { api, useLoad } from '../api.js';
 import { ask } from '../components/Dialog.jsx';
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -42,6 +43,10 @@ export default function Notifications() {
   const [lastSent, setLastSent] = useState(undefined); // undefined = não foi possível consultar
   // Chave pública do app (pode ficar no código): com ela, qualquer pessoa ativa os avisos com um toque.
   const appKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || null;
+  // O aviso do check-in fica nas preferências da conta (as mesmas que o servidor já lê para a agenda).
+  const { data: prefs, reload: reloadPrefs } = useLoad('/settings');
+  const checkin = { on: true, time: '07:30', ...(prefs?.checkin_remind ?? {}) };
+  const saveCheckin = (patch) => api('/settings', { method: 'PUT', body: { checkin_remind: { ...checkin, ...patch } } }).then(reloadPrefs).catch((e) => setError(e?.message ?? String(e)));
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
   const fail = (err) => {
@@ -263,7 +268,12 @@ export default function Notifications() {
               </select>
             ),
           })}
-          {row({ k: 'daily', label: 'Checkout da noite', hint: 'Só se ainda faltar o checkout ou algum hábito.', timeKey: 'daily_time' })}
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <input type="checkbox" id="n-checkin" style={{ width: 20, minHeight: 20, marginTop: 2 }} checked={checkin.on} onChange={(e) => saveCheckin({ on: e.target.checked })} />
+            <label htmlFor="n-checkin" className="grow"><span>Check-in da manhã</span><span className="muted small" style={{ display: 'block' }}>Só se você ainda não fez o check-in do dia.</span></label>
+            <input type="time" value={checkin.time} onChange={(e) => e.target.value && saveCheckin({ time: e.target.value })} disabled={!checkin.on} aria-label="Horário: Check-in da manhã" style={{ width: 110 }} />
+          </div>
+          {row({ k: 'daily', label: 'Checkout da noite', hint: 'Só se o dia ainda não foi fechado ou faltar algum hábito.', timeKey: 'daily_time' })}
           {row({ k: 'workout', label: 'Treino do dia', hint: 'Só se houver treino planejado e ainda não feito.', timeKey: 'workout_time' })}
           {row({ k: 'weekly', label: 'Resumo da semana', hint: 'Aos domingos: treinos, registros e doses.', timeKey: 'weekly_time' })}
           <p className="muted small">Horários no fuso deste aparelho ({s.timezone}). As preferências valem para todos os seus aparelhos.</p>

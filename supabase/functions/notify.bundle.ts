@@ -45,6 +45,11 @@ function agendaDue(prefs, now) {
   const workout = w && w.remind != null && Number.isFinite(w.start) && dueAt(now.minutes, w.start - w.remind) ? { start: w.start } : null;
   return { blocks, workout, ownsWorkout: !!w };
 }
+function ritualDue(prefs, now) {
+  const c = prefs?.checkin_remind ?? {};
+  const time = /^\d\d:\d\d$/.test(c.time ?? "") ? c.time : "07:30";
+  return { checkin: c.on !== false && isDue(now.minutes, time) };
+}
 var medLabel = (m) => `${m.name}${m.dose ? ` ${m.dose}` : ""}`;
 function collect(settings, now, data) {
   const out = [];
@@ -63,11 +68,16 @@ function collect(settings, now, data) {
     }
   }
   const due = plan(settings, now);
+  if (data.checkinDue && !data.dayLog?.checkin_at) {
+    out.push({ key: `checkin|${now.date}`, title: "Check-in da manh\xE3", body: "Como voc\xEA dormiu e acordou. Leva uns 20 segundos.", url: "#/", tag: "checkin" });
+  }
   if (due.daily) {
     const doneHabits = new Set((data.habitLogs ?? []).map((l) => l.habit_id));
     const pending = (data.habits ?? []).filter((h) => h.active && !doneHabits.has(h.id)).length;
-    const missing = [!data.mood && "registro de humor e sono", pending > 0 && plural(pending, "h\xE1bito", "h\xE1bitos")].filter(Boolean);
-    if (missing.length) out.push({ key: `daily|${now.date}`, title: "Fechamento do dia", body: `Falta: ${missing.join(" e ")}.`, url: "#/saude", tag: "daily" });
+    const closed = !!data.dayLog?.checkout_at || !!data.mood;
+    const habits = pending > 0 ? plural(pending, "h\xE1bito", "h\xE1bitos") : "";
+    if (!closed) out.push({ key: `daily|${now.date}`, title: "Checkout da noite", body: `Como foi o dia e o que fica para amanh\xE3.${habits ? ` Falta tamb\xE9m: ${habits}.` : ""}`, url: "#/", tag: "daily" });
+    else if (habits) out.push({ key: `daily|${now.date}`, title: "H\xE1bitos de hoje", body: `Falta: ${habits}.`, url: "#/saude/habitos", tag: "daily" });
   }
   for (const b of data.agenda ?? []) {
     out.push({ key: `agenda|${now.date}|${b.id}|${b.start}`, title: b.text, body: b.start > now.minutes ? `Come\xE7a \xE0s ${hhmm(b.start)}.` : "Agora.", url: "#/agenda", tag: `agenda-${b.id}` });
@@ -123,6 +133,9 @@ async function run({ db, send, now = /* @__PURE__ */ new Date() }) {
       data.logs = data.meds.length ? await db.select("medication_logs", `select=medication_id,slot&${u}&date=eq.${local.date}`) : [];
     }
     const due = plan(settings, local);
+    const prefs = prefRows.find((r) => r.user_id === userId)?.data;
+    data.checkinDue = ritualDue(prefs, local).checkin;
+    if (due.daily || data.checkinDue) data.dayLog = (await db.select("day_logs", `select=checkin_at,checkout_at&${u}&date=eq.${local.date}`).catch(() => []))[0] ?? null;
     if (due.daily) {
       data.mood = (await db.select("mood_entries", `select=id&${u}&date=eq.${local.date}`))[0] ?? null;
       data.habits = await db.select("habits", `select=id,active&${u}`);
@@ -130,7 +143,7 @@ async function run({ db, send, now = /* @__PURE__ */ new Date() }) {
     }
     const workoutsSince = (days) => db.select("workouts", `select=started_at,finished_at&${u}&started_at=gte.${addDays(local.date, -days - 1)}T00:00:00Z`);
     const dayOf = (iso) => localNow(new Date(iso), settings.timezone).date;
-    const own = agendaDue(prefRows.find((r) => r.user_id === userId)?.data, local);
+    const own = agendaDue(prefs, local);
     data.ownsWorkout = own.ownsWorkout;
     if (own.blocks.length) {
       const rows = await db.select("todos", `select=id,text,done&${u}&id=in.(${own.blocks.map((b) => b.id).join(",")})`).catch(() => []);

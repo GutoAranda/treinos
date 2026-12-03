@@ -9,7 +9,7 @@ Em ordem. O que está marcado como feito saiu das listas abaixo.
 1. **Arrumação** (feito): este arquivo revisado; botões de adicionar com o ícone da marca; folha "Nova tarefa" e proporção dos cartões revistas.
 2. **Uso real**: uma semana de uso no iPhone, anotando o que incomoda (teclado, gestos, tema escuro, leitor de tela).
 3. **Hábitos**: rever a função de acompanhar hábitos (registro do dia, metas, sequência, tela de gestão). Levantar o que incomoda antes de desenhar.
-4. **Notificações em um toque**: chave pública fixa no app, tela só com "Ativar neste aparelho", avisos de check-in da manhã e do checkout. A chave e a publicação da função dependem de quem instala.
+4. **Notificações em um toque**: avisos de check-in da manhã e de checkout da noite feitos no app e na função (falta republicar a função `notify` no Supabase com `supabase/functions/notify.bundle.ts`). Ainda falta: chave pública fixa no app e tela só com "Ativar neste aparelho".
 5. **Rotina, segunda fase**: atalhos na tela inicial (item 39).
 6. **Treino**: equipamentos da academia para as substituições (item 16).
 

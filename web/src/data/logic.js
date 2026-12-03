@@ -198,6 +198,7 @@ export const SETTINGS_DEFAULTS = {
   med_stock: {}, // { [id da medicação]: { count, per_dose, at } }
   habit_goals: {}, // { [id do hábito]: vezes por semana (7 = todo dia) }
   checkout_hour: 17, // a partir desta hora a tela inicial oferece o checkout
+  checkin_remind: { on: true, time: '07:30' }, // aviso do check-in da manhã (o servidor usa o mesmo padrão)
   substitutes: {}, // { [id do exercício]: [ids de fichas já usadas como substituto] }
 };
 export const mergeSettings = (data) => ({ ...SETTINGS_DEFAULTS, ...(data ?? {}), deload: { ...SETTINGS_DEFAULTS.deload, ...(data?.deload ?? {}) }, workout_default: { ...SETTINGS_DEFAULTS.workout_default, ...(data?.workout_default ?? {}) } });

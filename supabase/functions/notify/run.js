@@ -1,5 +1,5 @@
 // Uma execução do agendador: para cada usuário com notificações ativas, calcula o que é devido e envia.
-import { addDays, agendaDue, collect, doseCounts, localNow, plan } from './logic.js';
+import { addDays, agendaDue, collect, doseCounts, localNow, plan, ritualDue } from './logic.js';
 
 /**
  * @param db   { select(table, query) -> linhas, insertOnce(table, row) -> true se inseriu, remove(table, query) }
@@ -27,6 +27,10 @@ export async function run({ db, send, now = new Date() }) {
       data.logs = data.meds.length ? await db.select('medication_logs', `select=medication_id,slot&${u}&date=eq.${local.date}`) : [];
     }
     const due = plan(settings, local);
+    const prefs = prefRows.find((r) => r.user_id === userId)?.data;
+    data.checkinDue = ritualDue(prefs, local).checkin;
+    // Check-in e checkout do dia: uma linha só; se a tabela não existir, segue como dia sem registro.
+    if (due.daily || data.checkinDue) data.dayLog = (await db.select('day_logs', `select=checkin_at,checkout_at&${u}&date=eq.${local.date}`).catch(() => []))[0] ?? null;
     if (due.daily) {
       data.mood = (await db.select('mood_entries', `select=id&${u}&date=eq.${local.date}`))[0] ?? null;
       data.habits = await db.select('habits', `select=id,active&${u}`);
@@ -35,7 +39,7 @@ export async function run({ db, send, now = new Date() }) {
     // Treinos são gravados em UTC: busca uma margem e confere o dia no fuso do usuário.
     const workoutsSince = (days) => db.select('workouts', `select=started_at,finished_at&${u}&started_at=gte.${addDays(local.date, -days - 1)}T00:00:00Z`);
     const dayOf = (iso) => localNow(new Date(iso), settings.timezone).date;
-    const own = agendaDue(prefRows.find((r) => r.user_id === userId)?.data, local);
+    const own = agendaDue(prefs, local);
     data.ownsWorkout = own.ownsWorkout;
     if (own.blocks.length) {
       const rows = await db.select('todos', `select=id,text,done&${u}&id=in.(${own.blocks.map((b) => b.id).join(',')})`).catch(() => []);
