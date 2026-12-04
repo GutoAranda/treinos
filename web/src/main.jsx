@@ -4,7 +4,7 @@ import App from './App.jsx';
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/jost';
 import './styles.css';
-import { getTheme, setTheme, keyboardOpen } from './util.js';
+import { getTheme, setTheme, keyboardOpen, viewportShift, scrollAfterKeyboard } from './util.js';
 
 setTheme(getTheme()); // acerta também a cor da barra do navegador
 createRoot(document.getElementById('root')).render(<App />);
@@ -25,10 +25,22 @@ const syncKeyboard = () => {
     grace: Date.now() < kbGrace, baseHeight: baseH, viewHeight: vv ? vv.height * vv.scale : null,
   });
   const was = document.body.classList.contains('kb-open');
+  if (was && !open) {
+    // A folga de digitação (45vh no rodapé) vai sair. Se a página estiver rolada para dentro dela, o iPhone deixa a área
+    // visível além do fim da página: o timer fixo aparece no meio da tela e a barra do topo some. Rola antes para um ponto válido.
+    const y = scrollAfterKeyboard({ scrollY: window.scrollY, scrollHeight: document.documentElement.scrollHeight, innerHeight: window.innerHeight, extra: window.innerHeight * 0.45 });
+    if (y < window.scrollY) window.scrollTo(window.scrollX, y);
+  }
   document.body.classList.toggle('kb-open', open);
-  // No iPhone, o que é fixo no rodapé pode ficar fora do lugar depois que o teclado desce; rolar no mesmo ponto realinha.
-  if (was && !open) requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
+  if (was && !open) { requestAnimationFrame(pinToView); setTimeout(pinToView, 400); }
 };
+// Rede de segurança: se ainda assim a área visível ficar deslocada, o que é fixo no rodapé acompanha a borda de baixo dela.
+const pinToView = () => {
+  const shift = vv ? viewportShift({ offsetTop: vv.offsetTop, viewHeight: vv.height, innerHeight: window.innerHeight, scale: vv.scale }) : 0;
+  document.documentElement.style.setProperty('--vv-shift', `${shift}px`);
+};
+vv?.addEventListener('scroll', pinToView);
+vv?.addEventListener('resize', pinToView);
 document.addEventListener('focusin', (e) => {
   if (!typing(e.target) || !matchMedia('(pointer: coarse)').matches) return;
   clearTimeout(kbTimer);

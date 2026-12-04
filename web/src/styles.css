@@ -924,6 +924,9 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 
 /* Teclado aberto no celular: o que é fixo no rodapé sai da frente e a página ganha folga para o último campo subir. */
 body.kb-open .nav, body.kb-open .rest, body.kb-open .reminder-toast { display: none; }
+/* Fixos no rodapé acompanham a borda de baixo da área visível quando o iPhone a deixa deslocada (ver main.jsx). */
+.rest, .reminder-toast { translate: 0 var(--vv-shift, 0px); }
+@media (max-width: 899px) { .nav { translate: 0 var(--vv-shift, 0px); } }
 body.kb-open .sticky-foot { position: static; }
 body.kb-open .shell .app, body.kb-open .shell.focus .app { padding-bottom: 45vh; }
 .rest-chip { display: none; font: 500 0.95rem var(--display); font-variant-numeric: tabular-nums; background: var(--text); color: var(--bg); border-radius: 999px; padding: 6px 12px; }

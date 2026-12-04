@@ -112,3 +112,16 @@ export function setTheme(theme) {
  */
 export const keyboardOpen = ({ typing, grace = false, baseHeight, viewHeight }) =>
   !!typing && (grace || viewHeight == null || baseHeight == null || baseHeight - viewHeight > 120);
+
+/**
+ * Quanto o que é fixo no rodapé precisa descer para ficar na borda de baixo da área visível.
+ * No iPhone, depois que o teclado fecha, a área visível pode ficar deslocada em relação à página
+ * (o rodapé fixo aparece no meio da tela e a barra do topo some). Com zoom de pinça não se mexe em nada.
+ */
+export const viewportShift = ({ offsetTop = 0, viewHeight, innerHeight, scale = 1 }) => {
+  if (viewHeight == null || innerHeight == null || Math.abs(scale - 1) > 0.01) return 0;
+  const shift = Math.round(offsetTop + viewHeight - innerHeight);
+  return shift > 2 ? shift : 0;
+};
+/** Até onde a página pode ficar rolada depois que a folga de digitação (extra, em px) sai do rodapé. */
+export const scrollAfterKeyboard = ({ scrollY, scrollHeight, innerHeight, extra }) => Math.max(0, Math.min(scrollY, scrollHeight - extra - innerHeight));
