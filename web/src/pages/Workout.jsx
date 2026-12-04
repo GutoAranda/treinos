@@ -7,7 +7,7 @@ import { SheetModal } from '../components/Library.jsx';
 import Substitute from '../components/Substitute.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { useLibrary } from '../library.js';
-import { epley } from '../data/logic.js';
+import { epley, orderAsDone } from '../data/logic.js';
 import { fmtNum } from '../util.js';
 import { fmtClock, fmtKg, fmtRest, fmtSet, fmtVolume, getUnit, isCardio, mapWeights, REST_OPTIONS, SET_TYPES, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
@@ -372,6 +372,7 @@ export default function Workout() {
     const ex = w.exercises[xi];
     const turningOn = !ex.sets[si].done;
     let record = false;
+    let at = xi, list = w.exercises;
     update((n) => {
       const s = n.exercises[xi].sets[si];
       if (fill) Object.assign(s, fill);
@@ -384,17 +385,24 @@ export default function Workout() {
       }
       s.done = turningOn;
       record = isRecord(s, ex.best);
+      // Primeira série feita: o exercício sobe para depois dos já começados, e o treino fica na ordem em que foi feito.
+      if (turningOn) { const r = orderAsDone(n.exercises, xi); n.exercises = r.list; at = r.index; list = r.list; }
     });
     if (!turningOn) return;
+    if (at !== xi) {
+      // O exercício mudou de lugar: continua aberto e volta para a área visível.
+      setFocus(at);
+      setTimeout(() => document.querySelector('.ex-open-card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
+    }
     // Concluiu a última série deste exercício: o foco passa para o próximo que ainda tem série.
     if (ex.sets.every((s, i) => i === si || s.done)) {
-      const order = [...w.exercises.keys()].filter((i) => i !== xi);
-      const nextIdx = [...order.filter((i) => i > xi), ...order.filter((i) => i < xi)].find((i) => w.exercises[i].sets.some((s) => !s.done));
+      const order = [...list.keys()].filter((i) => i !== at);
+      const nextIdx = [...order.filter((i) => i > at), ...order.filter((i) => i < at)].find((i) => list[i].sets.some((s) => !s.done));
       if (nextIdx != null) setTimeout(() => setFocus(nextIdx), 500);
     }
     
     // Em um superset, só há descanso depois do último exercício do grupo.
-    if (ex.superset && w.exercises[xi + 1]) timerApi.stop();
+    if (ex.superset && list[at + 1]) timerApi.stop();
     else timerApi.start(ex.rest_seconds, ex.name);
   };
 
@@ -548,7 +556,7 @@ export default function Workout() {
           );
         }
         return (
-          <div className="stack tight">
+          <div className="stack tight ex-open-card">
             <section className="card stack" aria-label={x.name}>
               <div className="row between top">
                 {w.exercises.length > 1 && handle}

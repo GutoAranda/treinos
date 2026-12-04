@@ -746,3 +746,24 @@ export function leftBehind({ finished = [], schedule = [], routines = [], active
   const inActive = new Set((active?.exercises ?? []).map((x) => x.exercise_id));
   return [...debt.values()].filter((d) => !inActive.has(d.exercise_id)).map((d) => ({ ...d, sets: Math.min(d.sets, 10) }));
 }
+
+/**
+ * Treino em andamento: os exercícios vão ficando na ordem em que foram de fato feitos.
+ * Chamada logo depois de marcar uma série do exercício `xi`. Se foi a primeira série feita dele (ou do superset dele),
+ * o exercício sobe para logo depois dos que já foram começados; os que ainda não começaram seguem na ordem do plano.
+ * Superset anda junto. Devolve a lista e a nova posição do exercício.
+ */
+export function orderAsDone(exercises, xi) {
+  const groups = [];
+  exercises.forEach((x, i) => {
+    const prev = groups.at(-1);
+    if (prev && exercises[i - 1].superset) prev.push(i); else groups.push([i]);
+  });
+  const doneIn = (g) => g.reduce((n, i) => n + (exercises[i].sets ?? []).filter((t) => t.done).length, 0);
+  const mine = groups.find((g) => g.includes(xi));
+  if (!mine || doneIn(mine) !== 1) return { list: exercises, index: xi };
+  const others = groups.filter((g) => g !== mine);
+  const order = [...others.filter((g) => doneIn(g) > 0), mine, ...others.filter((g) => doneIn(g) === 0)].flat();
+  if (order.every((i, k) => i === k)) return { list: exercises, index: xi };
+  return { list: order.map((i) => exercises[i]), index: order.indexOf(xi) };
+}
