@@ -50,7 +50,13 @@ function useRestTimer(alertRef) {
     beeped.current = false;
     store({ end: Date.now() + seconds * 1000, total: seconds, label });
   };
-  const adjust = (delta) => rest && store({ ...rest, end: Math.max(Date.now(), rest.end + delta * 1000), total: Math.max(1, rest.total + delta) });
+  const adjust = (delta) => {
+    if (!rest) return;
+    const end = Math.max(Date.now(), rest.end + delta * 1000);
+    // Descanso esticado depois de já ter acabado: volta a contar e avisa de novo no novo fim.
+    if (end > Date.now()) beeped.current = false;
+    store({ ...rest, end, total: Math.max(1, rest.total + delta) });
+  };
   const stop = () => store(null);
 
   const remaining = rest ? (rest.end - now) / 1000 : 0;
@@ -181,8 +187,8 @@ function RestWave({ ratio }) {
   return (
     <svg className="rest-wave" viewBox={`0 0 ${W} 28`} preserveAspectRatio="none" aria-hidden="true">
       <defs><clipPath id="rw-done"><rect x="0" y="0" width={(1 - r) * W} height="28" /></clipPath></defs>
-      <path ref={(el) => { path.current[0] = el; }} d={d} className="rest" fill="none" strokeWidth="3" strokeLinecap="round" />
-      <g clipPath="url(#rw-done)"><path ref={(el) => { path.current[1] = el; }} d={d} className="past" fill="none" strokeWidth="3" strokeLinecap="round" /></g>
+      <path ref={(el) => { path.current[0] = el; }} d={d} className="rw-rest" fill="none" strokeWidth="3" strokeLinecap="round" />
+      <g clipPath="url(#rw-done)"><path ref={(el) => { path.current[1] = el; }} d={d} className="rw-past" fill="none" strokeWidth="3" strokeLinecap="round" /></g>
     </svg>
   );
 }

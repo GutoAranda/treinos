@@ -1165,7 +1165,7 @@ body:has(.shell.focus) { background: #3C4047; }
 .rest-txt { display: flex; flex-direction: column; min-width: 0; }
 .rest.in-workout .rest-time { font: 600 2rem/1 var(--display); }
 .rest-wave { display: block; width: 100%; height: 26px; margin-top: 8px; }
-.rest-wave .rest { stroke: rgba(255, 255, 255, 0.28); } .rest-wave .past { stroke: #fff; }
+.rest-wave .rw-rest { stroke: rgba(255, 255, 255, 0.28); } .rest-wave .rw-past { stroke: #fff; }
 .shell.focus .workout-bar > .grow .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .series-wave.many { gap: 2px; }
 .series-wave.many .sw-tile { border-radius: 2px; }

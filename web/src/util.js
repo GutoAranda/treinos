@@ -104,3 +104,11 @@ export function setTheme(theme) {
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
 }
+
+/**
+ * O teclado do celular está mesmo na tela? Só o foco num campo não basta: no Android o botão voltar fecha o teclado
+ * sem tirar o foco, e no iPhone tocar num botão também não tira. Vale a altura visível: com teclado ela encolhe.
+ * `grace`: logo após o foco o teclado ainda está subindo, então conta como aberto. Sem medida de altura, vale o foco.
+ */
+export const keyboardOpen = ({ typing, grace = false, baseHeight, viewHeight }) =>
+  !!typing && (grace || viewHeight == null || baseHeight == null || baseHeight - viewHeight > 120);
