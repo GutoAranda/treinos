@@ -42,10 +42,45 @@ function MonthCalendar({ workouts, selected, onSelect }) {
   );
 }
 
+/** Relatório de treino em texto, para copiar ou enviar a quem orienta o treino (personal, assistente). */
+function ReportSheet({ onClose }) {
+  const [weeks, setWeeks] = useState(4);
+  const [text, setText] = useState(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setText(null); api(`/workouts/report?weeks=${weeks}`).then((r) => setText(r.text)).catch((e) => setMsg(e.message)); }, [weeks]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setMsg('Texto copiado.'); } catch { setMsg('Não deu para copiar sozinho: selecione o texto e copie.'); }
+  };
+  const share = async () => {
+    try { await navigator.share({ title: 'Relatório de treino', text }); } catch (e) { if (e?.name !== 'AbortError') copy(); }
+  };
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Relatório de treino">
+        <div className="row between">
+          <h2>Relatório de treino</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="fechar" /></button>
+        </div>
+        <p className="muted small">Plano, adesão, evolução por exercício e sessões, em texto. Só treino: nada de saúde, humor ou medicação.</p>
+        <div className="chips" role="radiogroup" aria-label="Período">
+          {[4, 8, 12].map((n) => <button key={n} role="radio" aria-checked={weeks === n} className={`chip${weeks === n ? ' on' : ''}`} onClick={() => setWeeks(n)}>{n} semanas</button>)}
+        </div>
+        <pre className="modal-body report-text" tabIndex={0} aria-label="Texto do relatório">{text ?? 'Montando o relatório…'}</pre>
+        {msg && <p className="muted small" role="status">{msg}</p>}
+        <div className="row">
+          <button className="btn primary grow" disabled={!text} onClick={copy}>Copiar texto</button>
+          {typeof navigator.share === 'function' && <button className="btn grow" disabled={!text} onClick={share}>Enviar</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function History() {
   const { data: workouts, error } = useLoad('/workouts');
   const [q, setQ] = useState('');
   const [day, setDay] = useState(null);
+  const [report, setReport] = useState(false);
   if (error) return <p className="error">{error.message}</p>;
   if (!workouts) return <Loading />;
 
@@ -60,7 +95,10 @@ export function History() {
   }
   return (
     <>
-      <div><a className="back" href="#/rotinas">← Treino</a><h1>Histórico</h1></div>
+      <div><a className="back" href="#/rotinas">← Treino</a>
+        <div className="row between"><h1>Histórico</h1>{workouts.length > 0 && <button className="btn sm" onClick={() => setReport(true)}>Relatório de treino</button>}</div>
+      </div>
+      {report && <ReportSheet onClose={() => setReport(false)} />}
       <div className="cols side">
         <div className="stack" style={{ order: 2 }}>
           <div className="row">

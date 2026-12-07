@@ -5,8 +5,9 @@ import {
   AppError, EQUIPMENT, MUSCLE_GROUPS, cleanDate, cleanEvent, cleanExercise, cleanHabit, cleanMedication, cleanMood,
   cleanNights, cleanRoutine, cleanWorkoutExercises, cleanWorkoutTimes, deloadStatus, exerciseStats, hydrateWorkout,
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
-  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, leftBehind, DEFAULT_REMIND,
+  weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, leftBehind, dayKey, DEFAULT_REMIND,
 } from './logic.js';
+import { trainingReport } from './report.js';
 
 const today = () => {
   const d = new Date();
@@ -180,6 +181,14 @@ export function createStore(db) {
     ['GET', 'workouts/active', async () => {
       const w = await activeRow();
       return w ? hydrate(w) : null;
+    }],
+    // Relatório de treino em texto (plano, adesão, evolução), para compartilhar com quem orienta. Só dados de treino.
+    ['GET', 'workouts/report', async ({ query }) => {
+      const weeks = Math.max(1, Math.min(26, Number(query.get('weeks')) || 4));
+      const today = new Date();
+      const start = new Date(today); start.setDate(start.getDate() - weeks * 7 + 1);
+      const [done, schedule, routines, exById] = await Promise.all([finished(), run(db.from('schedule').select('*').order('weekday')), routineRows(), exMap()]);
+      return { weeks, text: trainingReport({ finished: done, routines, schedule, exById, from: dayKey(start), to: dayKey(today), today }) };
     }],
     // O que ficou sem fazer em outros treinos desta semana e pode entrar no treino em curso.
     ['GET', 'workouts/leftovers', async () => {

@@ -11,7 +11,7 @@ Em ordem. O que está marcado como feito saiu das listas abaixo.
 3. **Hábitos**: rever a função de acompanhar hábitos (registro do dia, metas, sequência, tela de gestão). Levantar o que incomoda antes de desenhar.
 4. **Notificações em um toque**: avisos de check-in da manhã e de checkout da noite feitos no app e na função (falta republicar a função `notify` no Supabase com `supabase/functions/notify.bundle.ts`). Ainda falta: chave pública fixa no app e tela só com "Ativar neste aparelho".
 5. **Rotina, segunda fase**: atalhos na tela inicial (item 39).
-6. **Treino**: a janela de substituir ganhou busca direta por exercício ou equipamento (feito). O cadastro de equipamentos da academia (item 16) foi descartado: ninguém preencheria. Ao adicionar exercício no treino em curso, a janela oferece no topo o que ficou para trás em outros treinos da semana (feito).
+6. **Treino**: a janela de substituir ganhou busca direta por exercício ou equipamento (feito). O cadastro de equipamentos da academia (item 16) foi descartado: ninguém preencheria. Ao adicionar exercício no treino em curso, a janela oferece no topo o que ficou para trás em outros treinos da semana (feito). O Histórico ganhou o "Relatório de treino": texto com plano, adesão (treinos, séries e cargas), evolução e sessões, para copiar ou enviar a quem orienta (feito). Falta decidir se a adesão também vira indicador na tela.
 
 Fora deste ciclo: abrir o app para outras pessoas (ver "Abrir para outros usuários"). Dados de saúde de terceiros são dados sensíveis pela LGPD e exigem o encarregado de privacidade e orientação jurídica antes de qualquer convite.
 

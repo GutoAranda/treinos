@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planAdherence, setText, trainingReport } from './report.js';
+
+const s = (weight, reps, extra = {}) => ({ type: 'normal', weight, reps, done: true, ...extra });
+const wk = (id, date, exercises, name = 'Treino A') => ({ id, name, notes: '', started_at: `${date}T18:00:00`, finished_at: `${date}T19:00:00`, exercises });
+// Segunda 30/11 a domingo 06/12/2026; agenda: segunda, quarta e sexta.
+const schedule = [{ weekday: 1, routine_id: 1 }, { weekday: 3, routine_id: 1 }, { weekday: 5, routine_id: 1 }];
+const finished = [
+  wk(1, '2026-11-25', [{ exercise_id: 7, sets: [s(80, 10), s(80, 9)] }]),
+  wk(2, '2026-11-30', [{ exercise_id: 7, sets: [s(40, 10, { type: 'warmup' }), s(82.5, 8), s(80, 8), s(77.5, 8)], missed: [{}] }]),
+  wk(3, '2026-12-02', [{ exercise_id: 7, sets: [s(82.5, 9)] }, { exercise_id: 8, sets: [], missed: [{}, {}, {}] }]),
+];
+const period = { from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-07T10:00:00') };
+
+test('adesão: treinos previstos na agenda, séries planejadas e cargas contra a sessão anterior', () => {
+  const a = planAdherence({ finished, schedule, ...period });
+  assert.deepEqual(a.workouts, { done: 2, planned: 3 });
+  assert.deepEqual(a.sets, { done: 4, planned: 8 }); // aquecimento fora; 1 + 3 séries não feitas
+  // 30/11 contra 80 kg: 82,5 e 80 cumprem, 77,5 não. 02/12 contra 82,5: cumpre.
+  assert.deepEqual(a.loads, { kept: 3, total: 4 });
+  assert.deepEqual(a.records, [{ exercise_id: 7, date: '2026-11-30' }, { exercise_id: 7, date: '2026-12-02' }]);
+});
+
+test('adesão: período em andamento só conta os dias previstos até hoje', () => {
+  assert.equal(planAdherence({ finished, schedule, from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-02T10:00:00') }).workouts.planned, 2);
+});
+
+test('relatório: traz adesão, plano, evolução e sessões, e nada além de treino', () => {
+  const exById = new Map([[7, { name: 'Supino reto', muscle_group: 'Peito' }], [8, { name: 'Tríceps corda', muscle_group: 'Tríceps' }]]);
+  const routines = [{ id: 1, name: 'Treino A', exercises: [{ exercise_id: 7, target_sets: 4, target_reps: '8-10', rest_seconds: 120 }] }];
+  const text = trainingReport({ finished, routines, schedule, exById, ...period });
+  assert.match(text, /# Relatório de treino: 30\/11\/2026 a 06\/12\/2026/);
+  assert.match(text, /- Treinos: 2 feitos de 3 previstos na agenda \(67%\)/);
+  assert.match(text, /- Séries: 4 feitas de 8 planejadas nos treinos realizados \(50%\)/);
+  assert.match(text, /- Cargas: 3 de 4 séries .* \(75%\)/);
+  assert.match(text, /Agenda semanal: seg Treino A; qua Treino A; sex Treino A\./);
+  assert.match(text, /- Supino reto: 4 séries de 8-10, descanso 120 s/);
+  assert.match(text, /- 30\/11: 40×10 aq\., 82,5×8, 80×8, 77,5×8 \(1 série não feita; recorde\)/);
+  assert.match(text, /- Tendência: maior carga 82,5 → 82,5 kg \(0%\)/);
+  assert.match(text, /- 02\/12: não feito \(3 séries não feitas\)/);
+  assert.match(text, /- qua 02\/12 · Treino A · 60 min: Supino reto\. Não feitos: Tríceps corda/);
+  assert.doesNotMatch(text, /25\/11/); // fora do período: só serve de referência
+});
+
+test('relatório: período sem treino e formatos de série', () => {
+  assert.match(trainingReport({ finished: [], from: '2026-11-30', to: '2026-12-06' }), /Nenhum treino concluído neste período\./);
+  assert.equal(setText(s(80, 10, { rir: 2 })), '80×10 RIR 2');
+  assert.equal(setText({ seconds: 40, done: true }), '40 s');
+  assert.equal(setText({ km: 5, minutes: 30, done: true }), '5 km · 30 min');
+  assert.equal(setText(s(null, 12)), '12 reps');
+});
