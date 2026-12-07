@@ -7,7 +7,7 @@ import {
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
   weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, leftBehind, dayKey, DEFAULT_REMIND,
 } from './logic.js';
-import { trainingReport } from './report.js';
+import { trainingReport, weeklyAdherence } from './report.js';
 
 const today = () => {
   const d = new Date();
@@ -428,6 +428,8 @@ export function createStore(db) {
     ['GET', 'settings', () => settings()],
     ['PUT', 'settings', ({ body }) => saveSettings(body)],
     // Deload e volume da semana por grupo muscular contra a meta.
+    // Adesão ao plano nas últimas semanas: treinos previstos, séries planejadas e cargas.
+    ['GET', 'training/adherence', async () => weeklyAdherence({ finished: await finished(), schedule: await run(db.from('schedule').select('*').order('weekday')) })],
     ['GET', 'training', async () => {
       const prefs = await settings();
       const { rolled, ...status } = await deload();

@@ -169,6 +169,48 @@ function WeekTrail({ routines, schedule, workouts, active, onStart, onChanged, t
   );
 }
 
+/** Adesão ao plano: nota da semana, as três partes (treinos, séries, cargas) e as últimas semanas. */
+function AdherenceCard() {
+  const { data } = useLoad('/training/adherence');
+  if (!data?.length) return null;
+  // Começo de semana, ainda sem nada para medir: mostra a semana passada.
+  const fresh = data.at(-1).score == null && data.length > 1 && data.at(-2).score != null;
+  const now = fresh ? data.at(-2) : data.at(-1);
+  const rows = [
+    ['Treinos', now.workouts.done, now.workouts.planned, now.parts.workouts, 'previstos na agenda'],
+    ['Séries', now.sets.done, now.sets.planned, now.parts.sets, 'planejadas nos treinos feitos'],
+    ['Cargas', now.loads.kept, now.loads.total, now.parts.loads, 'séries na carga planejada ou acima'],
+  ];
+  return (
+    <section className="card adesao" aria-label="Adesão ao plano">
+      <div className="adesao-head">
+        <div><h2>Adesão ao plano</h2><span className="muted small">{fresh ? 'semana passada' : 'esta semana, até hoje'}</span></div>
+        <b className="adesao-nota tabnum">{now.score == null ? '—' : `${now.score}%`}</b>
+      </div>
+      <div className="adesao-rows">
+        {rows.map(([label, done, total, pct, hint]) => (
+          <div key={label} className="adesao-row">
+            <span className="adesao-label">{label}</span>
+            <span className="adesao-bar" aria-hidden="true"><i style={{ width: `${pct ?? 0}%` }} /></span>
+            <span className="tabnum adesao-val">{total > 0 ? `${done} de ${total}` : 'sem base'}</span>
+            <span className="muted small adesao-hint">{hint}</span>
+          </div>
+        ))}
+      </div>
+      <div className="adesao-trend" role="img" aria-label={`Adesão nas últimas ${data.length} semanas: ${data.map((w) => (w.score == null ? 'sem base' : `${w.score}%`)).join(', ')}`}>
+        {data.map((w, i) => (
+          <span key={w.from} className={w === now ? 'now' : ''}>
+            <em className="tabnum">{w.score == null ? '—' : w.score}</em>
+            <i style={{ height: `${Math.max(4, (w.score ?? 0) * 0.44)}px` }} />
+            <small className="tabnum">{w.from.slice(8)}/{w.from.slice(5, 7)}</small>
+          </span>
+        ))}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>Carga planejada é a definida na rotina; sem ela, vale a da sessão anterior do exercício.</p>
+    </section>
+  );
+}
+
 /**
  * Aba Treino: o treino de hoje, a semana e as rotinas, nessa ordem.
  * Histórico e biblioteca de exercícios são consultas e ficam como atalhos no fim.
@@ -204,6 +246,7 @@ export function Routines() {
       {msg && <p className="banner" role="status">{msg}</p>}
 
       {routines?.length > 0 && <WeekTrail routines={routines} schedule={schedule} workouts={workouts} active={active} onStart={start} time={(() => { const b = workoutBlock({ prefs, routine: todayRoutine, today: dateKey(new Date()), trained }); return b ? hhmm(b.start) : ''; })()} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />}
+      {routines?.length > 0 && <AdherenceCard />}
       {routines?.length === 0 && <div><button className="btn" onClick={() => start(null)}>Treino livre</button></div>}
 
       <div className="stack tight">

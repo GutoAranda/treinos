@@ -29,10 +29,13 @@ export function setText(s) {
 export function planAdherence({ finished = [], schedule = [], from, to, today = new Date() }) {
   const asc = [...finished].sort((a, b) => new Date(a.started_at) - new Date(b.started_at));
   const inRange = (w) => { const k = dayKey(w.started_at); return k >= from && k <= to; };
-  const last = Math.min(new Date(`${to}T12:00:00`).getTime(), new Date(`${dayKey(today)}T12:00:00`).getTime());
+  const todayK = dayKey(today);
+  const last = Math.min(new Date(`${to}T12:00:00`).getTime(), new Date(`${todayK}T12:00:00`).getTime());
   const days = new Set(schedule.map((s) => s.weekday));
+  // O treino previsto para hoje só entra na conta depois de feito: o dia ainda não acabou.
+  const trainedToday = asc.some((w) => dayKey(w.started_at) === todayK);
   let planned = 0;
-  for (let d = new Date(`${from}T12:00:00`); d.getTime() <= last; d.setDate(d.getDate() + 1)) if (days.has(d.getDay())) planned += 1;
+  for (let d = new Date(`${from}T12:00:00`); d.getTime() <= last; d.setDate(d.getDate() + 1)) if (days.has(d.getDay()) && (dayKey(d) !== todayK || trainedToday)) planned += 1;
   const out = { workouts: { done: 0, planned }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0, byRoutine: 0 }, records: [] };
   const ref = new Map();
   const best = new Map();
@@ -58,6 +61,27 @@ export function planAdherence({ finished = [], schedule = [], from, to, today = 
       if (counts && record) out.records.push({ exercise_id: x.exercise_id, date: dayKey(w.started_at) });
     }
     for (const [id, kg] of sessionMax) ref.set(id, kg);
+  }
+  return out;
+}
+
+const ratio = (a, b) => (b > 0 ? Math.min(1, a / b) : null);
+/** Nota de adesão (0 a 100): média das partes que têm base (treinos, séries, cargas). Sem base nenhuma, null. */
+export function adherenceScore(ad) {
+  const parts = { workouts: ratio(ad.workouts.done, ad.workouts.planned), sets: ratio(ad.sets.done, ad.sets.planned), loads: ratio(ad.loads.kept, ad.loads.total) };
+  const have = Object.values(parts).filter((v) => v !== null);
+  return { parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v === null ? null : Math.round(v * 100)])), score: have.length ? Math.round((have.reduce((a, b) => a + b, 0) / have.length) * 100) : null };
+}
+
+/** Adesão semana a semana (segunda a domingo), da mais antiga para a atual. A semana atual conta só até hoje. */
+export function weeklyAdherence({ finished = [], schedule = [], today = new Date(), weeks = 6 }) {
+  const monday = new Date(today); monday.setHours(12, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const out = [];
+  for (let i = weeks - 1; i >= 0; i -= 1) {
+    const a = new Date(monday); a.setDate(a.getDate() - i * 7);
+    const b = new Date(a); b.setDate(b.getDate() + 6);
+    const ad = planAdherence({ finished, schedule, from: dayKey(a), to: dayKey(b), today });
+    out.push({ from: dayKey(a), to: dayKey(b), ...ad, ...adherenceScore(ad) });
   }
   return out;
 }

@@ -61,6 +61,7 @@ export default function Home() {
   const { data: schedule } = useLoad('/schedule');
   const { data: routines } = useLoad('/routines');
   const { data: training, reload: reloadTraining } = useLoad('/training');
+  const { data: adherence } = useLoad('/training/adherence');
   const { data: prefs } = useLoad('/settings');
   const { data: active } = useLoad('/workouts/active');
   const { data: meds } = useLoad('/medications');
@@ -238,6 +239,7 @@ export default function Home() {
             <span className="area-name"><i />Corpo</span>
             <div className="area-stats">
               <span><b className="tabnum">{weekDone} de {weekPlanned}</b><span className="muted small">treinos na semana</span></span>
+              {(() => { const a = adherence?.at(-1)?.score != null ? adherence.at(-1) : adherence?.at(-2); return a?.score != null && <span><b className="tabnum">{a.score}%</b><span className="muted small">{a === adherence.at(-1) ? 'adesão ao plano' : 'adesão, semana passada'}</span></span>; })()}
               <span><b className="truncate">{trained ? 'Feito' : routine && !skipped ? routine.name.split(/\s*[·—–]\s*/)[0] : 'Descanso'}</b><span className="muted small">hoje</span></span>
             </div>
           </a>

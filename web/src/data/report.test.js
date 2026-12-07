@@ -24,6 +24,8 @@ test('adesão: treinos previstos na agenda, séries planejadas e cargas contra a
 
 test('adesão: período em andamento só conta os dias previstos até hoje', () => {
   assert.equal(planAdherence({ finished, schedule, from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-02T10:00:00') }).workouts.planned, 2);
+  // O treino de hoje só conta como previsto depois de feito.
+  assert.equal(planAdherence({ finished: finished.slice(0, 2), schedule, from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-02T10:00:00') }).workouts.planned, 1);
 });
 
 test('relatório: traz adesão, plano, evolução e sessões, e nada além de treino', () => {
@@ -71,4 +73,15 @@ test('adesão: a carga definida na rotina vale como planejada; sem ela, vale a d
   assert.match(text, /- Cargas: 2 de 4 séries com carga igual ou maior que a planejada \(50%\)\. Em 2 delas a planejada veio da rotina/);
   assert.match(text, /- Supino: 3 séries de 8 com 90 kg, descanso 90 s/);
   assert.match(text, /- 30\/11: 90×8, 85×8 \(planejado 90 kg; recorde\)/);
+});
+
+test('adesão: nota é a média das partes com base, semana a semana', async () => {
+  const { adherenceScore, weeklyAdherence } = await import('./report.js');
+  assert.deepEqual(adherenceScore({ workouts: { done: 2, planned: 3 }, sets: { done: 4, planned: 8 }, loads: { kept: 3, total: 4 } }), { parts: { workouts: 67, sets: 50, loads: 75 }, score: 64 });
+  // Treino a mais não passa de 100%, e parte sem base fica fora da média.
+  assert.deepEqual(adherenceScore({ workouts: { done: 5, planned: 3 }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0 } }), { parts: { workouts: 100, sets: null, loads: null }, score: 100 });
+  assert.equal(adherenceScore({ workouts: { done: 0, planned: 0 }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0 } }).score, null);
+  const weeks = weeklyAdherence({ finished, schedule, today: new Date('2026-12-02T20:00:00'), weeks: 2 });
+  assert.deepEqual(weeks.map((w) => [w.from, w.to, w.workouts.done, w.workouts.planned]), [['2026-11-23', '2026-11-29', 1, 3], ['2026-11-30', '2026-12-06', 2, 2]]);
+  assert.equal(weeks[1].score, Math.round(((1 + 4 / 8 + 3 / 4) / 3) * 100));
 });
