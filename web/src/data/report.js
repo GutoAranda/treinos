@@ -22,7 +22,8 @@ export function setText(s) {
 
 /**
  * Adesão ao plano no período: treinos previstos na agenda, séries planejadas e cargas.
- * Carga cumprida = série com carga igual ou maior que a maior carga da sessão anterior do mesmo exercício.
+ * Carga cumprida = série com carga igual ou maior que a planejada. A planejada é a carga definida na rotina
+ * (guardada no treino como target_weight); sem ela, é a maior carga da sessão anterior do mesmo exercício.
  * `finished` é o histórico inteiro (as sessões anteriores ao período servem de referência).
  */
 export function planAdherence({ finished = [], schedule = [], from, to, today = new Date() }) {
@@ -32,7 +33,7 @@ export function planAdherence({ finished = [], schedule = [], from, to, today = 
   const days = new Set(schedule.map((s) => s.weekday));
   let planned = 0;
   for (let d = new Date(`${from}T12:00:00`); d.getTime() <= last; d.setDate(d.getDate() + 1)) if (days.has(d.getDay())) planned += 1;
-  const out = { workouts: { done: 0, planned }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0 }, records: [] };
+  const out = { workouts: { done: 0, planned }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0, byRoutine: 0 }, records: [] };
   const ref = new Map();
   const best = new Map();
   for (const w of asc) {
@@ -46,7 +47,8 @@ export function planAdherence({ finished = [], schedule = [], from, to, today = 
       let record = false;
       for (const s of sets) {
         if (!(s.weight > 0)) continue;
-        if (counts && ref.has(x.exercise_id)) { out.loads.total += 1; if (s.weight >= ref.get(x.exercise_id)) out.loads.kept += 1; }
+        const goal = x.target_weight > 0 ? x.target_weight : ref.get(x.exercise_id);
+        if (counts && goal > 0) { out.loads.total += 1; if (x.target_weight > 0) out.loads.byRoutine += 1; if (s.weight >= goal) out.loads.kept += 1; }
         const rm = s.reps > 0 ? epley(s.weight, s.reps) : 0;
         if (b.weight > 0 && (s.weight > b.weight || rm > b.one_rm)) record = true;
         sessionMax.set(x.exercise_id, Math.max(sessionMax.get(x.exercise_id) ?? 0, s.weight));
@@ -77,16 +79,16 @@ export function trainingReport({ finished = [], routines = [], schedule = [], ex
   L.push('## Adesão ao plano', '');
   L.push(`- Treinos: ${ad.workouts.done} feitos de ${ad.workouts.planned} previstos na agenda (${pct(Math.min(ad.workouts.done, ad.workouts.planned), ad.workouts.planned)}).`);
   L.push(`- Séries: ${ad.sets.done} feitas de ${ad.sets.planned} planejadas nos treinos realizados (${pct(ad.sets.done, ad.sets.planned)}).`);
-  L.push(`- Cargas: ${ad.loads.kept} de ${ad.loads.total} séries com carga igual ou maior que a da sessão anterior do mesmo exercício (${pct(ad.loads.kept, ad.loads.total)}).`);
+  L.push(`- Cargas: ${ad.loads.kept} de ${ad.loads.total} séries com carga igual ou maior que a planejada (${pct(ad.loads.kept, ad.loads.total)}). Em ${ad.loads.byRoutine} delas a planejada veio da rotina; nas demais, da sessão anterior do mesmo exercício.`);
   L.push(`- Volume total: ${n0(volume)} kg. Duração média: ${minutes.length ? n0(minutes.reduce((a, b) => a + b, 0) / minutes.length) : '—'} min. Recordes no período: ${ad.records.length}.`);
-  L.push('', 'Observações sobre as contas: os treinos previstos usam a agenda semanal atual; a rotina não guarda carga planejada, então a referência de carga é a sessão anterior.', '');
+  L.push('', 'Observações sobre as contas: os treinos previstos usam a agenda semanal atual; a carga planejada é a definida na rotina no dia do treino e, quando a rotina não define carga, a maior carga da sessão anterior do mesmo exercício.', '');
 
   L.push('## Plano atual', '');
   const byDay = [...schedule].sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7)).map((s) => `${DIAS[s.weekday]} ${routines.find((r) => r.id === s.routine_id)?.name ?? '—'}`);
   L.push(byDay.length ? `Agenda semanal: ${byDay.join('; ')}.` : 'Sem agenda semanal definida.', '');
   for (const r of routines) {
     L.push(`### ${r.name}`);
-    for (const x of r.exercises ?? []) L.push(`- ${name(x.exercise_id)}: ${x.target_sets ?? '?'} séries${x.target_reps ? ` de ${x.target_reps}` : ''}, descanso ${x.rest_seconds ?? 90} s${x.superset ? ' (superset com o próximo)' : ''}`);
+    for (const x of r.exercises ?? []) L.push(`- ${name(x.exercise_id)}: ${x.target_sets ?? '?'} séries${x.target_reps ? ` de ${x.target_reps}` : ''}${x.target_weight > 0 ? ` com ${n1(x.target_weight)} kg` : ''}, descanso ${x.rest_seconds ?? 90} s${x.superset ? ' (superset com o próximo)' : ''}`);
     if (r.notes) L.push(`Nota da rotina: ${r.notes}`);
     L.push('');
   }
@@ -102,7 +104,7 @@ export function trainingReport({ finished = [], routines = [], schedule = [], ex
       const miss = x.missed?.length ?? 0;
       const top = Math.max(0, ...work(x).map((s) => s.weight ?? 0));
       if (top > 0) tops.push({ top, rm: Math.max(0, ...work(x).filter((s) => s.weight > 0 && s.reps > 0).map((s) => epley(s.weight, s.reps))) });
-      const extra = [miss && `${miss} ${miss === 1 ? 'série não feita' : 'séries não feitas'}`, x.replaced && `no lugar de ${x.replaced}`, recordOn.has(`${id}|${dayKey(w.started_at)}`) && 'recorde', x.notes && `nota: ${x.notes}`].filter(Boolean);
+      const extra = [x.target_weight > 0 && `planejado ${n1(x.target_weight)} kg`, miss && `${miss} ${miss === 1 ? 'série não feita' : 'séries não feitas'}`, x.replaced && `no lugar de ${x.replaced}`, recordOn.has(`${id}|${dayKey(w.started_at)}`) && 'recorde', x.notes && `nota: ${x.notes}`].filter(Boolean);
       L.push(`- ${dm(w.started_at)}: ${sets.length ? sets.map(setText).join(', ') : 'não feito'}${extra.length ? ` (${extra.join('; ')})` : ''}`);
     }
     if (tops.length > 1) {

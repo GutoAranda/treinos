@@ -1238,3 +1238,8 @@ body:has(.shell.focus) { background: #3C4047; }
 
 /* Relatório de treino: texto para copiar, legível e sem estourar a janela. */
 .report-text { margin: 0; padding: 14px; background: var(--surface-2); border-radius: 14px; font: 0.8125rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 180px; user-select: text; -webkit-user-select: text; }
+/* Editor de rotina no celular: quatro metas (séries, repetições, carga, descanso) em duas linhas, para os rótulos não quebrarem. */
+@media (max-width: 560px) {
+  .ex-targets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ex-targets > .field, .ex-targets > .field:last-child { flex: none; }
+}

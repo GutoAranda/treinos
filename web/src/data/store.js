@@ -212,6 +212,7 @@ export function createStore(db) {
           notes: '',
           target_reps: x.target_reps ?? '',
           superset: !!x.superset,
+          ...(x.target_weight > 0 ? { target_weight: x.target_weight } : {}),
           // Na semana de deload, metade das séries (arredondando para cima).
           sets: Array.from({ length: halve ? Math.ceil(x.target_sets / 2) : x.target_sets }, () => ({ type: 'normal', weight: null, reps: null, done: false })),
         })),

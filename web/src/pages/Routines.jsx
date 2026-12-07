@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
-import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtRest, startOfWeek } from '../util.js';
+import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, fmtRest, getUnit, startOfWeek, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
@@ -326,6 +326,9 @@ export function RoutineEditor({ id }) {
             <label className="field grow">Repetições
               <input value={x.target_reps} onChange={(e) => setEx(i, { target_reps: e.target.value })} placeholder="8-12" maxLength={20} />
             </label>
+            <label className="field grow">Carga ({getUnit()})
+              <input type="number" min="0" step="0.5" inputMode="decimal" value={x.target_weight == null ? '' : toDisplay(x.target_weight)} onChange={(e) => setEx(i, { target_weight: e.target.value === '' ? null : toKg(e.target.value) })} placeholder="última" aria-label={`Carga planejada de ${x.name}, opcional`} />
+            </label>
             <label className="field grow">Descanso
               <select value={x.rest_seconds} onChange={(e) => setEx(i, { rest_seconds: Number(e.target.value) })}>
                 {REST_OPTIONS.map((s) => <option key={s} value={s}>{fmtRest(s)}</option>)}
@@ -422,7 +425,7 @@ export function RoutineImport({ code }) {
               {routine.exercises.map((x, i) => (
                 <div key={i} className="list-item">
                   <span className="grow"><b>{x.name}</b><span className="muted small" style={{ display: 'block' }}>{x.muscle_group}{x.superset ? ' · superset com o próximo' : ''}</span></span>
-                  <span className="muted small tabnum">{x.target_sets} × {x.target_reps || '—'}</span>
+                  <span className="muted small tabnum">{x.target_sets} × {x.target_reps || '—'}{x.target_weight > 0 ? ` · ${fmtKg(x.target_weight)}` : ''}</span>
                 </div>
               ))}
             </div>

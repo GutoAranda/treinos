@@ -47,6 +47,8 @@ export function cleanRoutine(body, exById) {
       target_reps: str(x.target_reps, 20),
       rest_seconds: int(x.rest_seconds, 90, 0, 3600),
       superset: !!x.superset, // emenda com o exercício seguinte, sem descanso entre eles
+      // Carga planejada (kg), opcional: é a referência da adesão; sem ela, vale a carga da sessão anterior.
+      ...(num(x.target_weight, 0, 2000) > 0 ? { target_weight: num(x.target_weight, 0, 2000) } : {}),
     };
   });
   return { name, notes: str(body.notes, 1000), exercises };
@@ -81,6 +83,8 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
       ...(['time', 'side', 'reps'].includes(x.mode) ? { mode: x.mode } : {}),
       // Nome do exercício original, quando este entrou como substituto (equipamento ocupado).
       ...(str(x.replaced, 80) ? { replaced: str(x.replaced, 80) } : {}),
+      // Carga planejada na rotina no dia do treino (kg): fica guardada para a adesão valer pelo plano daquele dia.
+      ...(num(x.target_weight, 0, 2000) > 0 ? { target_weight: num(x.target_weight, 0, 2000) } : {}),
       ...(missed.length ? { missed } : {}),
       sets: sets.map((s) => {
         const reps = num(s.reps, 0, 1000);

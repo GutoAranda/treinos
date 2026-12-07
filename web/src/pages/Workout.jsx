@@ -563,7 +563,7 @@ export default function Workout() {
                 <div className="grow">
                   <button type="button" className="ex-title" onClick={() => setFocus(-1)} aria-expanded="true" aria-label={`Recolher ${x.name}`}><h2>{x.name}</h2></button>
                   <p className="muted small">
-                    {x.target_reps ? `Meta: ${x.target_reps} ${timed ? '' : 'repetições'}${side ? ' por lado' : ''} · ` : side ? 'Unilateral · ' : timed ? 'Por tempo · ' : ''}
+                    {x.target_reps ? `Meta: ${x.target_reps} ${timed ? '' : 'repetições'}${side ? ' por lado' : ''}${x.target_weight > 0 ? ` com ${fmtKg(x.target_weight)}` : ''} · ` : x.target_weight > 0 ? `Meta: ${fmtKg(x.target_weight)} · ` : side ? 'Unilateral · ' : timed ? 'Por tempo · ' : ''}
                     {lib?.find(x.name) && !x.pinned?.url
                       ? <button type="button" className="linklike" onClick={() => setSheet(x)}>ver execução</button>
                       : <a href={video} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}
