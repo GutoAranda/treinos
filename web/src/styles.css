@@ -1250,7 +1250,7 @@ body:has(.shell.focus) { background: #3C4047; }
 .adesao-head h2 { font: 500 1.25rem/1.2 var(--serif); margin: 0 0 2px; }
 .adesao-nota { font: 500 2.6rem/0.9 var(--serif); color: var(--text); }
 .adesao-rows { display: flex; flex-direction: column; gap: 12px; }
-.adesao-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
+.adesao-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
 .adesao-label { font-weight: 600; font-size: 0.9375rem; }
 .adesao-bar { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
 .adesao-bar > i { display: block; height: 100%; border-radius: 4px; background: var(--treino); }

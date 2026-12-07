@@ -7,7 +7,7 @@ import {
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
   weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, leftBehind, dayKey, DEFAULT_REMIND,
 } from './logic.js';
-import { trainingReport, weeklyAdherence } from './report.js';
+import { planSnapshot, recordPlan, trainingReport, weeklyAdherence } from './report.js';
 
 const today = () => {
   const d = new Date();
@@ -87,6 +87,14 @@ export function createStore(db) {
     return h;
   };
   const routineRows = () => run(db.from('routines').select('*').order('name'));
+  const scheduleRows = () => run(db.from('schedule').select('*').order('weekday'));
+  /** Guarda a versão do plano se ele mudou. Chamada antes e depois de mexer em rotina ou agenda, para o "antes" não se perder. */
+  const notePlan = async () => {
+    const prefs = await settings();
+    const next = recordPlan(prefs.plan_history, planSnapshot(await scheduleRows(), await routineRows()), today());
+    if (next !== prefs.plan_history) await saveSettings({ plan_history: next });
+    return next;
+  };
   const hydrateRoutine = (r, exById, done) => ({
     ...r,
     exercises: r.exercises.map((x) => ({ ...x, name: exById.get(x.exercise_id)?.name ?? 'Exercício removido', muscle_group: exById.get(x.exercise_id)?.muscle_group ?? 'Outro' })),
@@ -162,18 +170,23 @@ export function createStore(db) {
     }],
     ['GET', 'routines/:id', ({ id }) => getRoutine(id)],
     ['POST', 'routines', async ({ body }) => {
+      await notePlan();
       const row = await run(db.from('routines').insert(cleanRoutine(body, await exMap())).select().single());
-      await routineRows();
+      await notePlan();
       return getRoutine(row.id);
     }],
     ['PUT', 'routines/:id', async ({ id, body }) => {
       await getRoutine(id);
+      await notePlan();
       await run(db.from('routines').update(cleanRoutine(body, await exMap())).eq('id', id).select().single());
+      await notePlan();
       return getRoutine(id);
     }],
     ['DELETE', 'routines/:id', async ({ id }) => {
+      await notePlan();
       await run(db.from('routines').delete().eq('id', id));
       cache.finished = null; // routine_id dos treinos passa a nulo
+      await notePlan();
       return null;
     }],
 
@@ -188,7 +201,7 @@ export function createStore(db) {
       const today = new Date();
       const start = new Date(today); start.setDate(start.getDate() - weeks * 7 + 1);
       const [done, schedule, routines, exById] = await Promise.all([finished(), run(db.from('schedule').select('*').order('weekday')), routineRows(), exMap()]);
-      return { weeks, text: trainingReport({ finished: done, routines, schedule, exById, from: dayKey(start), to: dayKey(today), today }) };
+      return { weeks, text: trainingReport({ history: await notePlan(), finished: done, routines, schedule, exById, from: dayKey(start), to: dayKey(today), today }) };
     }],
     // O que ficou sem fazer em outros treinos desta semana e pode entrar no treino em curso.
     ['GET', 'workouts/leftovers', async () => {
@@ -213,6 +226,7 @@ export function createStore(db) {
           target_reps: x.target_reps ?? '',
           superset: !!x.superset,
           ...(x.target_weight > 0 ? { target_weight: x.target_weight } : {}),
+          ...(halve ? { deload: true } : {}),
           // Na semana de deload, metade das séries (arredondando para cima).
           sets: Array.from({ length: halve ? Math.ceil(x.target_sets / 2) : x.target_sets }, () => ({ type: 'normal', weight: null, reps: null, done: false })),
         })),
@@ -288,11 +302,13 @@ export function createStore(db) {
     }],
     ['PUT', 'schedule', async ({ body }) => {
       const days = body.days ?? {};
+      await notePlan();
       const keep = [];
       const clear = [];
       for (let d = 0; d <= 6; d++) (days[d] ? keep : clear).push(d);
       if (keep.length) await run(db.from('schedule').upsert(keep.map((d) => ({ weekday: d, routine_id: Number(days[d]) })), { onConflict: 'user_id,weekday' }));
       if (clear.length) await run(db.from('schedule').delete().in('weekday', clear));
+      await notePlan();
       return null;
     }],
 
@@ -429,7 +445,7 @@ export function createStore(db) {
     ['PUT', 'settings', ({ body }) => saveSettings(body)],
     // Deload e volume da semana por grupo muscular contra a meta.
     // Adesão ao plano nas últimas semanas: treinos previstos, séries planejadas e cargas.
-    ['GET', 'training/adherence', async () => weeklyAdherence({ finished: await finished(), schedule: await run(db.from('schedule').select('*').order('weekday')) })],
+    ['GET', 'training/adherence', async () => weeklyAdherence({ history: await notePlan(), finished: await finished(), schedule: await scheduleRows() })],
     ['GET', 'training', async () => {
       const prefs = await settings();
       const { rolled, ...status } = await deload();

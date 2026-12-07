@@ -83,6 +83,8 @@ export function cleanWorkoutExercises(list, exById, { onlyDone = false } = {}) {
       ...(['time', 'side', 'reps'].includes(x.mode) ? { mode: x.mode } : {}),
       // Nome do exercício original, quando este entrou como substituto (equipamento ocupado).
       ...(str(x.replaced, 80) ? { replaced: str(x.replaced, 80) } : {}),
+      // Treino de semana de deload: fica fora da conta de cargas da adesão.
+      ...(x.deload ? { deload: true } : {}),
       // Carga planejada na rotina no dia do treino (kg): fica guardada para a adesão valer pelo plano daquele dia.
       ...(num(x.target_weight, 0, 2000) > 0 ? { target_weight: num(x.target_weight, 0, 2000) } : {}),
       ...(missed.length ? { missed } : {}),
@@ -197,6 +199,7 @@ export const SETTINGS_DEFAULTS = {
   todo_plan: {}, // { [id da tarefa]: { date, start, dur, remind } } (agenda do dia)
   todo_order: [], // ids das tarefas na ordem escolhida
   todo_star: [], // ids das tarefas marcadas como prioridade
+  plan_history: [], // versões do plano (agenda e rotinas) com a data em que passaram a valer; base da adesão
   missed_backfilled: false, // os treinos antigos já foram comparados com as rotinas para marcar o que ficou sem fazer
   week_notes: {}, // { [segunda-feira da semana]: intenção escrita na revisão }
   med_stock: {}, // { [id da medicação]: { count, per_dose, at } }

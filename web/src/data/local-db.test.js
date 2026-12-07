@@ -107,7 +107,8 @@ test('dois aparelhos: o que um faz aparece no outro', async () => {
   await a.api('/mood', mood('2026-11-30', { depression: 1 }));
   await a.local.sync();
   await b.local.sync();
-  assert.deepEqual(b.events.at(-1).sort(), ['day_logs', 'mood_entries', 'routines']);
+  // user_settings: criar a rotina grava a versão do plano, que é a base da adesão
+  assert.deepEqual(b.events.at(-1).sort(), ['day_logs', 'mood_entries', 'routines', 'user_settings']);
   assert.equal((await b.api('/routines'))[0].name, 'Treino A');
 
   // exclusão e edição feitas em B chegam a A

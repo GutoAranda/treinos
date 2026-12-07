@@ -600,3 +600,25 @@ test('tarefas concluídas em dias anteriores ficam gravadas e saem só da lista'
   assert.deepEqual((await api2('/todos')).length, 0, 'e não é apagada ao recarregar');
   assert.deepEqual((await api2(`/todos-history?since=${key(-7)}`)).map((x) => [x.text, x.date]), [['Levar o carro', key(-1)]]);
 });
+
+test('adesão: mexer na rotina ou na agenda grava a versão do plano, sem perder o plano de antes', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const r = await api('/routines', POST({ name: 'A', exercises: [{ exercise_id: 1, target_sets: 3, target_reps: '8-10' }] }));
+  await api('/schedule', PUT({ days: { 1: r.id, 3: r.id } }));
+  let h = (await api('/settings')).plan_history;
+  // Tudo no mesmo dia: a versão inicial (antes de existir plano) e a de hoje.
+  assert.equal(h.length, 2);
+  assert.deepEqual(h.at(-1).days, { 1: r.id, 3: r.id });
+  assert.deepEqual(h.at(-1).routines[r.id], [[1, 3, '8-10', null]]);
+  // Salvar sem mudar nada não cria versão; mudar a carga cria (no mesmo dia, substitui a de hoje).
+  await api(`/routines/${r.id}`, PUT({ name: 'A', exercises: [{ exercise_id: 1, target_sets: 3, target_reps: '8-10' }] }));
+  assert.equal((await api('/settings')).plan_history.length, 2);
+  await api(`/routines/${r.id}`, PUT({ name: 'A', exercises: [{ exercise_id: 1, target_sets: 3, target_reps: '8-10', target_weight: 80 }] }));
+  h = (await api('/settings')).plan_history;
+  assert.equal(h.length, 2);
+  assert.deepEqual(h.at(-1).routines[r.id], [[1, 3, '8-10', 80]]);
+  // A tela de adesão lê essas versões e traz as quatro partes.
+  const weeks = await api('/training/adherence');
+  assert.equal(weeks.length, 6);
+  assert.deepEqual(Object.keys(weeks.at(-1).parts), ['workouts', 'sets', 'reps', 'loads']);
+});

@@ -176,9 +176,11 @@ function AdherenceCard() {
   // Começo de semana, ainda sem nada para medir: mostra a semana passada.
   const fresh = data.at(-1).score == null && data.length > 1 && data.at(-2).score != null;
   const now = fresh ? data.at(-2) : data.at(-1);
+  const changes = [...new Set(data.flatMap((w) => w.planChanges ?? []))];
   const rows = [
     ['Treinos', now.workouts.done, now.workouts.planned, now.parts.workouts, 'previstos na agenda'],
     ['Séries', now.sets.done, now.sets.planned, now.parts.sets, 'planejadas nos treinos feitos'],
+    ['Repetições', now.reps.kept, now.reps.total, now.parts.reps, 'séries no mínimo da faixa ou acima'],
     ['Cargas', now.loads.kept, now.loads.total, now.parts.loads, 'séries na carga planejada ou acima'],
   ];
   return (
@@ -207,6 +209,7 @@ function AdherenceCard() {
         ))}
       </div>
       <p className="muted small" style={{ margin: 0 }}>Carga planejada é a definida na rotina; sem ela, vale a da sessão anterior do exercício.</p>
+      {changes.length > 0 && <p className="muted small" style={{ margin: 0 }}>Plano alterado em {changes.map((d) => `${d.slice(8)}/${d.slice(5, 7)}`).join(', ')}: cada dia é medido pelo plano que valia nele.</p>}
     </section>
   );
 }

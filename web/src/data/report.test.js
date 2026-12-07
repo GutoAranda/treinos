@@ -77,11 +77,68 @@ test('adesão: a carga definida na rotina vale como planejada; sem ela, vale a d
 
 test('adesão: nota é a média das partes com base, semana a semana', async () => {
   const { adherenceScore, weeklyAdherence } = await import('./report.js');
-  assert.deepEqual(adherenceScore({ workouts: { done: 2, planned: 3 }, sets: { done: 4, planned: 8 }, loads: { kept: 3, total: 4 } }), { parts: { workouts: 67, sets: 50, loads: 75 }, score: 64 });
+  assert.deepEqual(adherenceScore({ workouts: { done: 2, planned: 3 }, sets: { done: 4, planned: 8 }, loads: { kept: 3, total: 4 } }), { parts: { workouts: 67, sets: 50, reps: null, loads: 75 }, score: 64 });
   // Treino a mais não passa de 100%, e parte sem base fica fora da média.
-  assert.deepEqual(adherenceScore({ workouts: { done: 5, planned: 3 }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0 } }), { parts: { workouts: 100, sets: null, loads: null }, score: 100 });
+  assert.deepEqual(adherenceScore({ workouts: { done: 5, planned: 3 }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0 } }), { parts: { workouts: 100, sets: null, reps: null, loads: null }, score: 100 });
   assert.equal(adherenceScore({ workouts: { done: 0, planned: 0 }, sets: { done: 0, planned: 0 }, loads: { kept: 0, total: 0 } }).score, null);
   const weeks = weeklyAdherence({ finished, schedule, today: new Date('2026-12-02T20:00:00'), weeks: 2 });
   assert.deepEqual(weeks.map((w) => [w.from, w.to, w.workouts.done, w.workouts.planned]), [['2026-11-23', '2026-11-29', 1, 3], ['2026-11-30', '2026-12-06', 2, 2]]);
   assert.equal(weeks[1].score, Math.round(((1 + 4 / 8 + 3 / 4) / 3) * 100));
+});
+
+test('plano em versões: cada dia é medido pelo plano que valia nele', async () => {
+  const { planSnapshot, recordPlan, planAt } = await import('./report.js');
+  const r3 = [{ id: 1, name: 'A', exercises: [{ exercise_id: 7, target_sets: 3, target_reps: '8-10' }] }];
+  const dias3 = [{ weekday: 1, routine_id: 1 }, { weekday: 3, routine_id: 1 }, { weekday: 5, routine_id: 1 }];
+  const dias4 = [...dias3, { weekday: 6, routine_id: 1 }];
+  let h = recordPlan([], planSnapshot(dias3, r3), '2026-11-01');
+  assert.equal(h.length, 1);
+  assert.equal(h[0].from, ''); // a primeira versão vale para tudo o que veio antes
+  assert.equal(recordPlan(h, planSnapshot(dias3, r3), '2026-11-20'), h); // nada mudou: nada é gravado
+  // O personal passa para 4 treinos na quarta, 02/12. Edições no mesmo dia viram uma versão só; desfazer apaga a versão.
+  h = recordPlan(h, planSnapshot(dias4, r3), '2026-12-02');
+  assert.equal(recordPlan(h, planSnapshot(dias4, [{ ...r3[0], exercises: [{ exercise_id: 7, target_sets: 4, target_reps: '8-10' }] }]), '2026-12-02').length, 2);
+  assert.equal(recordPlan(h, planSnapshot(dias3, r3), '2026-12-02').length, 1);
+  assert.equal(planAt(h, '2026-12-01').days[6], undefined);
+  assert.equal(planAt(h, '2026-12-05').days[6], 1);
+  // Semana anterior continua com 3 previstos; a semana da mudança conta o sábado novo: seg, qua, sex e sáb.
+  const done = [wk(1, '2026-11-23', [{ exercise_id: 7, sets: [s(80, 10)] }]), wk(2, '2026-11-25', [{ exercise_id: 7, sets: [s(80, 10)] }]), wk(3, '2026-11-27', [{ exercise_id: 7, sets: [s(80, 10)] }])];
+  const today = new Date('2026-12-07T10:00:00');
+  assert.deepEqual(planAdherence({ finished: done, schedule: dias4, history: h, from: '2026-11-23', to: '2026-11-29', today }).workouts, { done: 3, planned: 3 });
+  const week = planAdherence({ finished: done, schedule: dias4, history: h, from: '2026-11-30', to: '2026-12-06', today });
+  assert.equal(week.workouts.planned, 4);
+  assert.deepEqual(week.planChanges, ['2026-12-02']);
+  // Sem as versões, a agenda atual recalcularia o passado (o defeito que isto corrige).
+  assert.equal(planAdherence({ finished: done, schedule: dias4, from: '2026-11-23', to: '2026-11-29', today }).workouts.planned, 4);
+});
+
+test('plano em versões: fase nova não compara a carga com a fase antiga', async () => {
+  const { planSnapshot, recordPlan } = await import('./report.js');
+  const dias = [{ weekday: 1, routine_id: 1 }];
+  const fase = (reps) => [{ id: 1, name: 'A', exercises: [{ exercise_id: 7, target_sets: 3, target_reps: reps }, { exercise_id: 8, target_sets: 3, target_reps: '10' }] }];
+  let h = recordPlan([], planSnapshot(dias, fase('6-8')), '2026-11-01');
+  h = recordPlan(h, planSnapshot(dias, fase('12-15')), '2026-11-30'); // fase nova: mais repetições, menos carga no exercício 7
+  const done = [
+    wk(1, '2026-11-23', [{ exercise_id: 7, target_reps: '6-8', sets: [s(100, 8)] }, { exercise_id: 8, target_reps: '10', sets: [s(30, 10)] }]),
+    wk(2, '2026-11-30', [{ exercise_id: 7, target_reps: '12-15', sets: [s(70, 15), s(70, 11)] }, { exercise_id: 8, target_reps: '10', sets: [s(27.5, 10)] }]),
+    wk(3, '2026-12-07', [{ exercise_id: 7, target_reps: '12-15', sets: [s(72.5, 12)] }]),
+  ];
+  const a = planAdherence({ finished: done, schedule: dias, history: h, from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-08T10:00:00') });
+  // Exercício 7 mudou: os 70 kg não são comparados aos 100 da fase antiga. Exercício 8 não mudou: 27,5 contra 30 não cumpre.
+  assert.deepEqual(a.loads, { kept: 0, total: 1, byRoutine: 0 });
+  // Repetições: 15 e 10 cumprem o mínimo (12 e 10); 11 fica abaixo de 12.
+  assert.deepEqual(a.reps, { kept: 2, total: 3 });
+  // Na semana seguinte a referência do exercício 7 já é a da fase nova (70).
+  assert.deepEqual(planAdherence({ finished: done, schedule: dias, history: h, from: '2026-12-07', to: '2026-12-13', today: new Date('2026-12-08T10:00:00') }).loads, { kept: 1, total: 1, byRoutine: 0 });
+});
+
+test('adesão: semana de deload fica fora da conta de cargas e não vira referência', () => {
+  const done = [
+    wk(1, '2026-11-23', [{ exercise_id: 7, sets: [s(100, 8)] }]),
+    wk(2, '2026-11-30', [{ exercise_id: 7, deload: true, sets: [s(90, 8)] }]),
+    wk(3, '2026-12-07', [{ exercise_id: 7, sets: [s(100, 8)] }]),
+  ];
+  const sched = [{ weekday: 1, routine_id: 1 }];
+  assert.deepEqual(planAdherence({ finished: done, schedule: sched, from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-08T10:00:00') }).loads, { kept: 0, total: 0, byRoutine: 0 });
+  assert.deepEqual(planAdherence({ finished: done, schedule: sched, from: '2026-12-07', to: '2026-12-13', today: new Date('2026-12-08T10:00:00') }).loads, { kept: 1, total: 1, byRoutine: 0 });
 });
