@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, startWorkout, useLoad } from '../api.js';
 import ExercisePicker from '../components/ExercisePicker.jsx';
-import { REST_OPTIONS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, fmtRest, getUnit, startOfWeek, toDisplay, toKg } from '../util.js';
+import { REST_OPTIONS, WEEKDAYS, WEEKDAYS_LONG, WEEK_ORDER, addDays, dateKey, fmtDate, fmtDuration, fmtKg, fmtRest, getUnit, startOfWeek, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { TEMPLATES } from '../data/templates.js';
@@ -219,7 +219,7 @@ function AdherenceCard() {
  * Histórico e biblioteca de exercícios são consultas e ficam como atalhos no fim.
  */
 export function Routines() {
-  const { data: routines, error } = useLoad('/routines');
+  const { data: routines, error, reload: reloadRoutines } = useLoad('/routines');
   const { data: prefs } = useLoad('/settings');
   const { data: schedule, reload: reloadSchedule } = useLoad('/schedule');
   const { data: workouts } = useLoad('/workouts');
@@ -232,7 +232,13 @@ export function Routines() {
   // Agrupa por pasta; rotinas sem pasta ficam primeiro, sem cabeçalho.
   const folders = prefs?.routine_folders ?? {};
   const groups = new Map();
-  for (const r of routines ?? []) {
+  const live = (routines ?? []).filter((r) => !r.reserve);
+  const reserve = (routines ?? []).filter((r) => r.reserve);
+  const [showReserve, setShowReserve] = useState(false);
+  const unreserve = async (r) => {
+    try { await api(`/routines/${r.id}/reserve`, { method: 'POST', body: { on: false } }); reloadRoutines(); setMsg(`"${r.name}" voltou para as suas rotinas. Para treinar com ela, escolha os dias na semana acima.`); } catch (e) { setErr(e.message); }
+  };
+  for (const r of live) {
     const f = folders[r.id] ?? '';
     groups.set(f, [...(groups.get(f) ?? []), r]);
   }
@@ -248,8 +254,8 @@ export function Routines() {
       {(error || err) && <p className="error">{error?.message || err}</p>}
       {msg && <p className="banner" role="status">{msg}</p>}
 
-      {routines?.length > 0 && <WeekTrail routines={routines} schedule={schedule} workouts={workouts} active={active} onStart={start} time={(() => { const b = workoutBlock({ prefs, routine: todayRoutine, today: dateKey(new Date()), trained }); return b ? hhmm(b.start) : ''; })()} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />}
-      {routines?.length > 0 && <AdherenceCard />}
+      {live.length > 0 && <WeekTrail routines={live} schedule={schedule} workouts={workouts} active={active} onStart={start} time={(() => { const b = workoutBlock({ prefs, routine: todayRoutine, today: dateKey(new Date()), trained }); return b ? hhmm(b.start) : ''; })()} onChanged={() => { reloadSchedule(); window.dispatchEvent(new Event('treinos:data')); }} />}
+      {live.length > 0 && <AdherenceCard />}
       {routines?.length === 0 && <div><button className="btn" onClick={() => start(null)}>Treino livre</button></div>}
 
       <div className="stack tight">
@@ -272,6 +278,23 @@ export function Routines() {
             {!closed[folder] && <div className="poster-row">{[...list].sort((a, b) => (b.id === todayRoutine?.id) - (a.id === todayRoutine?.id)).map((r) => <RoutineCard key={r.id} r={r} lib={lib} today={r.id === todayRoutine?.id} onError={setErr} />)}</div>}
           </div>
         ))}
+        {reserve.length > 0 && (
+          <div className="stack tight">
+            <button className="folder" aria-expanded={showReserve} onClick={() => setShowReserve(!showReserve)}>
+              <span aria-hidden="true">{showReserve ? '▾' : '▸'}</span> Reserva · {reserve.length}
+            </button>
+            {showReserve && (
+              <div className="card link-rows reserve">
+                {reserve.map((r) => (
+                  <div key={r.id} className="reserve-row">
+                    <a className="grow" href={`#/rotinas/${r.id}`}><b>{r.name}</b><span className="muted small">{r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'} · fora da agenda</span></a>
+                    <button className="btn sm" onClick={() => unreserve(r)}>Voltar a usar</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="stack tight">
@@ -322,6 +345,13 @@ export function RoutineEditor({ id }) {
       const copy = await api('/routines', { method: 'POST', body: { ...r, name: `${r.name} (cópia)`.slice(0, 80) } });
       await setRoutineFolder(copy.id, folder);
       window.location.hash = `#/rotinas/${copy.id}`;
+    } catch (err) { setError(err.message); }
+  };
+  const toReserve = async () => {
+    try {
+      if (!r.reserve && !await ask(`Guardar "${r.name}" na reserva? Ela sai da agenda e da lista principal, e pode voltar quando você quiser.`)) return;
+      await api(`/routines/${id}/reserve`, { method: 'POST', body: { on: !r.reserve } });
+      window.location.hash = '#/rotinas';
     } catch (err) { setError(err.message); }
   };
   const remove = async () => {
@@ -391,6 +421,7 @@ export function RoutineEditor({ id }) {
       {error && <p className="error">{error}</p>}
       <div className="sticky-foot"><button className="btn primary block">Salvar rotina</button></div>
       {id && <button type="button" className="btn block" onClick={duplicate}>Duplicar rotina</button>}
+      {id && <button type="button" className="btn block" onClick={toReserve}>{r.reserve ? 'Tirar da reserva' : 'Guardar na reserva'}</button>}
       {id && <button type="button" className="btn ghost danger block" onClick={remove}>Excluir rotina</button>}
     </form>
 
@@ -435,9 +466,22 @@ export async function shareRoutine(id) {
 export function RoutineImport({ code }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { data: mine } = useLoad('/routines');
+  const { data: schedule } = useLoad('/schedule');
+  const [swap, setSwap] = useState(undefined); // undefined: ainda não escolheu; null: manter todas; id: rotina que sai
+  const [fate, setFate] = useState('reserve'); // a antiga vai para a reserva ou é apagada
+  const [dayMode, setDayMode] = useState('take'); // os dias da antiga ficam com a nova ou vazios
   let routine = null;
   let invalid = '';
   try { routine = decodeRoutine(code ?? ''); } catch (e) { invalid = e.message; }
+  const live = (mine ?? []).filter((r) => !r.reserve);
+  // Mesmo nome de uma rotina em uso: o mais provável é que seja a versão nova dela.
+  const twin = routine && live.find((r) => r.name.trim().toLowerCase() === routine.name.trim().toLowerCase());
+  const out = swap === undefined ? (twin?.id ?? null) : swap;
+  const daysOf = (id) => WEEK_ORDER.filter((d) => (schedule ?? []).some((s) => s.weekday === d && s.routine_id === id));
+  const dayList = (ds, names = WEEKDAYS_LONG) => ds.map((d) => names[d].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' e $1');
+  const outDays = out ? daysOf(out) : [];
+  const outName = live.find((r) => r.id === out)?.name;
   const add = async () => {
     setBusy(true);
     try {
@@ -451,9 +495,10 @@ export function RoutineImport({ code }) {
           ex = await api('/exercises', { method: 'POST', body: { name: x.name, muscle_group: MUSCLE_GROUPS.includes(x.muscle_group) ? x.muscle_group : 'Outro', equipment: EQUIPMENT.includes(x.equipment) ? x.equipment : 'Outro' } });
           byName.set(x.name.toLowerCase(), ex);
         }
-        exercises.push({ exercise_id: ex.id, target_sets: x.target_sets, target_reps: x.target_reps, rest_seconds: x.rest_seconds, superset: x.superset });
+        exercises.push({ exercise_id: ex.id, target_sets: x.target_sets, target_reps: x.target_reps, rest_seconds: x.rest_seconds, superset: x.superset, target_weight: x.target_weight });
       }
       const saved = await api('/routines', { method: 'POST', body: { name: routine.name, notes: routine.notes, exercises } });
+      if (out) await api(`/routines/${saved.id}/replace`, { method: 'POST', body: { old_id: out, old: fate, days: dayMode } });
       window.location.hash = `#/rotinas/${saved.id}`;
     } catch (e) { setError(e.message); setBusy(false); }
   };
@@ -476,9 +521,50 @@ export function RoutineImport({ code }) {
               ))}
             </div>
           </section>
+          {live.length > 0 && (
+            <section className="card stack swap">
+              <div>
+                <h2>Ela entra no lugar de alguma rotina?</h2>
+                <p className="muted small">{twin ? `Você já tem uma rotina chamada "${twin.name}", por isso ela veio marcada.` : 'Se for só mais uma rotina, deixe como está.'}</p>
+              </div>
+              <div className="opts" role="radiogroup" aria-label="Rotina que sai">
+                <button type="button" className="opt" role="radio" aria-checked={!out} onClick={() => setSwap(null)}>
+                  <span className="opt-dot" aria-hidden="true" />
+                  <span className="grow"><b>Não, só adicionar</b><span className="muted small">Suas rotinas e a agenda ficam como estão.</span></span>
+                </button>
+                {live.map((r) => (
+                  <button key={r.id} type="button" className="opt" role="radio" aria-checked={out === r.id} onClick={() => setSwap(r.id)}>
+                    <span className="opt-dot" aria-hidden="true" />
+                    <span className="grow"><b>No lugar de {r.name}</b><span className="muted small">{daysOf(r.id).length ? `Na agenda: ${dayList(daysOf(r.id))}` : 'Fora da agenda'}</span></span>
+                  </button>
+                ))}
+              </div>
+              {out && (
+                <div className="stack swap-how">
+                  <div className="swap-q">
+                    <p><b>{outName}</b> <span className="muted">depois da troca</span></p>
+                    <div className="seg sm" role="radiogroup" aria-label="Destino da rotina antiga">
+                      <button type="button" role="radio" aria-checked={fate === 'reserve'} className={fate === 'reserve' ? 'on' : ''} onClick={() => setFate('reserve')}>Fica na reserva</button>
+                      <button type="button" role="radio" aria-checked={fate === 'delete'} className={fate === 'delete' ? 'on' : ''} onClick={() => setFate('delete')}>É apagada</button>
+                    </div>
+                  </div>
+                  {outDays.length > 0 && (
+                    <div className="swap-q">
+                      <p><b>{dayList(outDays, WEEKDAYS).replace(/^./, (c) => c.toUpperCase())}</b> <span className="muted">na agenda</span></p>
+                      <div className="seg sm" role="radiogroup" aria-label="Dias da agenda">
+                        <button type="button" role="radio" aria-checked={dayMode === 'take'} className={dayMode === 'take' ? 'on' : ''} onClick={() => setDayMode('take')}>{outDays.length > 1 ? 'Passam' : 'Passa'} para a nova</button>
+                        <button type="button" role="radio" aria-checked={dayMode === 'clear'} className={dayMode === 'clear' ? 'on' : ''} onClick={() => setDayMode('clear')}>{outDays.length > 1 ? 'Ficam' : 'Fica'} sem treino</button>
+                      </div>
+                    </div>
+                  )}
+                  <p className="muted small">{fate === 'reserve' ? 'Na reserva ela sai da agenda e da lista principal, e volta quando você quiser.' : 'Apagar não tem volta.'} Os treinos já feitos continuam no histórico.</p>
+                </div>
+              )}
+            </section>
+          )}
           <p className="muted small">Você recebeu esta rotina por link. Ela só entra na sua conta se você tocar no botão; exercícios que você ainda não tem são criados como seus.</p>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn primary block" onClick={add} disabled={busy || routine.exercises.length === 0}>{busy ? 'Adicionando…' : 'Adicionar às minhas rotinas'}</button>
+          <button className="btn primary block" onClick={add} disabled={busy || routine.exercises.length === 0 || !mine}>{busy ? 'Adicionando…' : out ? `Adicionar no lugar de ${outName}` : 'Adicionar às minhas rotinas'}</button>
         </>
       )}
     </div>

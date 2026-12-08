@@ -622,3 +622,28 @@ test('adesão: mexer na rotina ou na agenda grava a versão do plano, sem perder
   assert.equal(weeks.length, 6);
   assert.deepEqual(Object.keys(weeks.at(-1).parts), ['workouts', 'sets', 'reps', 'loads']);
 });
+
+test('trocar de rotina: a nova assume os dias da antiga e a antiga vai para a reserva ou é apagada', async () => {
+  const api = createStore(createFakeDb(seed()));
+  const ex = [{ exercise_id: 1, target_sets: 3, target_reps: '8-10' }];
+  const a = await api('/routines', POST({ name: 'A', exercises: ex }));
+  const b = await api('/routines', POST({ name: 'B', exercises: ex }));
+  await api('/schedule', PUT({ days: { 1: a.id, 3: b.id, 5: a.id } }));
+  // Reserva: a antiga some da agenda, continua existindo e a nova fica com os dias dela.
+  const n = await api('/routines', POST({ name: 'A novo', exercises: ex }));
+  await api(`/routines/${n.id}/replace`, POST({ old_id: a.id }));
+  assert.deepEqual((await api('/schedule')).map((s) => [s.weekday, s.routine_id]), [[1, n.id], [3, b.id], [5, n.id]]);
+  assert.deepEqual((await api('/routines')).map((r) => [r.name, r.reserve]), [['A', true], ['A novo', false], ['B', false]]);
+  // Voltar da reserva não mexe na agenda; mandar para a reserva tira dos dias.
+  assert.equal((await api(`/routines/${a.id}/reserve`, POST({ on: false }))).reserve, false);
+  await api(`/routines/${b.id}/reserve`, POST());
+  assert.deepEqual((await api('/schedule')).map((s) => s.weekday), [1, 5]);
+  // Apagar a antiga e deixar os dias vazios.
+  const m = await api('/routines', POST({ name: 'C', exercises: ex }));
+  await api(`/routines/${m.id}/replace`, POST({ old_id: n.id, old: 'delete', days: 'clear' }));
+  assert.deepEqual(await api('/schedule'), []);
+  assert.deepEqual((await api('/routines')).map((r) => r.name), ['A', 'B', 'C']);
+  assert.deepEqual((await api('/settings')).routine_reserve, [b.id]);
+  await rejects(api(`/routines/${m.id}/replace`, POST({ old_id: m.id })), 400);
+  await rejects(api(`/routines/${m.id}/replace`, POST({ old_id: 999 })), 404);
+});

@@ -100,10 +100,21 @@ export function createStore(db) {
     exercises: r.exercises.map((x) => ({ ...x, name: exById.get(x.exercise_id)?.name ?? 'Exercício removido', muscle_group: exById.get(x.exercise_id)?.muscle_group ?? 'Outro' })),
     last_done: done.find((w) => w.routine_id === r.id)?.started_at ?? null,
   });
+  const reserveIds = async () => new Set((await settings()).routine_reserve ?? []);
+  /** Põe a rotina na reserva (sai da agenda) ou a traz de volta. */
+  const setReserve = async (id, on) => {
+    const ids = await reserveIds();
+    if (on) {
+      ids.add(id);
+      const days = (await scheduleRows()).filter((s) => s.routine_id === id).map((s) => s.weekday);
+      if (days.length) await run(db.from('schedule').delete().in('weekday', days));
+    } else ids.delete(id);
+    await saveSettings({ routine_reserve: [...ids] });
+  };
   const getRoutine = async (id) => {
     const r = (await routineRows()).find((x) => x.id === id);
     if (!r) throw new AppError(404, 'Rotina não encontrada.');
-    return hydrateRoutine(r, await exMap(), await finished());
+    return { ...hydrateRoutine(r, await exMap(), await finished()), reserve: (await reserveIds()).has(id) };
   };
   const getWorkout = async (id) => {
     const w = await run(db.from('workouts').select('*').eq('id', id).maybeSingle());
@@ -166,7 +177,8 @@ export function createStore(db) {
     // ---------- Rotinas ----------
     ['GET', 'routines', async () => {
       const [rows, exById, done] = await Promise.all([routineRows(), exMap(), finished()]);
-      return rows.map((r) => hydrateRoutine(r, exById, done));
+      const reserve = await reserveIds();
+      return rows.map((r) => ({ ...hydrateRoutine(r, exById, done), reserve: reserve.has(r.id) }));
     }],
     ['GET', 'routines/:id', ({ id }) => getRoutine(id)],
     ['POST', 'routines', async ({ body }) => {
@@ -186,8 +198,38 @@ export function createStore(db) {
       await notePlan();
       await run(db.from('routines').delete().eq('id', id));
       cache.finished = null; // routine_id dos treinos passa a nulo
+      await setReserve(id, false);
       await notePlan();
       return null;
+    }],
+    // Reserva: a rotina sai da agenda e da lista principal, mas fica guardada para voltar depois.
+    ['POST', 'routines/:id/reserve', async ({ id, body }) => {
+      await getRoutine(id);
+      await notePlan();
+      await setReserve(id, body?.on !== false);
+      await notePlan();
+      return getRoutine(id);
+    }],
+    // Troca de rotina (ao importar uma nova): a nova assume os dias da antiga na agenda, ou esses dias ficam vazios;
+    // a antiga vai para a reserva ou é apagada. Os treinos já feitos ficam no histórico nos dois casos.
+    ['POST', 'routines/:id/replace', async ({ id, body }) => {
+      const old = Number(body?.old_id);
+      await getRoutine(id);
+      if (old === id) throw new AppError(400, 'Escolha outra rotina para trocar.');
+      await getRoutine(old);
+      await notePlan();
+      const days = (await scheduleRows()).filter((s) => s.routine_id === old).map((s) => s.weekday);
+      if (body?.days !== 'clear' && days.length) {
+        await run(db.from('schedule').upsert(days.map((d) => ({ weekday: d, routine_id: id })), { onConflict: 'user_id,weekday' }));
+        await setReserve(id, false);
+      }
+      if (body?.old === 'delete') {
+        await run(db.from('routines').delete().eq('id', old));
+        cache.finished = null;
+        await setReserve(old, false);
+      } else await setReserve(old, true);
+      await notePlan();
+      return getRoutine(id);
     }],
 
     // ---------- Treino em andamento ----------

@@ -188,6 +188,7 @@ export const SETTINGS_DEFAULTS = {
   rest_alert: false,
   exercise_notes: {}, // { [id]: { note, url } }
   routine_folders: {}, // { [id da rotina]: 'nome da pasta' }
+  routine_reserve: [], // ids das rotinas guardadas na reserva: fora da agenda e da lista principal, mas não apagadas
   workout_default: { time: '18:00', remind: 15 }, // horário e lembrete padrão do treino (remind nulo = sem lembrete; time vazio = sem horário)
   workout_today: null, // { date, start, dur, remind, skip } definido no check-in
   measure_every: 14, // dias entre lembretes de medidas e fotos (0 desliga)

@@ -816,6 +816,22 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .weekstrip .today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--text); }
 .weekstrip .on { background: var(--accent-soft); }
 .link-rows { padding: 4px 18px; }
+/* Reserva: rotinas guardadas, fora da agenda. */
+.reserve-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.reserve-row:last-child { border-bottom: 0; }
+.link-rows .reserve-row a { border-bottom: 0; flex-direction: column; align-items: flex-start; gap: 0; }
+/* Rotina importada: escolha do que fazer com a rotina que ela substitui. */
+.opts { display: flex; flex-direction: column; gap: 8px; }
+.opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; border: 0; background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; min-height: 56px; color: var(--text); }
+.opt .grow { display: flex; flex-direction: column; min-width: 0; }
+.opt b { font: 500 1rem/1.3 var(--display); overflow-wrap: anywhere; }
+.opt-dot { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.opt[aria-checked='true'] { background: var(--treino-soft); }
+.opt[aria-checked='true'] .opt-dot { box-shadow: inset 0 0 0 2px var(--treino), inset 0 0 0 5px var(--treino-soft), inset 0 0 0 9px var(--treino); }
+.swap-how { border-top: 1px solid var(--border); padding-top: 16px; }
+.swap-q { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.swap-q p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
 .link-rows a { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--border); }
 .link-rows a:last-child { border-bottom: 0; }
 .link-rows .grow { display: flex; flex-direction: column; min-width: 0; }

@@ -7,7 +7,7 @@ const dec = (code) => new TextDecoder().decode(Uint8Array.from(atob(code.replace
 export function encodeRoutine(routine, exById) {
   const e = routine.exercises.map((x) => {
     const ex = exById.get(x.exercise_id);
-    return [x.name ?? ex?.name ?? '', ex?.muscle_group ?? x.muscle_group ?? 'Outro', ex?.equipment ?? 'Outro', x.target_sets ?? 3, x.target_reps ?? '', x.rest_seconds ?? 90, x.superset ? 1 : 0];
+    return [x.name ?? ex?.name ?? '', ex?.muscle_group ?? x.muscle_group ?? 'Outro', ex?.equipment ?? 'Outro', x.target_sets ?? 3, x.target_reps ?? '', x.rest_seconds ?? 90, x.superset ? 1 : 0, x.target_weight > 0 ? x.target_weight : 0];
   });
   return enc(JSON.stringify({ v: 1, n: routine.name, o: routine.notes ?? '', e }));
 }
@@ -24,6 +24,7 @@ export function decodeRoutine(code) {
       name: text(x[0], 80), muscle_group: text(x[1], 30), equipment: text(x[2], 30),
       target_sets: Math.max(1, Math.min(20, Math.round(Number(x[3]) || 3))), target_reps: text(x[4], 20),
       rest_seconds: Math.max(0, Math.min(3600, Math.round(Number(x[5]) || 0))), superset: !!x[6],
+      ...(Number(x[7]) > 0 ? { target_weight: Math.min(2000, Number(x[7])) } : {}),
     })),
   };
 }
