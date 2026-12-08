@@ -11,7 +11,7 @@ import Substitute from '../components/Substitute.jsx';
 import { SheetModal } from '../components/Library.jsx';
 import { workoutBlock } from '../data/today.js';
 import { hhmm } from '../data/plan.js';
-import { decodeRoutine, encodeRoutine, routineLink } from '../share.js';
+import { decodePlan, decodeRoutine, encodePlan, encodeRoutine, routineLink } from '../share.js';
 import { MUSCLE_GROUPS, EQUIPMENT } from '../data/logic.js';
 import Icon from '../components/Icon.jsx';
 
@@ -278,6 +278,7 @@ export function Routines() {
             {!closed[folder] && <div className="poster-row">{[...list].sort((a, b) => (b.id === todayRoutine?.id) - (a.id === todayRoutine?.id)).map((r) => <RoutineCard key={r.id} r={r} lib={lib} today={r.id === todayRoutine?.id} onError={setErr} />)}</div>}
           </div>
         ))}
+        {live.length > 1 && <div><button className="btn sm" onClick={() => sharePlan(live, schedule).then((m) => m && setMsg(m)).catch((e) => setErr(e.message))}>Compartilhar todas num link</button></div>}
         {reserve.length > 0 && (
           <div className="stack tight">
             <button className="folder" aria-expanded={showReserve} onClick={() => setShowReserve(!showReserve)}>
@@ -462,8 +463,135 @@ export async function shareRoutine(id) {
   return 'Link da rotina copiado. Quem abrir vê a rotina e pode adicioná-la às próprias.';
 }
 
-/** Tela aberta por um link de rotina: prévia e botão para adicionar. Nada é gravado antes do botão. */
+const exercisesByName = async () => new Map((await api('/exercises')).map((e) => [e.name.toLowerCase(), e]));
+/** Grava uma rotina recebida por link. Exercício que a pessoa ainda não tem entra como exercício próprio dela. */
+async function createShared(routine, byName) {
+  const exercises = [];
+  for (const x of routine.exercises) {
+    let ex = byName.get(x.name.toLowerCase());
+    if (!ex) {
+      ex = await api('/exercises', { method: 'POST', body: { name: x.name, muscle_group: MUSCLE_GROUPS.includes(x.muscle_group) ? x.muscle_group : 'Outro', equipment: EQUIPMENT.includes(x.equipment) ? x.equipment : 'Outro' } });
+      byName.set(x.name.toLowerCase(), ex);
+    }
+    exercises.push({ exercise_id: ex.id, target_sets: x.target_sets, target_reps: x.target_reps, rest_seconds: x.rest_seconds, superset: x.superset, target_weight: x.target_weight });
+  }
+  return api('/routines', { method: 'POST', body: { name: routine.name, notes: routine.notes, exercises } });
+}
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const listDays = (ds, names = WEEKDAYS_LONG) => ds.map((d) => names[d].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' e $1');
+
+/** Gera um link só com todas as rotinas em uso e a agenda delas. */
+export async function sharePlan(routines, schedule) {
+  const all = await api('/exercises');
+  const url = routineLink(encodePlan(routines, new Map(all.map((e) => [e.id, e])), schedule ?? []));
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Rotinas de treino', text: `${routines.length} rotinas de treino`, url }); return 'Link compartilhado.'; } catch (e) { if (e?.name === 'AbortError') return ''; }
+  }
+  await navigator.clipboard.writeText(url);
+  return `Link com as ${routines.length} rotinas copiado. Quem abrir vê todas e decide o que fazer com as próprias.`;
+}
+
+/** Link de rotina: uma rotina abre a prévia simples; várias abrem a importação do plano. */
 export function RoutineImport({ code }) {
+  let plan = null;
+  try { plan = decodePlan(code ?? ''); } catch { /* o erro aparece na tela de uma rotina */ }
+  return plan?.routines.length > 1 ? <PlanImport plan={plan} /> : <OneImport code={code} />;
+}
+
+/** Várias rotinas num link: prévia de todas e a escolha do que fazer com as rotinas atuais. Nada é gravado antes do botão. */
+function PlanImport({ plan }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { data: mine } = useLoad('/routines');
+  const { data: schedule } = useLoad('/schedule');
+  const [picked, setPicked] = useState(undefined);
+  const [fate, setFate] = useState('reserve');
+  const live = (mine ?? []).filter((r) => !r.reserve);
+  const twinOf = (r) => live.find((x) => sameName(x.name, r.name));
+  const twins = plan.routines.filter(twinOf);
+  const mode = picked ?? (twins.length ? 'twins' : 'add');
+  const linkDays = (i) => WEEK_ORDER.filter((d) => plan.days[d] === i);
+  const hasDays = Object.keys(plan.days).length > 0;
+  const gone = mode === 'all' ? live : mode === 'twins' ? twins.map(twinOf) : [];
+  const add = async () => {
+    setBusy(true);
+    try {
+      const byName = await exercisesByName();
+      const made = [];
+      for (const r of plan.routines) made.push(await createShared(r, byName));
+      // Rotinas de mesmo nome: a nova assume os dias da antiga.
+      if (mode !== 'add') for (const [i, r] of plan.routines.entries()) { const t = twinOf(r); if (t) await api(`/routines/${made[i].id}/replace`, { method: 'POST', body: { old_id: t.id, old: fate, days: 'take' } }); }
+      if (mode === 'all') {
+        for (const r of live.filter((x) => !twins.some((t) => twinOf(t).id === x.id))) await api(fate === 'delete' ? `/routines/${r.id}` : `/routines/${r.id}/reserve`, { method: fate === 'delete' ? 'DELETE' : 'POST' });
+      }
+      // A agenda do link vale quando o plano inteiro é trocado, ou quando a pessoa ainda não tem agenda.
+      if (hasDays && (mode === 'all' || (schedule ?? []).length === 0)) await api('/schedule', { method: 'PUT', body: { days: Object.fromEntries(Object.entries(plan.days).map(([d, i]) => [d, made[i].id])) } });
+      window.location.hash = '#/rotinas';
+    } catch (e) { setError(e.message); setBusy(false); }
+  };
+  const opt = (value, title, text) => (
+    <button type="button" className="opt" role="radio" aria-checked={mode === value} onClick={() => setPicked(value)}>
+      <span className="opt-dot" aria-hidden="true" />
+      <span className="grow"><b>{title}</b><span className="muted small">{text}</span></span>
+    </button>
+  );
+  return (
+    <div className="stack">
+      <a className="back" href="#/rotinas">← Treino</a>
+      <div>
+        <h1>Rotinas compartilhadas</h1>
+        <p className="muted small">{plan.routines.length} rotinas num link só.</p>
+      </div>
+      <section className="card plan-list">
+        {plan.routines.map((r, i) => (
+          <details key={i}>
+            <summary><span className="grow"><b>{r.name}</b><span className="muted small">{r.exercises.length} exercício{r.exercises.length === 1 ? '' : 's'}{linkDays(i).length ? ` · ${listDays(linkDays(i))}` : ''}{twinOf(r) ? ' · você já tem uma com este nome' : ''}</span></span><span className="plan-caret" aria-hidden="true">▾</span></summary>
+            {r.notes && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{r.notes}</p>}
+            <div className="list">
+              {r.exercises.map((x, j) => (
+                <div key={j} className="list-item">
+                  <span className="grow"><b>{x.name}</b><span className="muted small" style={{ display: 'block' }}>{x.muscle_group}{x.superset ? ' · superset com o próximo' : ''}</span></span>
+                  <span className="muted small tabnum">{x.target_sets} × {x.target_reps || '—'}{x.target_weight > 0 ? ` · ${fmtKg(x.target_weight)}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        ))}
+      </section>
+      {live.length > 0 && (
+        <section className="card stack swap">
+          <div>
+            <h2>E as rotinas que você já tem?</h2>
+            <p className="muted small">Você tem {live.length} rotina{live.length === 1 ? '' : 's'} em uso{twins.length ? `, ${twins.length} com o mesmo nome de uma do link` : ''}.</p>
+          </div>
+          <div className="opts" role="radiogroup" aria-label="O que fazer com as rotinas atuais">
+            {opt('all', 'Trocar o plano inteiro', hasDays ? 'Todas as atuais saem e a agenda passa a ser a do link.' : 'Todas as atuais saem. As novas de mesmo nome ficam com os dias das antigas; os outros dias ficam sem treino.')}
+            {twins.length > 0 && opt('twins', `Trocar só as de mesmo nome (${twins.length})`, 'Cada nova fica com os dias da antiga. As outras rotinas e o resto da agenda não mudam.')}
+            {opt('add', 'Só adicionar', 'Suas rotinas e a agenda ficam como estão.')}
+          </div>
+          {gone.length > 0 && (
+            <div className="stack swap-how">
+              <div className="swap-q">
+                <p><b>{gone.length === 1 ? gone[0].name : `As ${gone.length} rotinas que saem`}</b></p>
+                <div className="seg sm" role="radiogroup" aria-label="Destino das rotinas antigas">
+                  <button type="button" role="radio" aria-checked={fate === 'reserve'} className={fate === 'reserve' ? 'on' : ''} onClick={() => setFate('reserve')}>{gone.length === 1 ? 'Fica' : 'Ficam'} na reserva</button>
+                  <button type="button" role="radio" aria-checked={fate === 'delete'} className={fate === 'delete' ? 'on' : ''} onClick={() => setFate('delete')}>{gone.length === 1 ? 'É apagada' : 'São apagadas'}</button>
+                </div>
+              </div>
+              <p className="muted small">{gone.length > 1 && `Saem: ${gone.map((r) => r.name).join('; ')}. `}{fate === 'reserve' ? 'Na reserva elas saem da agenda e da lista principal, e voltam quando você quiser.' : 'Apagar não tem volta.'} Os treinos já feitos continuam no histórico.</p>
+            </div>
+          )}
+        </section>
+      )}
+      <p className="muted small">Você recebeu estas rotinas por link. Elas só entram na sua conta se você tocar no botão; exercícios que você ainda não tem são criados como seus.{hasDays && live.length === 0 ? ' A agenda do link também é aplicada.' : ''}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn primary block" onClick={add} disabled={busy || !mine || !schedule}>{busy ? 'Adicionando…' : mode === 'all' ? `Trocar meu plano por estas ${plan.routines.length} rotinas` : `Adicionar as ${plan.routines.length} rotinas`}</button>
+    </div>
+  );
+}
+
+/** Tela aberta por um link de rotina: prévia e botão para adicionar. Nada é gravado antes do botão. */
+function OneImport({ code }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { data: mine } = useLoad('/routines');
@@ -485,19 +613,7 @@ export function RoutineImport({ code }) {
   const add = async () => {
     setBusy(true);
     try {
-      const all = await api('/exercises');
-      const byName = new Map(all.map((e) => [e.name.toLowerCase(), e]));
-      const exercises = [];
-      for (const x of routine.exercises) {
-        let ex = byName.get(x.name.toLowerCase());
-        // Exercício que a pessoa ainda não tem entra como exercício próprio dela.
-        if (!ex) {
-          ex = await api('/exercises', { method: 'POST', body: { name: x.name, muscle_group: MUSCLE_GROUPS.includes(x.muscle_group) ? x.muscle_group : 'Outro', equipment: EQUIPMENT.includes(x.equipment) ? x.equipment : 'Outro' } });
-          byName.set(x.name.toLowerCase(), ex);
-        }
-        exercises.push({ exercise_id: ex.id, target_sets: x.target_sets, target_reps: x.target_reps, rest_seconds: x.rest_seconds, superset: x.superset, target_weight: x.target_weight });
-      }
-      const saved = await api('/routines', { method: 'POST', body: { name: routine.name, notes: routine.notes, exercises } });
+      const saved = await createShared(routine, await exercisesByName());
       if (out) await api(`/routines/${saved.id}/replace`, { method: 'POST', body: { old_id: out, old: fate, days: dayMode } });
       window.location.hash = `#/rotinas/${saved.id}`;
     } catch (e) { setError(e.message); setBusy(false); }

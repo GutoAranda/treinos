@@ -12,6 +12,28 @@ export function encodeRoutine(routine, exById) {
   return enc(JSON.stringify({ v: 1, n: routine.name, o: routine.notes ?? '', e }));
 }
 
+/** Várias rotinas num link só (um plano), com os dias da agenda de cada uma. */
+export function encodePlan(routines, exById, schedule = []) {
+  const r = routines.map((x) => JSON.parse(dec(encodeRoutine(x, exById)))).map(({ n, o, e }) => ({ n, o, e }));
+  const d = schedule.map((s) => [s.weekday, routines.findIndex((x) => x.id === s.routine_id)]).filter(([, i]) => i >= 0);
+  return enc(JSON.stringify({ v: 2, r, d }));
+}
+
+/** Código de um link (de uma rotina ou de um plano) → { routines, days: { dia da semana: posição da rotina } }. */
+export function decodePlan(code) {
+  let d;
+  try { d = JSON.parse(dec(code)); } catch { throw new Error('Este link de rotina está incompleto ou foi alterado.'); }
+  if (d?.v !== 2) return { routines: [decodeRoutine(code)], days: {} };
+  if (!Array.isArray(d.r) || d.r.length === 0 || d.r.length > 12) throw new Error('Este link de rotinas não é válido.');
+  const routines = d.r.map((x) => decodeRoutine(enc(JSON.stringify({ v: 1, n: x?.n, o: x?.o, e: x?.e }))));
+  const days = {};
+  for (const p of Array.isArray(d.d) ? d.d : []) {
+    const [w, i] = Array.isArray(p) ? p.map(Number) : [];
+    if (Number.isInteger(w) && w >= 0 && w <= 6 && Number.isInteger(i) && i >= 0 && i < routines.length) days[w] = i;
+  }
+  return { routines, days };
+}
+
 /** Código do link → rotina legível. Lança erro se o link estiver incompleto ou alterado. */
 export function decodeRoutine(code) {
   let d;
