@@ -816,6 +816,23 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .weekstrip .today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--text); }
 .weekstrip .on { background: var(--accent-soft); }
 .link-rows { padding: 4px 18px; }
+/* Rendimento do treino concluído. */
+.rend-kicker { font: 600 0.72rem/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0 0 2px; }
+.rend.up h2 { color: var(--accent-strong); }
+.rend.down h2 { color: var(--warn); }
+.rend-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.rend-facts > div { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+.rend-facts b { display: block; font: 500 1.25rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.rend-facts span { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+.rend-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.rend-row:last-child { border-bottom: 0; }
+.rend-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.rend-row b { font-weight: 500; overflow-wrap: anywhere; }
+.rend-mark { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--surface-2); color: var(--muted); }
+.rend-row.up .rend-mark { background: var(--accent-soft); color: var(--accent-strong); }
+.rend-row.down .rend-mark { background: var(--warn-soft); color: var(--warn); }
+.tag.gold { background: var(--gold-soft); color: var(--text); white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Reserva: rotinas guardadas, fora da agenda. */
 .reserve-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
 .reserve-row:last-child { border-bottom: 0; }

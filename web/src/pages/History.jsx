@@ -130,6 +130,49 @@ export function History() {
   );
 }
 
+const LEVEL = {
+  up: ['Acima do último treino', 'up'], down: ['Abaixo do último treino', 'down'], same: ['No nível do último treino', 'same'],
+  first: ['Primeiro registro destes exercícios', 'same'], deload: ['Treino de deload', 'same'],
+};
+const TREND = { up: ['↑', 'subiu'], down: ['↓', 'caiu'], same: ['=', 'igual'], new: ['•', 'primeira vez'], skipped: ['–', 'não feito'] };
+/** Rendimento do treino: veredito, plano cumprido e cada exercício contra a sessão anterior dele. */
+function Feedback({ f }) {
+  // Subir nas cargas deixando boa parte do treino sem fazer não é um treino acima do anterior.
+  const partial = f.level === 'up' && f.plan.sets.planned > 0 && f.plan.sets.done / f.plan.sets.planned < 0.75;
+  const [title, tone] = partial ? ['Cargas acima, treino incompleto', 'same'] : LEVEL[f.level];
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const sub = f.level === 'deload' ? 'Carga reduzida de propósito: não entra na comparação.'
+    : f.compared ? [f.up && n(f.up, 'exercício subiu', 'exercícios subiram'), f.same && n(f.same, 'ficou igual', 'ficaram iguais'), f.down && n(f.down, 'caiu', 'caíram')].filter(Boolean).join(' · ')
+      : 'Ainda não há sessão anterior para comparar.';
+  const dv = f.volume.prev > 0 ? Math.round(((f.volume.now - f.volume.prev) / f.volume.prev) * 100) : null;
+  const facts = [
+    f.plan.sets.planned > 0 && [`${f.plan.sets.done} de ${f.plan.sets.planned}`, 'séries planejadas'],
+    f.plan.reps.total > 0 && [`${f.plan.reps.kept} de ${f.plan.reps.total}`, 'séries no mínimo de repetições'],
+    f.plan.loads.total > 0 && [`${f.plan.loads.kept} de ${f.plan.loads.total}`, 'séries na carga planejada'],
+    dv != null && !f.deload && [`${dv > 0 ? '+' : ''}${dv}%`, 'volume contra a última vez desta rotina'],
+  ].filter(Boolean);
+  return (
+    <section className={`card stack rend ${tone}`} aria-label="Rendimento do treino">
+      <div>
+        <p className="rend-kicker">Rendimento</p>
+        <h2>{title}</h2>
+        <p className="muted small">{sub}{f.records > 0 ? ` · ${n(f.records, 'recorde pessoal', 'recordes pessoais')}` : ''}</p>
+      </div>
+      {facts.length > 0 && <div className="rend-facts">{facts.map(([v, l]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}</div>}
+      <div className="rend-list">
+        {f.exercises.map((e, i) => (
+          <div key={i} className={`rend-row ${e.trend}`}>
+            <span className="rend-mark" aria-hidden="true">{TREND[e.trend][0]}</span>
+            <span className="grow"><b>{e.name}</b><span className="muted small tabnum">{e.trend === 'skipped' ? 'não feito' : e.prev ? `${e.prev} → ${e.now}` : `${e.now} · primeira vez`}</span></span>
+            {e.record ? <span className="tag gold">{e.record === 'carga' ? 'recorde de carga' : 'recorde de 1RM'}</span> : e.trend !== 'skipped' && <span className="sr-only">{TREND[e.trend][1]}</span>}
+          </div>
+        ))}
+      </div>
+      <p className="muted small">Cada exercício é comparado pela melhor série da sessão anterior dele; com a melhor série igual, decide o volume.</p>
+    </section>
+  );
+}
+
 export function WorkoutDetail({ id }) {
   const lib = useLibrary();
   const [w, setW] = useState(null);
@@ -178,6 +221,7 @@ export function WorkoutDetail({ id }) {
       </div>
       {w.notes && <p className="card">{w.notes}</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      {w.feedback && <Feedback f={w.feedback} />}
       {lib && Object.keys(muscleLoad(lib, w.exercises)).length > 0 && (
         <section className="card stack tight">
           <h2>Músculos trabalhados</h2>

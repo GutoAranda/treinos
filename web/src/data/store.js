@@ -7,7 +7,7 @@ import {
   medicationChange, mergeSettings, muscleSets, num, str, suggestProgression, summarize, timesDone, warmupSets, weekKey,
   weeklyVolume, cleanCheckin, cleanTodoText, cycleStatus, CYCLES, ruleDue, cleanExtras, cleanBody, BODY_EXTRA, backfillMissed, leftBehind, dayKey, DEFAULT_REMIND,
 } from './logic.js';
-import { planSnapshot, recordPlan, trainingReport, weeklyAdherence } from './report.js';
+import { planSnapshot, recordPlan, trainingReport, weeklyAdherence, workoutFeedback } from './report.js';
 
 const today = () => {
   const d = new Date();
@@ -119,7 +119,10 @@ export function createStore(db) {
   const getWorkout = async (id) => {
     const w = await run(db.from('workouts').select('*').eq('id', id).maybeSingle());
     if (!w) throw new AppError(404, 'Treino não encontrado.');
-    return hydrate(w);
+    const h = await hydrate(w);
+    // Treino concluído leva o rendimento: plano cumprido e comparação com a sessão anterior de cada exercício.
+    if (w.finished_at) h.feedback = workoutFeedback(h, await finished());
+    return h;
   };
   const nameTaken = async (name, exceptId) =>
     (await exercises()).some((e) => e.id !== exceptId && e.name.toLowerCase() === name.toLowerCase());

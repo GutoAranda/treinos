@@ -198,3 +198,60 @@ export function trainingReport({ finished = [], routines = [], schedule = [], hi
   }
   return L.join('\n');
 }
+
+// ---------- Rendimento de um treino ----------
+const lowReps = (t) => { const m = /\d+/.exec(String(t ?? '')); return m ? Number(m[0]) : null; };
+/** Melhor série de trabalho do exercício e a medida usada para comparar sessões (1RM estimado, repetições ou tempo). */
+function topSet(x) {
+  const kindOf = (s) => (s.weight > 0 && s.reps > 0 ? 'rm' : s.weight > 0 ? 'load' : s.reps > 0 ? 'reps' : s.seconds > 0 ? 'time' : 'cardio');
+  const scoreOf = (s, kind) => (kind === 'rm' ? epley(s.weight, s.reps) : kind === 'load' ? s.weight * 1000 + (s.seconds ?? 0) : kind === 'reps' ? s.reps : kind === 'time' ? s.seconds : (s.km ?? s.minutes ?? 0));
+  const sets = work(x);
+  if (!sets.length) return null;
+  const kind = kindOf(sets[0]);
+  return sets.filter((s) => kindOf(s) === kind).map((s) => ({ kind, score: scoreOf(s, kind), set: s })).reduce((a, b) => (b.score > a.score ? b : a));
+}
+const volOf = (x) => (x.mode === 'side' ? 2 : 1) * work(x).reduce((a, s) => a + (s.weight ?? 0) * (s.reps ?? 0), 0);
+
+/**
+ * Rendimento de um treino concluído: o que foi cumprido do plano e como cada exercício foi em relação à sessão anterior dele.
+ * Cada exercício é comparado pela melhor série (1RM estimado); empate na melhor série é decidido pelo volume.
+ * Treino de deload não é julgado como queda. Só compara com sessões anteriores à data deste treino.
+ */
+export function workoutFeedback(workout, finished = []) {
+  const before = finished.filter((w) => w.id !== workout.id && w.started_at < workout.started_at).sort((a, b) => (a.started_at < b.started_at ? 1 : -1));
+  const deload = workout.exercises.some((x) => x.deload);
+  const plan = { sets: { done: 0, planned: 0 }, reps: { kept: 0, total: 0 }, loads: { kept: 0, total: 0 } };
+  const exercises = [];
+  for (const x of workout.exercises) {
+    const mine = work(x);
+    const missed = (x.missed ?? []).filter((s) => s.type !== 'warmup').length;
+    plan.sets.done += mine.length;
+    plan.sets.planned += mine.length + missed;
+    const min = x.mode === 'time' ? null : lowReps(x.target_reps);
+    if (min) for (const s of mine) if (s.reps != null) { plan.reps.total++; if (s.reps >= min) plan.reps.kept++; }
+    let prevX = null;
+    for (const w of before) { prevX = w.exercises.find((y) => y.exercise_id === x.exercise_id && work(y).length && !y.deload); if (prevX) break; }
+    const goal = x.target_weight > 0 ? x.target_weight : prevX ? Math.max(0, ...work(prevX).map((s) => s.weight ?? 0)) : 0;
+    if (goal > 0 && !x.deload) for (const s of mine) if (s.weight != null) { plan.loads.total++; if (s.weight >= goal) plan.loads.kept++; }
+    const now = topSet(x);
+    const prev = prevX ? topSet(prevX) : null;
+    let best = { weight: 0, rm: 0 };
+    for (const w of before) for (const y of w.exercises) if (y.exercise_id === x.exercise_id) for (const s of work(y)) if (s.weight > 0) { best.weight = Math.max(best.weight, s.weight); if (s.reps > 0) best.rm = Math.max(best.rm, epley(s.weight, s.reps)); }
+    let trend = 'new';
+    if (!now) trend = 'skipped';
+    else if (prev && prev.kind === now.kind) {
+      const d = prev.score > 0 ? (now.score - prev.score) / prev.score : 0;
+      const dv = volOf(prevX) > 0 ? (volOf(x) - volOf(prevX)) / volOf(prevX) : 0;
+      trend = d > 0.005 ? 'up' : d < -0.005 ? 'down' : dv > 0.03 ? 'up' : dv < -0.03 ? 'down' : 'same';
+    }
+    const record = now?.set.weight > 0 && best.weight > 0 && (now.set.weight > best.weight ? 'carga' : now.kind === 'rm' && now.score > best.rm ? '1rm' : null);
+    exercises.push({ exercise_id: x.exercise_id, name: x.name, trend, now: now ? setText(now.set) : null, prev: prev ? setText(prev.set) : null, record: record || null, sets: { done: mine.length, planned: mine.length + missed } });
+  }
+  const count = (t) => exercises.filter((e) => e.trend === t).length;
+  const compared = count('up') + count('down') + count('same');
+  const last = workout.routine_id != null ? before.find((w) => w.routine_id === workout.routine_id) : null;
+  const total = (w) => w.exercises.reduce((a, x) => a + volOf(x), 0);
+  const volume = { now: total(workout), prev: last ? total(last) : null };
+  const level = deload ? 'deload' : !compared ? 'first' : count('up') > count('down') ? 'up' : count('down') > count('up') ? 'down' : 'same';
+  return { level, deload, plan, exercises, volume, compared, up: count('up'), down: count('down'), same: count('same'), records: exercises.filter((e) => e.record).length };
+}

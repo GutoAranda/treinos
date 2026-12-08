@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planAdherence, setText, trainingReport } from './report.js';
+import { planAdherence, setText, trainingReport, workoutFeedback } from './report.js';
 
 const s = (weight, reps, extra = {}) => ({ type: 'normal', weight, reps, done: true, ...extra });
 const wk = (id, date, exercises, name = 'Treino A') => ({ id, name, notes: '', started_at: `${date}T18:00:00`, finished_at: `${date}T19:00:00`, exercises });
@@ -141,4 +141,29 @@ test('adesão: semana de deload fica fora da conta de cargas e não vira referê
   const sched = [{ weekday: 1, routine_id: 1 }];
   assert.deepEqual(planAdherence({ finished: done, schedule: sched, from: '2026-11-30', to: '2026-12-06', today: new Date('2026-12-08T10:00:00') }).loads, { kept: 0, total: 0, byRoutine: 0 });
   assert.deepEqual(planAdherence({ finished: done, schedule: sched, from: '2026-12-07', to: '2026-12-13', today: new Date('2026-12-08T10:00:00') }).loads, { kept: 1, total: 1, byRoutine: 0 });
+});
+
+test('rendimento do treino: compara cada exercício com a sessão anterior dele e confere o plano', () => {
+  const hist = [
+    wk(1, '2026-11-20', [{ exercise_id: 7, sets: [s(80, 8), s(80, 8)] }, { exercise_id: 8, sets: [s(30, 12)] }, { exercise_id: 9, sets: [s(50, 10)] }]),
+    wk(9, '2026-12-20', [{ exercise_id: 7, sets: [s(100, 8)] }]), // posterior: não entra na comparação
+  ];
+  const w = wk(2, '2026-11-27', [
+    { exercise_id: 7, target_reps: '8-10', sets: [s(40, 10, { type: 'warmup' }), s(82.5, 8), s(82.5, 7)], missed: [{}] }, // subiu e é recorde de carga
+    { exercise_id: 8, target_reps: '12', sets: [s(30, 10)] }, // caiu
+    { exercise_id: 9, sets: [s(50, 10)] }, // igual
+    { exercise_id: 10, sets: [s(20, 15)] }, // sem sessão anterior
+    { exercise_id: 11, sets: [], missed: [{}, {}] }, // não feito
+  ]);
+  const f = workoutFeedback(w, [...hist, w]);
+  assert.deepEqual(f.exercises.map((e) => e.trend), ['up', 'down', 'same', 'new', 'skipped']);
+  assert.deepEqual([f.level, f.up, f.down, f.same, f.records], ['same', 1, 1, 1, 1]);
+  assert.deepEqual([f.exercises[0].now, f.exercises[0].prev, f.exercises[0].record], ['82,5×8', '80×8', 'carga']);
+  assert.deepEqual(f.plan.sets, { done: 5, planned: 8 });
+  assert.deepEqual(f.plan.reps, { kept: 1, total: 3 }); // 8 cumpre; 7 e 10 (de 12) não
+  assert.deepEqual(f.plan.loads, { kept: 4, total: 4 });
+  // Mesma melhor série com menos volume conta como queda; deload não é julgado.
+  assert.equal(workoutFeedback(wk(3, '2026-11-28', [{ exercise_id: 7, sets: [s(80, 8)] }]), hist).exercises[0].trend, 'down');
+  assert.equal(workoutFeedback(wk(3, '2026-11-28', [{ exercise_id: 7, deload: true, sets: [s(70, 8)] }]), hist).level, 'deload');
+  assert.equal(workoutFeedback(wk(3, '2026-11-10', [{ exercise_id: 7, sets: [s(70, 8)] }]), hist).level, 'first');
 });
