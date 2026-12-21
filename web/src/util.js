@@ -125,3 +125,12 @@ export const viewportShift = ({ offsetTop = 0, viewHeight, innerHeight, scale = 
 };
 /** Até onde a página pode ficar rolada depois que a folga de digitação (extra, em px) sai do rodapé. */
 export const scrollAfterKeyboard = ({ scrollY, scrollHeight, innerHeight, extra }) => Math.max(0, Math.min(scrollY, scrollHeight - extra - innerHeight));
+
+/**
+ * Área visível da tela (a que sobra acima do teclado): onde começa e quanto mede, para a tela de treino ocupá-la.
+ * Com zoom de pinça ou medida inválida, devolve nulo e a tela usa a altura normal.
+ */
+export const viewportBox = ({ offsetTop = 0, viewHeight, scale = 1 }) => {
+  if (!(viewHeight > 100) || Math.abs(scale - 1) > 0.01) return null;
+  return { top: Math.max(0, Math.round(offsetTop)), height: Math.round(viewHeight) };
+};

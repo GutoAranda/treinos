@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOpen, viewportShift, scrollAfterKeyboard } from './util.js';
+import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard } from './util.js';
 
 test('teclado: foco num campo com o teclado já fechado não conta como teclado aberto', () => {
   // Tela de 844 px; com teclado a área visível cai para uns 500.
@@ -29,4 +29,15 @@ test('teclado fechando: a página rolada para dentro da folga volta a um ponto v
   assert.equal(scrollAfterKeyboard({ scrollY: 1104, scrollHeight: 2000, innerHeight: 896, extra: 400 }), 704);
   assert.equal(scrollAfterKeyboard({ scrollY: 300, scrollHeight: 2000, innerHeight: 896, extra: 400 }), 300);
   assert.equal(scrollAfterKeyboard({ scrollY: 50, scrollHeight: 900, innerHeight: 896, extra: 400 }), 0);
+});
+
+test('tela de treino: ocupa a área visível, inclusive quando o teclado a encolhe ou desloca', () => {
+  assert.deepEqual(viewportBox({ offsetTop: 0, viewHeight: 844 }), { top: 0, height: 844 });
+  // Teclado aberto: a área encolhe e o iPhone pode deslocá-la; a tela acompanha os dois.
+  assert.deepEqual(viewportBox({ offsetTop: 212.4, viewHeight: 508 }), { top: 212, height: 508 });
+  // Deslocamento negativo (elástico da rolagem) não empurra a tela para fora.
+  assert.equal(viewportBox({ offsetTop: -30, viewHeight: 844 }).top, 0);
+  // Zoom de pinça ou medida inválida: não mexe (a tela usa a altura normal).
+  assert.equal(viewportBox({ offsetTop: 0, viewHeight: 400, scale: 2 }), null);
+  assert.equal(viewportBox({ offsetTop: 0, viewHeight: 0 }), null);
 });

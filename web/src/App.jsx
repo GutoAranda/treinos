@@ -78,7 +78,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const on = () => { setRoute(parse()); window.scrollTo(0, 0); };
+    const on = () => { setRoute(parse()); window.scrollTo(0, 0); document.getElementById('app-main')?.scrollTo(0, 0); };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -205,6 +205,8 @@ export default function App() {
         )}
         {view}
       </main>
+      {/* Timer de descanso do treino: fica dentro da tela (não fixo na janela), para não se deslocar com o teclado do celular. */}
+      <div id="rest-slot" />
       <nav className="nav" aria-label="Navegação principal">
         <div className="brand">
           <Mark size={32} />

@@ -747,7 +747,7 @@ export default function Workout() {
         />
       )}
 
-      {rest && <div style={{ height: 84 }} aria-hidden="true" />}
+      {rest && <div className="rest-spacer" style={{ height: 84 }} aria-hidden="true" />}
       {rest && createPortal(
         <div className="rest in-workout" role="timer" aria-label="Timer de descanso">
           <div className={`rest-inner${remaining <= 0 ? ' over' : ''}`}>
@@ -762,7 +762,7 @@ export default function Workout() {
             <RestWave ratio={remaining > 0 ? remaining / rest.total : 0} />
           </div>
         </div>
-      , document.body)}
+      , document.getElementById('rest-slot') ?? document.body)}
     </>
   );
 }

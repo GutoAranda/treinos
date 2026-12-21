@@ -12,6 +12,13 @@ import { useRef } from 'react';
 const HOLD_MS = 280;
 const HOLD_SLOP = 8;
 
+/** Área que rola em volta da lista: um ancestral com rolagem própria, ou nulo quando é a página que rola. */
+const scrollBox = (el) => {
+  for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+};
+const sy = (sc) => (sc ? sc.scrollTop : window.scrollY);
+
 export default function SortList({ items, keyOf, onMove, renderItem, className = '', itemClassName = '', as: Tag = 'div', label = 'item', hold = false }) {
   const list = useRef(null);
   const drag = useRef(null);
@@ -28,10 +35,10 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
 
   const layout = (clientY) => {
     const d = drag.current;
-    const dy = clientY - d.startY + (window.scrollY - d.scrollY);
+    const dy = clientY - d.startY + (sy(d.sc) - d.scrollY);
     const me = d.rects[d.from];
     // A posição de referência é a do dedo: com cartões altos, o item troca de lugar quando o dedo cruza o meio do vizinho.
-    const center = clientY + window.scrollY;
+    const center = clientY + sy(d.sc);
     let to = d.from;
     children().forEach((el, j) => {
       if (j === d.from) { el.style.transform = `translateY(${dy}px)`; return; }
@@ -64,9 +71,11 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
   const begin = (i, pointerId, clientY) => {
     const e = { pointerId, clientY };
     const els = children();
-    const rects = els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + window.scrollY, height: r.height }; });
+    // A lista pode estar numa área com rolagem própria (tela de treino no celular) em vez de rolar a página.
+    const sc = scrollBox(list.current);
+    const rects = els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + sy(sc), height: r.height }; });
     const gap = rects.length > 1 ? Math.max(0, rects[1].top - (rects[0].top + rects[0].height)) : 0;
-    drag.current = { id: e.pointerId, from: i, to: i, startY: e.clientY, lastY: e.clientY, scrollY: window.scrollY, rects, gap };
+    drag.current = { id: e.pointerId, from: i, to: i, startY: e.clientY, lastY: e.clientY, scrollY: sy(sc), sc, rects, gap };
     els[i].classList.add('dragging');
     document.body.classList.add('sorting');
     navigator.vibrate?.(8);
@@ -75,8 +84,9 @@ export default function SortList({ items, keyOf, onMove, renderItem, className =
       const d = drag.current;
       if (!d) return;
       const edge = 90;
-      const step = d.lastY < edge ? -12 : d.lastY > window.innerHeight - edge ? 12 : 0;
-      if (step) { window.scrollBy(0, step); layout(d.lastY); }
+      const box = d.sc ? d.sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const step = d.lastY < box.top + edge ? -12 : d.lastY > box.bottom - edge ? 12 : 0;
+      if (step) { (d.sc ?? window).scrollBy(0, step); layout(d.lastY); }
     }, 16);
   };
   const move = (e) => {

@@ -4,7 +4,7 @@ import App from './App.jsx';
 import '@fontsource-variable/figtree';
 import '@fontsource-variable/jost';
 import './styles.css';
-import { getTheme, setTheme, keyboardOpen, viewportShift, scrollAfterKeyboard } from './util.js';
+import { getTheme, setTheme, keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard } from './util.js';
 
 setTheme(getTheme()); // acerta também a cor da barra do navegador
 createRoot(document.getElementById('root')).render(<App />);
@@ -32,6 +32,7 @@ const syncKeyboard = () => {
     if (y < window.scrollY) window.scrollTo(window.scrollX, y);
   }
   document.body.classList.toggle('kb-open', open);
+  if (was !== open) watchViewport();
   if (was && !open) { requestAnimationFrame(pinToView); setTimeout(pinToView, 400); }
 };
 // Rede de segurança: se ainda assim a área visível ficar deslocada, o que é fixo no rodapé acompanha a borda de baixo dela.
@@ -41,6 +42,28 @@ const pinToView = () => {
 };
 vv?.addEventListener('scroll', pinToView);
 vv?.addEventListener('resize', pinToView);
+// Tela de treino em aparelho de toque: ela ocupa exatamente a área visível (ver styles.css). Com o teclado aberto, a área
+// encolhe e pode se deslocar; a tela acompanha. Com o teclado fechado, a página nunca deve estar rolada: volta para o zero.
+const syncViewport = () => {
+  const root = document.documentElement.style;
+  const v = vv ? viewportBox({ offsetTop: vv.offsetTop, viewHeight: vv.height, scale: vv.scale }) : null;
+  if (!v) { root.removeProperty('--vv-top'); root.removeProperty('--vv-height'); return; }
+  root.setProperty('--vv-top', `${v.top}px`);
+  root.setProperty('--vv-height', `${v.height}px`);
+  if (document.querySelector('.shell.focus') && matchMedia('(pointer: coarse)').matches && !document.body.classList.contains('kb-open') && (window.scrollY !== 0 || v.top !== 0)) window.scrollTo(0, 0);
+};
+// O iPhone nem sempre avisa quando a área visível assenta: além dos avisos, confere algumas vezes depois de cada mudança.
+let vpTimers = [];
+const watchViewport = () => { vpTimers.forEach(clearTimeout); vpTimers = [0, 120, 300, 600, 1000].map((ms) => setTimeout(syncViewport, ms)); };
+vv?.addEventListener('scroll', syncViewport);
+vv?.addEventListener('resize', watchViewport);
+window.addEventListener('resize', watchViewport);
+window.addEventListener('orientationchange', watchViewport);
+window.addEventListener('hashchange', watchViewport);
+document.addEventListener('visibilitychange', watchViewport);
+document.addEventListener('focusin', watchViewport);
+document.addEventListener('focusout', watchViewport);
+watchViewport();
 document.addEventListener('focusin', (e) => {
   if (!typing(e.target) || !matchMedia('(pointer: coarse)').matches) return;
   clearTimeout(kbTimer);

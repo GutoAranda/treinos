@@ -1313,3 +1313,20 @@ body:has(.shell.focus) { background: #3C4047; }
 .adesao-trend small { font-size: 0.72rem; line-height: 1; }
 .adesao-trend .now { color: var(--text); font-weight: 700; }
 .adesao-trend .now i { background: var(--treino); }
+
+/* ---------- Treino em aparelho de toque: tela com rolagem própria ----------
+   No iPhone, o que é fixo na janela (timer no rodapé) e o que muda o tamanho da página enquanto o teclado abre ou fecha
+   acabam deslocados: a área visível fica fora do lugar em relação à página. Aqui nada depende da janela:
+   a página não rola, a tela de treino ocupa exatamente a área visível (--vv-top/--vv-height acompanham o teclado),
+   o conteúdo rola dentro dela e o timer é um bloco no rodapé dessa tela, não um elemento fixo. */
+@media (pointer: coarse) {
+  html:has(.shell.focus), body:has(.shell.focus) { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  .shell.focus { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-height, 100dvh); min-height: 0; display: flex; flex-direction: column; }
+  .shell.focus .app, body.kb-open .shell.focus .app { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .shell.focus #rest-slot { flex: none; }
+  .shell.focus .rest.in-workout { position: static; translate: none; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); }
+  .shell.focus .rest-spacer { display: none; }
+  /* A barra do topo gruda na borda da área de rolagem, que desconta o respiro interno: compensa para encostar no topo. */
+  .shell.focus .workout-bar { top: calc(-20px - env(safe-area-inset-top)); }
+}
+@media (pointer: coarse) and (min-width: 900px) { .shell.focus .workout-bar { top: -36px; } }
