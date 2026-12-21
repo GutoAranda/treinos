@@ -7,7 +7,7 @@ import { SheetModal } from '../components/Library.jsx';
 import Substitute from '../components/Substitute.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { useLibrary } from '../library.js';
-import { epley, orderAsDone } from '../data/logic.js';
+import { dropPosition, dropWeight, epley, matchPrevious, orderAsDone } from '../data/logic.js';
 import { fmtNum } from '../util.js';
 import { fmtClock, fmtKg, fmtRest, fmtSet, fmtVolume, getUnit, isCardio, mapWeights, REST_OPTIONS, SET_TYPES, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
@@ -88,7 +88,7 @@ function useRestTimer(alertRef) {
  * Fileira que aceita o gesto de arrastar para a direita (do número da série até o ✓).
  * Rolagem vertical continua com o navegador; o toque simples nos campos e botões não muda.
  */
-function SwipeRow({ className, disabled, onSwipe, children }) {
+function SwipeRow({ className, disabled, onSwipe, children, ...rest }) {
   const el = useRef(null);
   const g = useRef(null);
   const fill = (v) => el.current?.style.setProperty('--fill', v);
@@ -130,7 +130,7 @@ function SwipeRow({ className, disabled, onSwipe, children }) {
     onSwipe();
     setTimeout(() => { if (!g.current && el.current) { el.current.classList.remove('armed'); el.current.classList.add('settle'); fill(0); setTimeout(() => el.current?.classList.remove('settle'), 50); } }, 320);
   };
-  return <div ref={el} className={className} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>{children}</div>;
+  return <div ref={el} {...rest} className={className} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset}>{children}</div>;
 }
 
 const blankSet = () => ({ type: 'normal', weight: null, reps: null, done: false });
@@ -346,7 +346,9 @@ export default function Workout() {
   const repeatSource = (ex, si) => {
     const filled = (v) => v != null && v !== '';
     const above = ex.sets[si - 1];
-    const prev = ex.previous[si] ?? (si === 0 ? ex.previous[0] : null);
+    const prev = matchPrevious(ex.sets, ex.previous, si) ?? (si === 0 ? ex.previous[0] : null);
+    // Drop: repete as repetições da série de cima, com a carga já reduzida.
+    if (ex.sets[si].type === 'drop' && above && filled(above.weight)) return { weight: dropWeight(above.weight, unit), reps: above.reps };
     if (isCardio(ex)) {
       if (above && (filled(above.minutes) || filled(above.km))) return { minutes: above.minutes, km: above.km };
       return prev && (filled(prev.minutes) || filled(prev.km)) ? { minutes: prev.minutes, km: prev.km } : null;
@@ -378,8 +380,11 @@ export default function Workout() {
       if (fill) Object.assign(s, fill);
       if (turningOn && !isCardio(ex)) {
         // Campos vazios herdam a série anterior do mesmo treino ou do treino passado.
-        const prev = ex.previous[si];
-        const ref = n.exercises[xi].sets[si - 1]?.done ? n.exercises[xi].sets[si - 1] : prev && { ...prev, weight: toDisplay(prev.weight) };
+        const prev = matchPrevious(ex.sets, ex.previous, si);
+        const above = n.exercises[xi].sets[si - 1];
+        const ref = above?.done ? above : prev && { ...prev, weight: toDisplay(prev.weight) };
+        // Drop sem carga: herda a série de cima já com a redução, não a mesma carga.
+        if ((s.weight ?? '') === '' && s.type === 'drop' && above?.done && dropWeight(above.weight, unit)) s.weight = dropWeight(above.weight, unit);
         if ((s.weight ?? '') === '' && ref?.weight != null) s.weight = ref.weight;
         if (ex.mode === 'time') { if ((s.seconds ?? '') === '' && ref?.seconds != null) s.seconds = ref.seconds; } else if ((s.reps ?? '') === '' && ref?.reps != null) s.reps = ref.reps;
       }
@@ -402,8 +407,20 @@ export default function Workout() {
     }
     
     // Em um superset, só há descanso depois do último exercício do grupo.
-    if (ex.superset && list[at + 1]) timerApi.stop();
+    // Antes de um drop também não: ele é feito em seguida, e o descanso só começa depois do último drop.
+    const dropNext = ex.sets[si + 1]?.type === 'drop' && !ex.sets[si + 1].done;
+    if (dropNext || (ex.superset && list[at + 1])) timerApi.stop();
     else timerApi.start(ex.rest_seconds, ex.name);
+  };
+
+  /** Acrescenta um drop à última série feita: carga já reduzida, sem descanso antes, e o cursor vai para as repetições. */
+  const addDrop = (xi) => {
+    const sets = w.exercises[xi].sets;
+    const at = dropPosition(sets);
+    const from = sets[at - 1];
+    update((n) => { n.exercises[xi].sets.splice(at, 0, { type: 'drop', weight: dropWeight(from?.weight, unit), reps: null, done: false }); });
+    timerApi.stop();
+    setTimeout(() => document.querySelector(`.ex-open-card .setrow[data-si="${at}"] input[aria-label^="Repetições"]`)?.focus(), 60);
   };
 
   const move = (xi, dir) => update((n) => { [n.exercises[xi], n.exercises[xi + dir]] = [n.exercises[xi + dir], n.exercises[xi]]; });
@@ -609,15 +626,15 @@ export default function Workout() {
                   <span>Série</span><span>{cardio ? 'min' : side ? `${unit}/lado` : unit}</span><span>{cardio ? 'km' : timed ? 'Seg' : side ? 'Reps/lado' : 'Reps'}</span>{rir ? <span title="Repetições em reserva: quantas ainda daria para fazer">RIR</span> : timed ? <span>Relógio</span> : <span />}<span>Feita</span>
                 </div>
                 {x.sets.map((s, si) => {
-                  const prev = x.previous[si];
-                  const normalNo = x.sets.slice(0, si + 1).filter((t) => t.type !== 'warmup').length;
+                  const prev = matchPrevious(x.sets, x.previous, si);
+                  const normalNo = x.sets.slice(0, si + 1).filter((t) => t.type !== 'warmup' && t.type !== 'drop').length;
                   const key = `s${xi}-${si}`;
                   const field = (k, label, extra) => (
                     <input type="number" step="any" min="0" value={shown(s[k])} aria-label={`${label} da série ${si + 1}`} {...extra}
                       onChange={(e) => update((n) => { n.exercises[xi].sets[si][k] = e.target.value; })} />
                   );
                   return (
-                    <SwipeRow key={si} className={`setrow${rir || timed ? ' rir' : ''}${s.done ? ' done' : ''}${s.done && isRecord(s, x.best) ? ' pr' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
+                    <SwipeRow key={si} data-si={si} className={`setrow${rir || timed ? ' rir' : ''}${s.type === 'drop' ? ' drop' : ''}${s.done ? ' done' : ''}${s.done && isRecord(s, x.best) ? ' pr' : ''}`} disabled={s.done} onSwipe={() => repeatSet(xi, si)}>
                       <div className="menu" style={{ justifySelf: 'center' }}>
                         <button className={`set-no ${s.type}`} aria-label={`Série ${si + 1}, ${SET_TYPES[s.type].label}. Opções`} aria-expanded={menu === key} onClick={() => setMenu(menu === key ? null : key)}>
                           {SET_TYPES[s.type].short ?? normalNo}
@@ -650,7 +667,8 @@ export default function Workout() {
                 })}
               </div>
               <div className="row">
-                <button className="btn sm grow" onClick={() => update((n) => { n.exercises[xi].sets.push(blankSet()); })}><Icon name="adicionar" size={16} />Adicionar {cardio ? 'trecho' : 'série'}</button>
+                <button className="btn sm grow" aria-label={`Adicionar ${cardio ? 'trecho' : 'série'} em ${x.name}`} onClick={() => update((n) => { n.exercises[xi].sets.push(blankSet()); })}><Icon name="adicionar" size={16} />{cardio ? 'Trecho' : 'Série'}</button>
+                {!cardio && !timed && <button className="btn sm grow" onClick={() => addDrop(xi)} aria-label={`Adicionar drop em ${x.name}`}><Icon name="adicionar" size={16} />Drop</button>}
                 {!cardio && (
                   <select className="select-inline" value={x.rest_seconds} onChange={(e) => update((n) => { n.exercises[xi].rest_seconds = Number(e.target.value); })} aria-label={`Descanso de ${x.name}`}>
                     {REST_OPTIONS.map((r) => <option key={r} value={r}>⏱ {fmtRest(r)}</option>)}

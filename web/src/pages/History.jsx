@@ -237,7 +237,7 @@ export function WorkoutDetail({ id }) {
             {x.sets.map((s, j) => (
               <div key={j} className="row tabnum" style={{ padding: '3px 0' }}>
                 <span className={`set-no ${s.type}`} style={{ display: 'grid', placeItems: 'center', width: 26, height: 26, fontSize: '0.8rem' }} title={SET_TYPES[s.type].label}>
-                  {SET_TYPES[s.type].short ?? x.sets.slice(0, j + 1).filter((t) => t.type !== 'warmup').length}
+                  {SET_TYPES[s.type].short ?? x.sets.slice(0, j + 1).filter((t) => t.type !== 'warmup' && t.type !== 'drop').length}
                 </span>
                 <span>{fmtSet(s)}</span>
               </div>

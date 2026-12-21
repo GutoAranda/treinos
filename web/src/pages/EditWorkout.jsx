@@ -92,7 +92,7 @@ export default function EditWorkout({ id }) {
                     <td>
                       <button type="button" className={`set-no ${s.type}`} title={`${SET_TYPES[s.type].label} — toque para mudar o tipo`} aria-label={`Série ${si + 1}, tipo ${SET_TYPES[s.type].label}. Mudar tipo`}
                         onClick={() => update((n) => { n.exercises[xi].sets[si].type = TYPE_CYCLE[(TYPE_CYCLE.indexOf(s.type) + 1) % 4]; })}>
-                        {SET_TYPES[s.type].short ?? x.sets.slice(0, si + 1).filter((t) => t.type !== 'warmup').length}
+                        {SET_TYPES[s.type].short ?? x.sets.slice(0, si + 1).filter((t) => t.type !== 'warmup' && t.type !== 'drop').length}
                       </button>
                     </td>
                     {(isCardio(x) ? [['minutes', 'Minutos'], ['km', 'Quilômetros']] : [['weight', 'Carga'], ['reps', 'Repetições']]).map(([key, label]) => (

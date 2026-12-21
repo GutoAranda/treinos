@@ -522,6 +522,10 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 @media (prefers-reduced-motion: reduce) { .setrow:not(.head)::before, .setrow .set-check { transition: none; } }
 .setrow.head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: center; padding-block: 0; }
 .setrow.done { background: var(--accent-soft); }
+/* Drop: fileira recuada e ligada à série de origem, para ler como continuação dela. */
+.setrow.drop { margin-left: 18px; margin-top: -2px; }
+.setrow.drop::after { content: ''; position: absolute; left: -11px; top: -8px; width: 9px; height: calc(50% + 8px); border-left: 2px solid var(--border); border-bottom: 2px solid var(--border); border-bottom-left-radius: 8px; pointer-events: none; }
+.setrow.drop .set-no { font-size: 0.8rem; }
 .setrow input { text-align: center; padding: 6px 4px; min-height: 46px; font: 600 1.1rem var(--body); font-variant-numeric: tabular-nums; }
 .setrow.done input { background: transparent; }
 .setrow .set-no, .setrow .set-check { width: 44px; height: 44px; justify-self: center; }
@@ -1179,7 +1183,7 @@ body.kb-open .rest-chip { display: inline-block; }
 .shell.focus, .rest.in-workout {
   --bg: #3C4047; --surface: #4a4d54; --surface-2: #55595f; --surface-3: #61646a; --border: #63666c; --text: #F1F2F3; --muted: #d0d1d3;
   --accent: #74C995; --accent-strong: #9DDAB4; --accent-ink: #1F2A24; --accent-soft: #49615a; --danger: #FF8A7E; --danger-soft: #675053;
-  --warn: #F2A45E; --warn-soft: #64564c; --treino: #F2825C; --mente: #8FB0F4; --rotina: #F2C24A; --gold: #D9AE5A; --gold-soft: #5E5240;
+  --warn: #F2A45E; --warn-soft: #64564c; --down: #8FB0F4; --treino: #F2825C; --mente: #8FB0F4; --rotina: #F2C24A; --gold: #D9AE5A; --gold-soft: #5E5240;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5); color-scheme: dark; color: var(--text);
 }
 body:has(.shell.focus) { background: #3C4047; }

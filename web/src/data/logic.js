@@ -775,3 +775,29 @@ export function orderAsDone(exercises, xi) {
   if (order.every((i, k) => i === k)) return { list: exercises, index: xi };
   return { list: order.map((i) => exercises[i]), index: order.indexOf(xi) };
 }
+
+// ---------- Drop sets ----------
+const setKind = (s) => (s?.type === 'warmup' ? 'warmup' : s?.type === 'drop' ? 'drop' : 'work');
+/**
+ * Série do treino passado que corresponde à fileira `si`: a de mesma natureza (aquecimento, trabalho ou drop) e mesma ordem.
+ * Sem isso, um drop ou aquecimento a mais desloca todas as referências das fileiras seguintes.
+ */
+export function matchPrevious(sets, previous, si) {
+  const kind = setKind(sets[si]);
+  const order = sets.slice(0, si).filter((s) => setKind(s) === kind).length;
+  return (previous ?? []).filter((s) => setKind(s) === kind)[order] ?? null;
+}
+/** Carga sugerida para um drop: cerca de 20% abaixo da série de origem, arredondada ao passo usual do peso. */
+export function dropWeight(weight, unit = 'kg') {
+  const w = Number(weight);
+  if (!(w > 0)) return null;
+  const step = unit === 'lb' ? 5 : w < 20 ? 1 : 2.5;
+  return Math.max(step, Math.round((w * 0.8) / step) * step);
+}
+/** Onde entra um drop novo: logo depois da última série feita (e dos drops que ela já tem); sem série feita, no fim. */
+export function dropPosition(sets) {
+  let at = sets.findLastIndex((s) => s.done);
+  if (at < 0) at = sets.length - 1;
+  while (sets[at + 1]?.type === 'drop') at++;
+  return at + 1;
+}

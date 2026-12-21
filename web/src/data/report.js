@@ -94,11 +94,11 @@ export function planAdherence({ finished = [], schedule = [], history = null, fr
       const b = best.get(x.exercise_id) ?? { weight: 0, one_rm: 0 };
       let record = false;
       const floor = x.mode === 'time' ? 0 : Number((String(x.target_reps ?? '').match(/\d+/) ?? [])[0]) || 0;
-      if (counts && floor) for (const t of sets) if (t.reps != null) { out.reps.total += 1; if (t.reps >= floor) out.reps.kept += 1; }
+      if (counts && floor) for (const t of sets) if (t.reps != null && t.type !== 'drop') { out.reps.total += 1; if (t.reps >= floor) out.reps.kept += 1; }
       for (const s of sets) {
         if (!(s.weight > 0)) continue;
         const goal = x.target_weight > 0 ? x.target_weight : ref.get(x.exercise_id);
-        if (counts && goal > 0 && !x.deload) { out.loads.total += 1; if (x.target_weight > 0) out.loads.byRoutine += 1; if (s.weight >= goal) out.loads.kept += 1; }
+        if (counts && goal > 0 && !x.deload && s.type !== 'drop') { out.loads.total += 1; if (x.target_weight > 0) out.loads.byRoutine += 1; if (s.weight >= goal) out.loads.kept += 1; }
         const rm = s.reps > 0 ? epley(s.weight, s.reps) : 0;
         if (b.weight > 0 && (s.weight > b.weight || rm > b.one_rm)) record = true;
         if (!x.deload) sessionMax.set(x.exercise_id, Math.max(sessionMax.get(x.exercise_id) ?? 0, s.weight));
@@ -228,11 +228,11 @@ export function workoutFeedback(workout, finished = []) {
     plan.sets.done += mine.length;
     plan.sets.planned += mine.length + missed;
     const min = x.mode === 'time' ? null : lowReps(x.target_reps);
-    if (min) for (const s of mine) if (s.reps != null) { plan.reps.total++; if (s.reps >= min) plan.reps.kept++; }
+    if (min) for (const s of mine) if (s.reps != null && s.type !== 'drop') { plan.reps.total++; if (s.reps >= min) plan.reps.kept++; }
     let prevX = null;
     for (const w of before) { prevX = w.exercises.find((y) => y.exercise_id === x.exercise_id && work(y).length && !y.deload); if (prevX) break; }
     const goal = x.target_weight > 0 ? x.target_weight : prevX ? Math.max(0, ...work(prevX).map((s) => s.weight ?? 0)) : 0;
-    if (goal > 0 && !x.deload) for (const s of mine) if (s.weight != null) { plan.loads.total++; if (s.weight >= goal) plan.loads.kept++; }
+    if (goal > 0 && !x.deload) for (const s of mine) if (s.weight != null && s.type !== 'drop') { plan.loads.total++; if (s.weight >= goal) plan.loads.kept++; }
     const now = topSet(x);
     const prev = prevX ? topSet(prevX) : null;
     let best = { weight: 0, rm: 0 };

@@ -32,3 +32,18 @@ test('ordem do treino: superset anda junto', () => {
   const again = [ex(2, 1, true), ex(3, 1), ex(1)];
   assert.equal(orderAsDone(again, 1).list, again);
 });
+
+test('drop sets: referência do treino passado por natureza da série, carga reduzida e posição do drop novo', async () => {
+  const { matchPrevious, dropWeight, dropPosition } = await import('./logic.js');
+  const t = (type, weight, done = false) => ({ type, weight, reps: 8, done });
+  // Treino passado: aquecimento, 2 séries, drop, 1 série. Hoje: 3 séries e um drop depois da segunda.
+  const previous = [t('warmup', 40), t('normal', 80), t('normal', 82), t('drop', 60), t('normal', 84)];
+  const sets = [t('normal'), t('failure'), t('drop'), t('normal')];
+  assert.deepEqual([0, 1, 2, 3].map((i) => matchPrevious(sets, previous, i)?.weight), [80, 82, 60, 84]);
+  assert.equal(matchPrevious([t('drop'), t('drop')], previous, 1), null);
+  assert.deepEqual([dropWeight(80), dropWeight(12), dropWeight(100, 'lb'), dropWeight(''), dropWeight(1)], [65, 10, 80, null, 1]);
+  // Entra depois da última feita e dos drops dela; sem série feita, no fim.
+  assert.equal(dropPosition([t('normal', 80, true), t('normal', 80)]), 1);
+  assert.equal(dropPosition([t('normal', 80, true), t('drop', 65, true), t('drop', 50), t('normal', 80)]), 3);
+  assert.equal(dropPosition([t('normal', 80), t('normal', 80)]), 2);
+});

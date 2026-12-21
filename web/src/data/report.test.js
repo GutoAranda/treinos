@@ -167,3 +167,12 @@ test('rendimento do treino: compara cada exercício com a sessão anterior dele 
   assert.equal(workoutFeedback(wk(3, '2026-11-28', [{ exercise_id: 7, deload: true, sets: [s(70, 8)] }]), hist).level, 'deload');
   assert.equal(workoutFeedback(wk(3, '2026-11-10', [{ exercise_id: 7, sets: [s(70, 8)] }]), hist).level, 'first');
 });
+
+test('drop sets não contam como carga ou repetições abaixo do plano', () => {
+  const hist = [wk(1, '2026-11-23', [{ exercise_id: 7, sets: [s(80, 8)] }])];
+  const w = wk(2, '2026-11-30', [{ exercise_id: 7, target_reps: '8-10', sets: [s(80, 8), s(65, 6, { type: 'drop' }), s(50, 5, { type: 'drop' })] }]);
+  const f = workoutFeedback(w, [...hist, w]);
+  assert.deepEqual([f.plan.loads, f.plan.reps], [{ kept: 1, total: 1 }, { kept: 1, total: 1 }]);
+  const a = planAdherence({ finished: [...hist, w], schedule, ...period });
+  assert.deepEqual([a.loads.kept, a.loads.total, a.reps], [1, 1, { kept: 1, total: 1 }]);
+});
