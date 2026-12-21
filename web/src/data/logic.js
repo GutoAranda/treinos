@@ -801,3 +801,25 @@ export function dropPosition(sets) {
   while (sets[at + 1]?.type === 'drop') at++;
   return at + 1;
 }
+
+// ---------- Superset ----------
+/** Exercícios emendados com `xi` (superset): posições do grupo, na ordem. Sozinho, devolve só ele. */
+export function supersetGroup(exercises, xi) {
+  let a = xi, b = xi;
+  while (a > 0 && exercises[a - 1].superset) a--;
+  while (b < exercises.length - 1 && exercises[b].superset) b++;
+  return Array.from({ length: b - a + 1 }, (_, k) => a + k);
+}
+const rounds = (x) => (x.sets ?? []).filter((s) => s.done && s.type !== 'warmup' && s.type !== 'drop').length;
+/**
+ * Superset, depois de marcar uma série do exercício `xi`: para onde ir e se é hora de descansar.
+ * Enquanto algum exercício seguinte do grupo estiver uma rodada atrás, vai para ele, sem descanso.
+ * Fechada a rodada, descansa e volta ao primeiro do grupo que ainda tem série. Fora de superset, `group` tem um só.
+ */
+export function supersetStep(exercises, xi) {
+  const group = supersetGroup(exercises, xi);
+  const pending = (i) => exercises[i].sets.some((s) => !s.done);
+  const behind = group.find((i) => i > xi && pending(i) && rounds(exercises[i]) < rounds(exercises[xi]));
+  if (behind != null) return { group, next: behind, rest: false, round: rounds(exercises[xi]) };
+  return { group, next: group.find(pending) ?? null, rest: true, round: rounds(exercises[xi]) };
+}

@@ -7,7 +7,7 @@ import { SheetModal } from '../components/Library.jsx';
 import Substitute from '../components/Substitute.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { useLibrary } from '../library.js';
-import { dropPosition, dropWeight, epley, matchPrevious, orderAsDone } from '../data/logic.js';
+import { dropPosition, dropWeight, epley, matchPrevious, orderAsDone, supersetGroup, supersetStep } from '../data/logic.js';
 import { fmtNum } from '../util.js';
 import { fmtClock, fmtKg, fmtRest, fmtSet, fmtVolume, getUnit, isCardio, mapWeights, REST_OPTIONS, SET_TYPES, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
@@ -399,17 +399,21 @@ export default function Workout() {
       setFocus(at);
       setTimeout(() => document.querySelector('.ex-open-card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
     }
-    // Concluiu a última série deste exercício: o foco passa para o próximo que ainda tem série.
-    if (ex.sets.every((s, i) => i === si || s.done)) {
+    // Antes de um drop não há descanso nem troca de exercício: ele é feito em seguida.
+    const dropNext = ex.sets[si + 1]?.type === 'drop' && !ex.sets[si + 1].done;
+    // Superset: a cada série o foco passa para o próximo exercício do grupo; fechada a rodada, volta ao primeiro.
+    const ss = supersetStep(list, at);
+    const inSuperset = ss.group.length > 1;
+    if (inSuperset && !dropNext && ss.next != null && ss.next !== at) setTimeout(() => setFocus(ss.next), 450);
+    // Concluiu a última série deste exercício (ou do superset): o foco passa para o próximo que ainda tem série.
+    else if (inSuperset ? ss.next == null : ex.sets.every((s, i) => i === si || s.done)) {
       const order = [...list.keys()].filter((i) => i !== at);
       const nextIdx = [...order.filter((i) => i > at), ...order.filter((i) => i < at)].find((i) => list[i].sets.some((s) => !s.done));
       if (nextIdx != null) setTimeout(() => setFocus(nextIdx), 500);
     }
     
-    // Em um superset, só há descanso depois do último exercício do grupo.
-    // Antes de um drop também não: ele é feito em seguida, e o descanso só começa depois do último drop.
-    const dropNext = ex.sets[si + 1]?.type === 'drop' && !ex.sets[si + 1].done;
-    if (dropNext || (ex.superset && list[at + 1])) timerApi.stop();
+    // Em um superset, só há descanso quando a rodada fecha; antes de um drop, nunca.
+    if (dropNext || !ss.rest) timerApi.stop();
     else timerApi.start(ex.rest_seconds, ex.name);
   };
 
@@ -605,6 +609,15 @@ export default function Workout() {
                 </div>
               </div>
 
+              {(() => {
+                // Superset: com quem este exercício alterna e em que rodada está.
+                const g = supersetGroup(w.exercises, xi);
+                if (g.length < 2) return null;
+                const workSets = (e) => e.sets.filter((t) => t.type !== 'warmup' && t.type !== 'drop');
+                const total = Math.max(...g.map((i) => workSets(w.exercises[i]).length));
+                const round = Math.min(total, workSets(x).filter((t) => t.done).length + 1);
+                return <p className="ss-line">⇅ Superset com {g.filter((i) => i !== xi).map((i) => w.exercises[i].name).join(' e ')} · rodada {round} de {total}</p>;
+              })()}
               {x.replaced && (
                 <p className="row between small">
                   <span className="muted">No lugar de {x.replaced}, só neste treino.</span>

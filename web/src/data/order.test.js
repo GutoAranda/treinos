@@ -47,3 +47,23 @@ test('drop sets: referência do treino passado por natureza da série, carga red
   assert.equal(dropPosition([t('normal', 80, true), t('drop', 65, true), t('drop', 50), t('normal', 80)]), 3);
   assert.equal(dropPosition([t('normal', 80), t('normal', 80)]), 2);
 });
+
+test('superset: alterna entre os exercícios a cada série e só descansa ao fechar a rodada', async () => {
+  const { supersetGroup, supersetStep } = await import('./logic.js');
+  const ex = (done, total, superset = false) => ({ superset, sets: Array.from({ length: total }, (_, i) => ({ type: 'normal', done: i < done })) });
+  // 0 sozinho; 1+2+3 em superset; 4 sozinho.
+  const list = (a, b, c) => [ex(0, 3), ex(a, 3, true), ex(b, 3, true), ex(c, 2), ex(0, 3)];
+  assert.deepEqual([supersetGroup(list(0, 0, 0), 2), supersetGroup(list(0, 0, 0), 0), supersetGroup(list(0, 0, 0), 4)], [[1, 2, 3], [0], [4]]);
+  const step = (l, xi) => { const s = supersetStep(l, xi); return [s.next, s.rest]; };
+  assert.deepEqual(step(list(1, 0, 0), 1), [2, false]); // A1 feito: vai para B
+  assert.deepEqual(step(list(1, 1, 0), 2), [3, false]); // B1 feito: vai para C
+  assert.deepEqual(step(list(1, 1, 1), 3), [1, true]); // C1 feito: descansa e volta para A
+  // C tem só 2 séries: na 3ª rodada, B fecha a rodada.
+  assert.deepEqual(step(list(3, 2, 2), 1), [2, false]);
+  assert.deepEqual(step(list(3, 3, 2), 2), [null, true]);
+  // Fora de superset: descansa e fica no mesmo exercício enquanto houver série.
+  assert.deepEqual(step(list(0, 0, 0).map((x, i) => (i === 0 ? ex(1, 3) : x)), 0), [0, true]);
+  // Drop e aquecimento não contam como rodada.
+  const l = list(1, 0, 0); l[1].sets[1] = { type: 'drop', done: true };
+  assert.deepEqual(step(l, 1), [2, false]);
+});

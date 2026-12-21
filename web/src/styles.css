@@ -522,6 +522,8 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 @media (prefers-reduced-motion: reduce) { .setrow:not(.head)::before, .setrow .set-check { transition: none; } }
 .setrow.head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: center; padding-block: 0; }
 .setrow.done { background: var(--accent-soft); }
+/* Superset: com quem o exercício alterna e a rodada atual. */
+.ss-line { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--accent-strong); }
 /* Drop: fileira recuada e ligada à série de origem, para ler como continuação dela. */
 .setrow.drop { margin-left: 18px; margin-top: -2px; }
 .setrow.drop::after { content: ''; position: absolute; left: -11px; top: -8px; width: 9px; height: calc(50% + 8px); border-left: 2px solid var(--border); border-bottom: 2px solid var(--border); border-bottom-left-radius: 8px; pointer-events: none; }
