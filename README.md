@@ -131,6 +131,9 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   de uma saída por fora com fila, a conta precisa de internet na primeira abertura (a réplica é baixada de novo), como
   num primeiro acesso. Limite conhecido: o enxugamento acontece quando o Aranda roda; se a sessão for encerrada pelo
   Real ou pelo Manga e o Aranda não for aberto depois, a réplica inteira continua no aparelho até a próxima abertura.
+  O relógio é o do aparelho: se ele for atrasado para antes da data gravada, a espera recomeça de "agora" e o prazo de
+  30 dias é renovado (limite aceito; tratar data no futuro como vencida apagaria alteração não enviada de quem só
+  acertou o relógio; `waitStart`, em `web/src/data/local-db.js`).
   O Aranda não toca em `real:v1` nem em `manga:v1`. As fotos de progresso só existem no aparelho e não são apagadas.
 - **Política de conteúdo (CSP).** Entra no build (`web/src/csp.js`, usado pelo `vite.config.js`): script só do próprio
   site, rede só para o site e o projeto Supabase. Em desenvolvimento (`npm run dev`) não há política.
