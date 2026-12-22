@@ -95,7 +95,7 @@ export function useTodos() {
 
 /**
  * Campo de uma linha para acrescentar uma tarefa; Enter confirma.
- * Com `withCost`, um botão discreto abre o campo opcional "Custo planejado (R$)"; o valor segue em onAdd(text, custo).
+ * Com `withCost`, um botão discreto abre o campo opcional "Quanto custa?"; o valor segue em onAdd(text, custo).
  */
 export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = false, withCost = false }) {
   const [text, setText] = useState('');
@@ -116,7 +116,7 @@ export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = fal
       <button className="btn" type="submit" disabled={!text.trim()}>Adicionar</button>
       {withCost && !costOpen && <button type="button" className="cost-open" onClick={() => setCostOpen(true)}>+ Custo planejado</button>}
       {withCost && costOpen && (
-        <label className="field cost-field">Custo planejado (R$)
+        <label className="field cost-field">Quanto custa?
           <input className="cost-input" type="text" inputMode="decimal" autoComplete="off" maxLength={14} placeholder="Opcional" value={cost} autoFocus
             onChange={(e) => { setCost(e.target.value); setCostError(''); }} aria-invalid={costError ? 'true' : undefined} />
           {costError ? <span className="cost-hint error small" role="alert">{costError}</span> : <span className="cost-hint muted small">O Real reserva esse valor na semana da tarefa.</span>}
@@ -246,7 +246,7 @@ export const repeatLabel = (rule) => (!rule ? '' : rule.freq === 'biweekly' ? `a
 const REMIND = [[null, 'Sem lembrete'], [0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes']];
 
 /**
- * Campo "Custo planejado (R$)" da folha da tarefa. Opcional; grava ao sair do campo (como o texto da tarefa).
+ * Campo "Quanto custa?" da folha da tarefa. Opcional; grava ao sair do campo (como o texto da tarefa).
  * Vazio apaga o custo. O valor vale na tela na hora e segue para o Real quando houver conexão (real.js).
  */
 function CostField({ todo, cost }) {
@@ -268,7 +268,7 @@ function CostField({ todo, cost }) {
     : cost.espera ? `${reais(cost.v)} anotados. Vão para o Real assim que der.`
       : `${reais(cost.v)} reservados no Real para esta tarefa.`);
   return (
-    <label className="field cost-field">Custo planejado (R$)
+    <label className="field cost-field">Quanto custa?
       <input className="cost-input" type="text" inputMode="decimal" autoComplete="off" maxLength={14} placeholder="Opcional" value={txt}
         onChange={(e) => { setTxt(e.target.value); setErro(''); }} onBlur={salvar} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} aria-invalid={erro ? 'true' : undefined} />
       <span className={`cost-hint small ${erro ? 'error' : 'muted'}`} role={erro ? 'alert' : undefined}>{dica}{!erro && cost && !cost.espera && LINK_REAL ? <> <a href={LINK_REAL}>Abrir no Real</a></> : null}</span>

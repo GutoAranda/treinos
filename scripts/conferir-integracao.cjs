@@ -8,7 +8,8 @@
 //   COM:   este branch, com as pastas de web/.env (VITE_REAL_BASE=/real/ e VITE_MANGA_BASE=/manga/)  … --port 4933
 // Uso: node scripts/conferir-integracao.cjs 4931 4932 4933 [pasta das capturas]
 //
-// Prova: (1) sem configuração e sem real_docs, a Rotina é igual à do `main`, elemento por elemento; (2) com custo no Real,
+// Prova: (1) sem configuração e sem real_docs, a Rotina é igual à do `main`, elemento por elemento, menos o botão "+ Custo planejado" (ordem C6),
+// que tem de aparecer uma vez só e exatamente como está em BOTAO; (2) com custo no Real,
 // o valor aparece ao lado da tarefa certa, na folha e na agenda; (3) real_docs ausente, rede caída ou resposta torta:
 // nenhum custo, nenhum aviso, nenhum erro; (4) sem a pessoa digitar um custo, o Aranda não grava em real_docs (a gravação do custo é do roteiro custo-na-rotina.cjs); (5) os atalhos só existem com a pasta
 // configurada; (6) a política de conteúdo não barra nada; (7) nada passa da largura da tela; contraste e área de toque.
@@ -34,8 +35,13 @@ const contraste = (page, sel) => page.evaluate((s) => {
   return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
 }, sel);
 const semRolagemLateral = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+// O retrato só vale com o envio terminado: o `main` leva cerca de 1,5 s para mandar os ajustes ao abrir, e este branch menos ("Enviando 1…" x "Sincronizado").
+const sincronizou = (page) => page.waitForFunction(() => document.querySelector('.nav .sync')?.textContent.trim() === 'Sincronizado', null, { timeout: 15000 });
 // O que a pessoa vê na Rotina e na navegação, sem os nomes de arquivo do build (que mudam a cada versão).
 const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) => document.querySelector(s)?.outerHTML.replace(/\/assets\/[^"')]+/g, '') ?? '').join('\n'));
+
+// A única diferença aceita em relação ao `main` (ordem C6): o botão que abre o campo do custo, no formulário de nova tarefa.
+const BOTAO = '<button type="button" class="cost-open">+ Custo planejado</button>';
 
 (async () => {
   const browser = await chromium.launch();
@@ -52,21 +58,24 @@ const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) =
     await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(700); // tela de abertura sai e os custos chegam
     return { ctx, page, erros, csp, estado };
   }
+  const abrirFolha = async (page, texto) => { await page.waitForSelector('.modal', { state: 'detached' }); await page.locator('.todo-row .todo-open', { hasText: texto }).click(); await page.waitForSelector('.modal'); };
   const foto = (page, nome, full = true) => page.screenshot({ path: path.join(SHOTS, `aranda-${nome}.png`), fullPage: full });
 
   for (const [tn, w, h] of TAMANHOS) for (const [cn, tema] of TEMAS) {
     const id = `${tn}-${cn}`;
     // (1) ANTES (main) x DEPOIS sem configuração e sem a tabela do Real: a Rotina tem de ser a mesma.
     const a = await abrir(ANTES, { w, h, tema });
-    await foto(a.page, `antes-${id}-tarefas`); const antes = await retrato(a.page); await a.ctx.close();
+    await foto(a.page, `antes-${id}-tarefas`); await sincronizou(a.page); const antes = await retrato(a.page); await a.ctx.close();
     const s = await abrir(SEM, { w, h, tema, estado: { semReal: 'tabela' } });
     await foto(s.page, `depois-semcusto-${id}-tarefas`);
-    assert.equal(await retrato(s.page), antes, `${id}: sem custo e sem configuração, a Rotina é igual à do main`);
+    await sincronizou(s.page); const depois = await retrato(s.page); assert.equal(antes.split(BOTAO).length - 1, 0, `${id}: o main não tem o botão do custo`);
+    assert.equal(depois.split(BOTAO).length - 1, 1, `${id}: o botão do custo aparece uma vez, com o texto e as marcas esperados`);
+    assert.equal(depois.replace(BOTAO, ''), antes, `${id}: fora o botão do custo, a Rotina é igual à do main`);
     assert.equal(await s.page.locator('.cost-tag, a.sib, .apps-foot').count(), 0);
     assert.deepEqual(s.erros, [], `${id}: sem erro no console`); assert.deepEqual(s.csp, [], `${id}: a política não barrou nada`);
     assert.ok(s.estado.pedidos.some((p) => p.startsWith('GET real_docs')), 'a leitura foi tentada');
     await s.ctx.close();
-    ok(`${id}: sem custo e sem configuração, Tarefas e navegação idênticas ao main (elemento por elemento)`);
+    ok(`${id}: sem custo e sem configuração, Tarefas e navegação idênticas ao main (elemento por elemento), menos o botão do custo`);
 
     // (2) COM custo no Real e pastas de exemplo configuradas.
     const c = await abrir(COM, { w, h, tema });
@@ -92,9 +101,15 @@ const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) =
     assert.ok(abas.every(([, cabe]) => cabe), `${id}: nenhum rótulo da navegação cortado: ${JSON.stringify(abas)}`);
     await foto(c.page, `depois-${id}-atalhos`, false);
     await c.page.evaluate(() => scrollTo(0, 0)); await foto(c.page, `depois-${id}-tarefas`);
-    // Folha da tarefa: custo por extenso e o atalho para o Real.
+    // Folha da tarefa com custo em aberto: o campo "Quanto custa?" já preenchido, a dica por extenso e o atalho para o Real.
     await c.page.click('.todo-row .todo-open'); await c.page.waitForSelector('.modal');
-    assert.match(await c.page.textContent('.modal'), /R\$ 70,00Custo planejado no Real: R\$ 70,00\./);
+    assert.equal(await c.page.$eval('.modal .cost-field', (e) => e.firstChild.textContent), 'Quanto custa?');
+    assert.equal(await c.page.inputValue('.modal .cost-input'), '70'); assert.equal(await c.page.textContent('.modal .cost-hint'), 'R$ 70,00 reservados no Real para esta tarefa. Abrir no Real');
+    assert.equal(await c.page.getAttribute('.modal .cost-hint a', 'href'), '/real/#semana');
+    await foto(c.page, `depois-${id}-folha-campo`, false); await c.page.click('.modal [aria-label=Fechar]');
+    // Folha da tarefa ligada a uma conta fixa: o custo é só leitura, por extenso, com o botão para o Real.
+    await abrirFolha(c.page, 'Pagar internet fictícia');
+    assert.match(await c.page.textContent('.modal'), /R\$ 119,90Custo planejado no Real: R\$ 119,90\./); assert.equal(await c.page.locator('.modal .cost-input').count(), 0, `${id}: conta fixa não se edita aqui`);
     assert.equal(await c.page.getAttribute('.modal a.btn', 'href'), '/real/#semana');
     const alvo = await c.page.$eval('.modal a.btn', (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
     await foto(c.page, `depois-${id}-folha`, false);
@@ -144,6 +159,8 @@ const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) =
     const f = await abrir(SEM, { w: 390, h: 844, tema: 'light' });
     assert.equal(await f.page.locator('.cost-tag').count(), 6); assert.equal(await f.page.locator('a.sib').count(), 0);
     await f.page.click('.todo-row .todo-open'); await f.page.waitForSelector('.modal');
+    assert.equal(await f.page.textContent('.modal .cost-hint'), 'R$ 70,00 reservados no Real para esta tarefa.'); assert.equal(await f.page.locator('.modal a').count(), 0);
+    await f.page.click('.modal [aria-label=Fechar]'); await abrirFolha(f.page, 'Pagar internet fictícia');
     assert.equal(await f.page.locator('.modal a.btn').count(), 0); assert.match(await f.page.textContent('.modal'), /Para mudar, abra o Real\./);
     await foto(f.page, 'depois-cel-claro-folha-sem-pasta', false);
     assert.deepEqual(f.erros, []); await f.ctx.close();

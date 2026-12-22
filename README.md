@@ -114,7 +114,7 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   `src: "aranda"` e `ref` igual ao id da tarefa). Se a tabela não existir, a rede cair ou a resposta vier fora do
   formato, a Rotina aparece como sempre foi, sem aviso. A tabela `todos` não muda e não há SQL novo.
 - **Custo digitado na tarefa (item R5 do contrato).** Na tela Tarefas, ao criar ("+ Custo planejado") ou ao tocar numa
-  tarefa, há o campo opcional "Custo planejado (R$)". É a única coisa que o Aranda grava em `real_docs`: o item da
+  tarefa, há o campo opcional "Quanto custa?". É a única coisa que o Aranda grava em `real_docs`: o item da
   tarefa no documento `plan` (cria, muda o valor ou apaga; nunca duplica, nunca toca em custo já lançado, em "não
   gastei" nem em conta fixa do Real). O valor aparece na hora e fica numa fila no aparelho (`<conta>:custos`) até chegar
   ao Real: depende de rede e de as tarefas já terem sido enviadas. A gravação lê o documento, acerta só o item, carimba

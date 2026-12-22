@@ -96,7 +96,7 @@ const SEM_TABELA = ['PGRST205', '42P01'];
 export const MAX_CUSTO = 9999999.99;
 
 /**
- * Lê o que a pessoa digitou em "Custo planejado (R$)". Aceita "25", "25,5", "25.50", "1.234,56" e "R$ 25".
+ * Lê o que a pessoa digitou em "Quanto custa?". Aceita "25", "25,5", "25.50", "1.234,56" e "R$ 25".
  * Vazio ou zero = sem custo (v nulo, sem erro). Devolve { v, erro }: com erro, nada deve ser gravado.
  */
 export function lerReais(texto) {
@@ -113,7 +113,7 @@ export function lerReais(texto) {
   return { v: v === 0 ? null : v, erro: '' };
 }
 
-/** Como o custo aparece dentro do campo: "25" ou "25,50" (sem "R$", que já está no nome do campo). */
+/** Como o custo aparece dentro do campo: "25" ou "25,50" (sem "R$"). */
 export const campoDeCusto = (v) => (dinheiro(v) == null ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
 /**
