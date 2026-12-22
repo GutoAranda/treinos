@@ -1,0 +1,38 @@
+R5-07a (Aranda): endereço estranho. Gerado em 2026-12-22T04:06:04Z sobre 8b4ecd2 + as alterações deste commit. Build com projeto fictício, Supabase de mentira.
+
+== ANTES (8b4ecd2): node scripts/enderecos-estranhos.cjs 4935
+ok 1 a ok 19 (os quatro nomes internos e os de segundo nível passam: o Aranda não usa mapa de telas)
+FALHOU AssertionError [ERR_ASSERTION]: abrir #/biblioteca/%: o app saiu do ar (tela em branco)   (saída colada da execução feita antes de encerrar o servidor do build antigo)
+
+== DEPOIS: node scripts/enderecos-estranhos.cjs 4938
+ok 1. #/constructor: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 2. #/__proto__: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 3. #/valueOf: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 4. #/toString: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 5. #constructor: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 6. #__proto__: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 7. #/hasOwnProperty: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 8. #/nao-existe: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 9. #/%: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 10. #%E0%A4%A: cai na tela inicial (Hoje), abrindo direto e mudando com o app aberto, sem erro
+ok 11. #/saude/constructor: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 12. #/saude/__proto__: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 13. #/rotinas/constructor: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 14. #/rotinas/importar/__proto__: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 15. #/historico/toString: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 16. #/historico/valueOf/editar: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 17. #/exercicios/constructor: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 18. #/biblioteca/constructor: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 19. #/biblioteca/__proto__: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 20. #/biblioteca/%: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 21. #/biblioteca/%E0%A4%A: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 22. #/ajustes/constructor: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+ok 23. #/treino/__proto__: o app continua de pé, abrindo direto e mudando com o app aberto, sem erro
+
+23 endereços conferidos.
+
+== npm test
+ok 123 - R5-07a: trecho do endereço só é decodificado pela função que não lança erro
+# tests 133
+# pass 133
+# fail 0

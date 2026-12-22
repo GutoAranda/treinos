@@ -51,6 +51,9 @@ const SECTIONS = {
 const APPS = irmaos(import.meta.env);
 
 const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+// Trecho do endereço que não é um %XX válido (#/biblioteca/%) fica como veio: decodeURIComponent lança erro, e sem
+// isto a tela inteira saía do ar (em branco).
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 export default function App() {
   const [route, setRoute] = useState(parse);
@@ -175,7 +178,7 @@ export default function App() {
   else if (page === 'historico') view = arg ? <WorkoutDetail key={arg} id={arg} /> : <History />;
   else if (page === 'saude') view = arg === 'relatorio' ? <Report /> : <Health tab={arg ?? ''} sub={sub ?? null} />;
   else if (page === 'exercicios') view = arg ? <ExerciseDetail key={arg} id={arg} /> : <Exercises />;
-  else if (page === 'biblioteca' && arg) view = <LibraryEntry key={arg} id={decodeURIComponent(arg)} />;
+  else if (page === 'biblioteca' && arg) view = <LibraryEntry key={arg} id={decode(arg)} />;
   else if (page === 'progresso') view = <Progress />;
   else if (page === 'semana') view = <Week />;
   else if (page === 'agenda') view = <Agenda />;
