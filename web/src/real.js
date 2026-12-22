@@ -7,7 +7,7 @@
 // estranha, o pedido fica na fila, em silêncio, e é tentado de novo na próxima sincronização.
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
-import { comFila, custoDaTarefa, enviarCustos, lerCustosComOrigem, limparFila } from './data/real.js';
+import { comFila, custoDaTarefa, enviarCustos, horaDoPedido, lerCustosComOrigem, limparFila } from './data/real.js';
 import { idbKv } from './data/idb-kv.js';
 import { avisarAbas, ouvirAbas, umaPorVez } from './abas.js';
 import { syncStatus } from './api.js';
@@ -15,7 +15,8 @@ import { realNaSemana } from './irmaos.js';
 
 const kv = idbKv();
 let custos = new Map();
-let doPlano = new Set(); // ids de tarefa cujo custo está no plano do Real (os outros vêm de conta fixa)
+let doPlano = new Map(); // tarefas cujo custo está no plano do Real (as outras vêm de conta fixa) e o que se via do item
+let ultimaHora = 0; // a hora do último pedido desta aba (horaDoPedido)
 let fila = {};
 let visao = new Map(); // custos com a fila por cima: é o que as telas mostram
 let dono = null;
@@ -46,7 +47,7 @@ ouvirAbas('custos', async (id) => { if (id !== String(dono)) return; await reler
 export async function carregarCustos(userId) {
   const id = userId || null;
   if (id !== dono) {
-    dono = id; custos = new Map(); doPlano = new Set(); fila = {}; porGravar = []; avisar();
+    dono = id; custos = new Map(); doPlano = new Map(); fila = {}; porGravar = []; avisar();
       }
   if (!id) return;
   await relerCustos();
@@ -95,8 +96,9 @@ export async function enviarFilaDeCustos() {
 export async function definirCusto(todo, v) {
   const id = dono, k = String(todo?.id ?? '');
   if (!id || !k) return;
-  const noReal = custos.get(k);
-  const pedido = v == null && !noReal ? null : { v: v == null ? null : v, name: String(todo.text ?? '').slice(0, 200), d: todo.date, at: Date.now() };
+  const noReal = custos.get(k), visto = doPlano.get(k);
+  ultimaHora = horaDoPedido(Date.now(), visto?.u, Math.max(ultimaHora, fila[k]?.at ?? 0));
+  const pedido = v == null && !noReal ? null : { v: v == null ? null : v, name: String(todo.text ?? '').slice(0, 200), d: todo.date, at: ultimaHora, ...(visto ? { item: visto.item, era: visto.era } : {}) };
   const mudar = (f) => { const { [k]: _, ...resto } = f; return pedido ? { ...resto, [k]: pedido } : resto; };
   fila = mudar(fila);
   avisar();

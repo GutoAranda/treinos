@@ -64,8 +64,9 @@ export const fraseDoCusto = (c) => (!c ? '' : {
 export async function lerCustos(remote, userId) { return (await lerCustosComOrigem(remote, userId))?.custos ?? null; }
 
 /**
- * O mesmo que lerCustos, dizendo também de onde cada custo veio: { custos, doPlano }, em que `doPlano` é o conjunto
- * dos ids de tarefa cujo custo está no documento `plan` (os outros vêm de uma conta fixa do Real). Nulo = "não sei".
+ * O mesmo que lerCustos, dizendo também de onde cada custo veio: { custos, doPlano }, em que `doPlano` é um Map com os
+ * ids de tarefa cujo custo está no documento `plan` (os outros vêm de uma conta fixa do Real), cada um com o que a pessoa
+ * está vendo do item: { item: id no plano, era: valor, u: carimbo }. Nulo = "não sei".
  */
 export async function lerCustosComOrigem(remote, userId) {
   if (!remote || !userId) return null;
@@ -73,8 +74,15 @@ export async function lerCustosComOrigem(remote, userId) {
     const { data, error } = await remote.from('real_docs').select('id,data').eq('user_id', userId).in('id', ['plan', 'fixed']);
     if (error || !Array.isArray(data)) return null;
     const doc = (id) => data.find((r) => r && r.id === id)?.data ?? null;
-    return { custos: custosDoReal({ plan: doc('plan'), fixed: doc('fixed') }), doPlano: new Set(custosDoReal({ plan: doc('plan') }).keys()) };
+    return { custos: custosDoReal({ plan: doc('plan'), fixed: doc('fixed') }), doPlano: vistosNoPlano(doc('plan')) };
   } catch { return null; }
+}
+
+/** Map de id da tarefa para { item, era, u }: o item do plano que dá o custo da tarefa (o mesmo que custosDoReal usa). */
+export function vistosNoPlano(plan) {
+  const out = new Map();
+  for (const p of itens(plan)) { const id = p.src === 'aranda' ? idTarefa(p.ref) : null, v = dinheiro(p.v); if (id != null && v != null && !out.has(id)) out.set(id, { item: p.id, era: v, u: carimbo(p.u) }); }
+  return out;
 }
 
 /* ---------- gravar o custo digitado na tarefa (R5) ---------- */
@@ -108,16 +116,25 @@ export function lerReais(texto) {
 /** Como o custo aparece dentro do campo: "25" ou "25,50" (sem "R$", que já está no nome do campo). */
 export const campoDeCusto = (v) => (dinheiro(v) == null ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
-/** Um pedido da fila serve? { v: número ou null (apagar), name, d, at }. */
+/**
+ * Um pedido da fila serve? { v: número ou null (apagar), name, d, at, item?, era? }.
+ * `at` = quando a pessoa digitou (ver horaDoPedido); `item` e `era` = o item do plano e o valor que ela via ao digitar.
+ */
 const pedidoOk = (p) => ehObj(p) && (p.v === null || dinheiro(p.v) != null) && Number.isFinite(p.at);
 /** Fila lida do aparelho: só o que tem id de tarefa e pedido no formato; o resto é ignorado. Nunca lança. */
 export function limparFila(f) {
   const out = {};
   if (!ehObj(f)) return out;
   // Nome interno do JavaScript (__proto__, constructor...) nunca vira chave da fila.
-  for (const [id, p] of Object.entries(f)) if (idTarefa(id) != null && !(id in Object.prototype) && pedidoOk(p)) out[id] = { v: p.v === null ? null : dinheiro(p.v), name: typeof p.name === 'string' ? p.name.slice(0, 200) : '', d: dataExiste(p.d) ? p.d : null, at: p.at };
+  for (const [id, p] of Object.entries(f)) if (idTarefa(id) != null && !(id in Object.prototype) && pedidoOk(p)) out[id] = { v: p.v === null ? null : dinheiro(p.v), name: typeof p.name === 'string' ? p.name.slice(0, 200) : '', d: dataExiste(p.d) ? p.d : null, at: p.at, ...(typeof p.item === 'string' && ID_ITEM.test(p.item) ? { item: p.item } : {}), ...(dinheiro(p.era) != null ? { era: dinheiro(p.era) } : {}) };
   return out;
 }
+
+/**
+ * A hora que vai no pedido (`at`): a do aparelho, mas sempre depois do que a pessoa estava vendo (carimbo `u` do item) e do
+ * pedido anterior dela. Assim o relógio atrasado deste aparelho não faz perder o que foi digitado por último.
+ */
+export const horaDoPedido = (agora, vistoU = 0, anterior = 0) => Math.max(agora, carimbo(vistoU) + 1, carimbo(anterior) + 1);
 
 /**
  * Custos como a tela deve mostrar: o que a conta diz, com os pedidos da fila por cima (o que a pessoa acabou de
@@ -141,7 +158,12 @@ export function comFila(custos, fila, doPlano = null) {
  * - Tarefa com item em aberto: só o `v` muda (grupo, nome e o resto ficam). Mesmo valor: nada muda. Nunca cria outro.
  * - Tarefa só com item já lançado (`entry`) ou "não gastei" (`skip`): nada muda, nem ao apagar.
  * - Apagar: o item em aberto sai da lista e ganha marca em `del`, para não voltar pelo outro aparelho do Real.
- * - Carimbos como os do Real (logic.js, stampDoc): `u` do item e do documento sobem; os outros campos ficam intactos.
+ * - Vale o que foi mexido por último (L2): pedido digitado ANTES de o custo mudar no Real (item com `u` maior que `at`) é
+ *   descartado, também quando é para apagar. Se o item é mais novo mas o valor é o que a pessoa via (`era`), quem mudou foi
+ *   outra coisa (nome, dia, grupo): o pedido vale.
+ * - Custo tirado no Real depois de digitado aqui (o `item` do pedido está em `del` com hora maior que `at`): não volta.
+ * - Carimbos como os do Real (logic.js, stampDoc): o `u` do item é a hora em que a pessoa digitou, não a do envio, para uma
+ *   mudança do Real que ainda não chegou à conta ser comparada com ela; o `u` do documento sobe; o resto fica intacto.
  * - Pedido sem data válida para um item novo é pulado (o Real recusaria o item).
  */
 export function aplicarCustos(doc, fila, agora, novoId) {
@@ -151,16 +173,17 @@ export function aplicarCustos(doc, fila, agora, novoId) {
   if (base.del !== undefined && !ehObj(base.del)) return { torto: true };
   const items = [...(base.items ?? [])], del = { ...(base.del ?? {}) };
   let mudou = false;
+  const doRealDepois = (it, p) => carimbo(it.u) > p.at && (p.era == null || dinheiro(it.v) !== p.era);
   for (const [id, p] of Object.entries(limparFila(fila))) {
     const dele = items.filter((it) => ehObj(it) && it.src === 'aranda' && idTarefa(it.ref) === id);
     const abertos = dele.filter((it) => (it.entry == null || it.entry === '') && it.skip !== true && typeof it.id === 'string' && ID_ITEM.test(it.id));
     if (p.v === null) {
-      for (const it of abertos) { items.splice(items.indexOf(it), 1); del[it.id] = Math.max(agora, carimbo(it.u) + 1, carimbo(del[it.id])); mudou = true; }
+      for (const it of abertos) { if (doRealDepois(it, p)) continue; items.splice(items.indexOf(it), 1); del[it.id] = Math.max(p.at, carimbo(it.u) + 1, carimbo(del[it.id])); mudou = true; }
     } else if (abertos.length) {
       const it = abertos[0];
-      if (it.v !== p.v) { items[items.indexOf(it)] = { ...it, v: p.v, u: Math.max(agora, carimbo(it.u) + 1) }; mudou = true; }
-    } else if (!dele.length && p.d) {
-      items.push({ id: novoId(), src: 'aranda', ref: /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : id, name: p.name, d: p.d, v: p.v, u: agora });
+      if (it.v !== p.v && !doRealDepois(it, p)) { const u = Math.max(p.at, carimbo(it.u) + 1); items[items.indexOf(it)] = { ...it, v: p.v, u }; mudou = true; }
+    } else if (!dele.length && p.d && !(p.item && Object.hasOwn(del, p.item) && carimbo(del[p.item]) > p.at)) {
+      items.push({ id: novoId(), src: 'aranda', ref: /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : id, name: p.name, d: p.d, v: p.v, u: p.at });
       mudou = true;
     }
   }

@@ -1,7 +1,7 @@
 // Custo planejado digitado na tarefa (ordem C6; contrato R5 no INTEGRACAO.md do Real). Dados fictícios.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicarCustos, campoDeCusto, comFila, custosDoReal, enviarCustos, lerReais, limparFila } from './real.js';
+import { aplicarCustos, campoDeCusto, comFila, custosDoReal, enviarCustos, horaDoPedido, lerCustosComOrigem, lerReais, limparFila } from './real.js';
 import { dropIdleCopies, memoryKv, waitingCopies } from './local-db.js';
 
 const T0 = 1_800_000_000_000;
@@ -101,6 +101,56 @@ test('invariante: os centavos do plano batem com a fila, e nada fora dela muda d
   // e o que a tela lê de volta é o que foi digitado
   const lidos = custosDoReal({ plan: r.doc });
   for (const [k, p] of Object.entries(fila)) assert.deepEqual(lidos.get(k), { v: p.v, estado: 'planejado' });
+});
+
+/* L2: pedido feito às 10h sem rede, mudança no Real às 12h, envio às 14h. Vale o que foi mexido por último. */
+const DEZ = T0, MEIODIA = T0 + 2 * 36e5, CATORZE = T0 + 4 * 36e5, NOVE = T0 - 36e5;
+const noPlano = (v, u, x = {}) => ({ id: 'p1', src: 'aranda', ref: 101, name: 'Cinema', d: '2026-12-23', v, u, ...x });
+const viu = { at: DEZ, item: 'p1', era: 30 };
+
+test('L2 caso 1: pedido de 45, depois o Real mudou para 60: fica 60, e nada é gravado', () => {
+  const doc = { items: [noPlano(60, MEIODIA)], u: MEIODIA };
+  for (const p of [pedido(45, viu), pedido(45, { at: DEZ })]) assert.deepEqual(aplicarCustos(doc, { 101: p }, CATORZE, ids()), { doc, mudou: false });
+});
+
+test('L2 caso 2: pedido de 45, depois o custo foi tirado no Real: continua fora', () => {
+  const doc = { items: [], del: { p1: MEIODIA }, u: MEIODIA };
+  assert.deepEqual(aplicarCustos(doc, { 101: pedido(45, viu) }, CATORZE, ids()), { doc, mudou: false });
+  // tirado no Real às 9h e digitado aqui às 10h: o último a mexer foi a pessoa, aqui
+  assert.deepEqual(aplicarCustos({ items: [], del: { p1: NOVE } }, { 101: pedido(45, viu) }, CATORZE, ids()).doc.items.map((x) => [x.v, x.u]), [[45, DEZ]]);
+});
+
+test('L2 caso 3: pedido de apagar, depois o Real mudou para 60: fica 60', () => {
+  const doc = { items: [noPlano(60, MEIODIA)], u: MEIODIA };
+  assert.deepEqual(aplicarCustos(doc, { 101: pedido(null, viu) }, CATORZE, ids()), { doc, mudou: false });
+});
+
+test('L2: o Real mudou ANTES do pedido: vale o pedido, com a hora em que foi digitado e não a do envio', () => {
+  const doc = { items: [noPlano(60, NOVE)], u: NOVE };
+  const r = aplicarCustos(doc, { 101: pedido(45, viu) }, CATORZE, ids()).doc; assert.deepEqual([r.items[0].v, r.items[0].u, r.u], [45, DEZ, CATORZE]);
+  assert.deepEqual(aplicarCustos(doc, { 101: pedido(null, viu) }, CATORZE, ids()).doc.del, { p1: DEZ });
+});
+
+test('L2: o Real só acertou nome, dia ou grupo depois (o valor é o que a pessoa via): o custo digitado não se perde', () => {
+  const doc = { items: [noPlano(30, MEIODIA, { d: '2026-12-24', g: 'lazer' })], u: MEIODIA };
+  assert.deepEqual(aplicarCustos(doc, { 101: pedido(45, viu) }, CATORZE, ids()).doc.items, [{ ...doc.items[0], v: 45, u: MEIODIA + 1 }]);
+  assert.deepEqual(aplicarCustos(doc, { 101: pedido(null, viu) }, CATORZE, ids()).doc.items, []);
+  // o Real zerou o valor: também é uma mudança de valor
+  assert.equal(aplicarCustos({ items: [noPlano(0, MEIODIA)] }, { 101: pedido(45, viu) }, CATORZE, ids()).mudou, false);
+});
+
+test('L2: relógio deste aparelho atrasado: o pedido fica sempre depois do que a pessoa via e do pedido anterior', () => {
+  assert.equal(horaDoPedido(DEZ), DEZ); assert.equal(horaDoPedido(DEZ, MEIODIA), MEIODIA + 1); assert.equal(horaDoPedido(DEZ, NOVE, DEZ), DEZ + 1); assert.equal(horaDoPedido(DEZ, undefined, 'x'), DEZ);
+  const doc = { items: [noPlano(60, MEIODIA)] }, p = pedido(45, { at: horaDoPedido(DEZ, MEIODIA), item: 'p1', era: 60 });
+  assert.equal(aplicarCustos(doc, { 101: p }, DEZ, ids()).doc.items[0].v, 45);
+});
+
+test('L2: o pedido leva o item e o valor que a pessoa via; campo torto na fila é ignorado, sem perder o pedido', async () => {
+  const c = conta([{ user_id: 'u1', id: 'plan', data: { items: [noPlano(30, NOVE), { id: 'p2', src: 'aranda', ref: 102, v: 5 }] }, updated_at: 'a' }]);
+  c.remote.from = ((from) => (t) => { const a = from(t); a.in = () => ({ then: (ok) => ok({ data: c.linhas, error: null }) }); return a; })(c.remote.from);
+  assert.deepEqual([...(await lerCustosComOrigem(c.remote, 'u1')).doPlano], [['101', { item: 'p1', era: 30, u: NOVE }], ['102', { item: 'p2', era: 5, u: 0 }]]);
+  assert.deepEqual(limparFila({ 1: pedido(5, { item: 'p1', era: 30 }) })[1], pedido(5, { item: 'p1', era: 30 }));
+  for (const x of [{ item: '<b>', era: -1 }, { item: 7, era: '30' }, { item: null, era: Infinity }]) assert.deepEqual(limparFila({ 1: pedido(5, x) })[1], pedido(5));
 });
 
 test('comFila: o que a pessoa digitou aparece por cima; conta do Real, lançado e "não gastei" não mudam', () => {
