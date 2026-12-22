@@ -306,6 +306,14 @@ export default function Workout() {
     api('/training').then((t) => setCycle(t.cycle)).catch(() => {});
   }, []);
 
+  // O treino mudou por fora (outra aba ou outro aparelho): mostra o que está gravado, para a próxima série não ser
+  // salva por cima da versão antiga. Com alteração desta tela ainda por gravar, ela vale.
+  useEffect(() => {
+    const on = () => { if (!timer.current) api('/workouts/active').then((data) => { if (timer.current) return; latest.current = data && mapWeights(data, toDisplay); setW(latest.current); }).catch(() => {}); };
+    window.addEventListener('treinos:data', on);
+    return () => window.removeEventListener('treinos:data', on);
+  }, []);
+
   const push = useCallback((extra = {}) => {
     clearTimeout(timer.current);
     timer.current = null;

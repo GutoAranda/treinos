@@ -28,21 +28,93 @@ const normalize = (table, rows) => JSON.stringify(
     .map((r) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]))).sort(),
 );
 
-export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue = () => {} }) {
+/** Identidade de um item da fila. Item de versão antiga, sem `n`, é reconhecido pelo próprio conteúdo. */
+const opId = (o) => (typeof o?.n === 'string' ? o.n : `antigo:${JSON.stringify([o?.table, o?.type, o?.key, o?.row])}`);
+const newN = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const asList = (v) => (Array.isArray(v) ? v : []);
+/** O que esta aba mudou e ainda não gravou no aparelho: itens novos da fila, itens que saem dela, linhas e marcas. */
+const newDelta = () => ({ ops: [], gone: new Set(), rows: new Map(), meta: {} });
+const applyOps = (outbox, d) => [...asList(outbox).filter((o) => !d.gone.has(opId(o))), ...d.ops];
+function applyRows(table, rows, d) {
+  const changes = d.rows.get(table);
+  if (!changes) return asList(rows);
+  const out = [], left = new Map(changes);
+  for (const r of asList(rows)) { const k = JSON.stringify(keyOf(table, r)); if (!changes.has(k)) { out.push(r); continue; } const row = left.get(k); left.delete(k); if (row) out.push(row); }
+  for (const row of left.values()) if (row) out.push(row);
+  return out;
+}
+const applyMeta = (meta, d) => { const out = { pulledAt: 0, blocked: null, errors: [], ...(meta ?? {}), ...d.meta }; Object.keys(out).forEach((k) => { if (out[k] === undefined) delete out[k]; }); return out; };
+/** Junta duas diferenças, a mais antiga primeiro (a gravação falhou e a pessoa já mexeu de novo). */
+function joinDeltas(a, b) {
+  const out = { ops: applyOps(a.ops, b), gone: new Set([...a.gone, ...b.gone]), rows: new Map(a.rows), meta: { ...a.meta, ...b.meta } };
+  for (const [t, m] of b.rows) out.rows.set(t, new Map([...(out.rows.get(t) ?? []), ...m]));
+  return out;
+}
+
+/**
+ * Duas abas (C9). A réplica e a fila no aparelho são UMA para todas as abas da conta. Antes, cada aba regravava a fila
+ * inteira a partir da própria memória, e a última que gravava apagava a alteração da outra. Agora:
+ * - cada aba grava só a DIFERENÇA dela (newDelta), numa transação que lê o que está no aparelho e aplica por cima;
+ * - `meta.rev` muda a cada gravação: aba que vê uma versão que não é a dela relê tudo (`refresh`);
+ * - `onStored` avisa que o aparelho mudou (quem chama avisa as outras abas, que chamam `refresh`);
+ * - `lock(fn)` garante um envio por vez entre as abas: sem isso, uma aba atrasada mandaria a versão velha por último.
+ */
+export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue = () => {}, onStored = () => {}, lock = (fn) => fn() }) {
   const prefix = `${userId}:`;
+  const K = { t: (t) => `${prefix}t:${t}`, outbox: `${prefix}outbox`, meta: `${prefix}meta` };
+  const ALL = [...TABLES.map(K.t), K.outbox, K.meta];
   const tables = {};
   let outbox = [];
   let meta = { pulledAt: 0, blocked: null, errors: [] };
-  let inflight = 0; // quantos itens do início da fila estão sendo enviados agora
+  let delta = newDelta();
+  let rev; // versão da réplica no aparelho que esta aba conhece
+  let sending = new Set(); // itens da fila que estão a caminho agora
+  let parked = new Set(); // itens cuja tabela ainda não existe no servidor (só nesta tentativa)
+  let closed = false; // a conta saiu desta aba: nada mais é enviado nem tirado da fila
   let running = null;
   let writes = Promise.resolve();
 
-  const persist = (names = []) => {
-    const entries = [...names.map((t) => [`${prefix}t:${t}`, tables[t] ?? []]), [`${prefix}outbox`, outbox], [`${prefix}meta`, meta]];
-    const snapshot = structuredClone(entries);
-    writes = writes.then(() => kv.setMany(snapshot)).catch((err) => console.warn('Falha ao gravar no aparelho:', err?.message));
-    return writes;
-  };
+  const queue = (job) => { const p = writes.then(job); writes = p.then(() => {}, () => {}); return p; };
+  const setMeta = (patch) => { meta = applyMeta(meta, { meta: patch }); Object.assign(delta.meta, patch); };
+  const isParked = (o) => parked.has(opId(o));
+
+  /** Põe na memória o que está no aparelho, com o que esta aba ainda não gravou por cima. Devolve as tabelas que mudaram. */
+  function install(values) {
+    const before = TABLES.map((t) => normalize(t, tables[t]));
+    const stored = asList(values[TABLES.length]); // fila em formato estranho não tem como ser enviada
+    meta = applyMeta(values[TABLES.length + 1], delta);
+    rev = values[TABLES.length + 1]?.rev;
+    outbox = applyOps(stored, delta);
+    // Cópia enxuta (ficou esperando a conta, ver dropIdleCopies): as tabelas saíram do aparelho e só a fila ficou.
+    // O que está na fila volta para a tela a partir dela mesma; o resto vem da conta no primeiro envio, que é
+    // obrigatório (pulledAt 0 = "primeiro acesso neste aparelho").
+    if (meta.wait) { TABLES.forEach((t) => { tables[t] = []; }); meta.pulledAt = 0; replay(tables, outbox); } else TABLES.forEach((t, i) => { tables[t] = applyRows(t, values[i], delta); });
+    return TABLES.filter((t, i) => normalize(t, tables[t]) !== before[i]);
+  }
+  const reload = async () => { const changed = install(await kv.getMany(ALL)); if (changed.length) onData(changed); };
+
+  /** Grava no aparelho a diferença desta aba. Se outra aba gravou no meio, traz o que ela fez. */
+  const persist = () => queue(async () => {
+    const d = delta, names = [...d.rows.keys()];
+    if (!d.ops.length && !d.gone.size && !names.length && !Object.keys(d.meta).length) return;
+    delta = newDelta();
+    const next = newN(); let foreign = false;
+    try {
+      await kv.update([K.outbox, K.meta, ...names.map(K.t)], ([ob, mt, ...rows]) => {
+        foreign = mt?.rev !== rev;
+        return structuredClone([...names.map((t, i) => [K.t(t), applyRows(t, rows[i], d)]), [K.outbox, applyOps(ob, d)], [K.meta, { ...applyMeta(mt, d), rev: next }]]);
+      });
+    } catch (err) { delta = joinDeltas(d, delta); console.warn('Falha ao gravar no aparelho:', err?.message); return; } // sem espaço: segue na memória e tenta na próxima
+    rev = next;
+    onStored();
+    if (foreign) await reload();
+  }).catch((err) => console.warn('Falha ao ler o aparelho:', err?.message));
+
+  /** Outra aba pode ter gravado: se a versão no aparelho não é a que esta aba conhece, relê. Nunca lança. */
+  const refresh = () => queue(async () => {
+    const [m] = await kv.getMany([K.meta]);
+    if (m?.rev !== rev) await reload();
+  }).catch(() => {});
 
   const db = createMemoryDb({
     tables,
@@ -50,18 +122,28 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
     newId: randomId,
     defaults: (table, row) => ({ user_id: userId, ...(STAMPED.includes(table) ? { created_at: new Date().toISOString() } : {}), ...row }),
     onWrite(table, type, rows) {
+      if (!delta.rows.has(table)) delta.rows.set(table, new Map());
       for (const row of rows) {
         const key = keyOf(table, row);
-        const op = type === 'delete' ? { table, type, key } : { table, type, key, row: structuredClone(row) };
+        const op = type === 'delete' ? { n: newN(), table, type, key } : { n: newN(), table, type, key, row: structuredClone(row) };
+        delta.rows.get(table).set(JSON.stringify(key), type === 'delete' ? null : structuredClone(row));
         // Salvamentos seguidos do mesmo registro (ex.: treino em andamento) viram um único envio.
         const last = outbox.at(-1);
-        if (outbox.length > inflight && last.table === table && last.type === 'upsert' && type === 'upsert' && sameKey(last.key, key)) outbox[outbox.length - 1] = op;
-        else outbox.push(op);
+        if (last && !sending.has(opId(last)) && last.table === table && last.type === 'upsert' && type === 'upsert' && sameKey(last.key, key)) dequeue([last]);
+        outbox.push(op);
+        delta.ops.push(op);
       }
-      persist([table]);
+      persist();
       onQueue();
     },
   });
+  /** Tira itens da fila (enviados, ou trocados por uma versão mais nova). */
+  function dequeue(ops) {
+    const ids = new Set(ops.map(opId));
+    outbox = outbox.filter((o) => !ids.has(opId(o)));
+    delta.ops = delta.ops.filter((o) => !ids.has(opId(o)));
+    ids.forEach((id) => delta.gone.add(id));
+  }
 
   const call = async (query) => {
     try { return await query; } catch (err) { return { data: null, error: { message: `network: ${err?.message ?? err}` } }; }
@@ -72,21 +154,23 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
   /** Envia a fila em ordem. Devolve false se parou por falta de rede ou banco desatualizado. */
   async function push() {
     let single = false;
-    outbox.forEach((o) => { delete o.parked; }); // nova tentativa para o que ficou estacionado
-    while (outbox.some((o) => !o.parked)) {
-      // Itens estacionados vão para o fim da fila; a ordem entre os demais é mantida.
-      if (outbox[0].parked) { outbox.push(outbox.shift()); continue; }
-      const first = outbox[0];
+    parked = new Set(); // nova tentativa para o que ficou estacionado
+    for (;;) {
+      if (closed) return false;
+      // Itens estacionados ficam para depois; a ordem entre os demais é mantida.
+      const free = outbox.filter((o) => !isParked(o));
+      if (!free.length) break;
+      const first = free[0];
       let batch = [first];
       if (first.type === 'upsert' && !single) {
         const cols = Object.keys(payload(first)).sort().join();
-        for (let i = 1; i < outbox.length && batch.length < 200; i++) {
-          const o = outbox[i];
-          if (o.parked || o.table !== first.table || o.type !== 'upsert' || Object.keys(payload(o)).sort().join() !== cols) break;
+        for (let i = 1; i < free.length && batch.length < 200; i++) {
+          const o = free[i];
+          if (o.table !== first.table || o.type !== 'upsert' || Object.keys(payload(o)).sort().join() !== cols) break;
           batch.push(o);
         }
       }
-      inflight = batch.length;
+      sending = new Set(batch.map(opId));
       let res;
       if (first.type === 'upsert') {
         // Em um lote, só a última versão de cada registro é enviada.
@@ -96,97 +180,108 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
       } else {
         res = await call(remote.from(first.table).delete().match(first.key));
       }
-      inflight = 0;
+      sending = new Set();
       if (res.error) {
-        if (isNetworkError(res.error)) return false;
+        // A sessão acabou no meio (a conta saiu, aqui ou em outra aba): recusa não é resposta, a fila fica como está.
+        if (closed || res.status === 401 || isNetworkError(res.error)) return false;
         if (MISSING_TABLE.includes(res.error.code)) {
           // A tabela ainda não foi criada no servidor: guarda estes itens e segue com o resto.
-          batch.forEach((o) => { o.parked = true; });
-          meta.blocked = 'schema';
+          batch.forEach((o) => parked.add(opId(o)));
+          setMeta({ blocked: 'schema' });
           persist();
           continue;
         }
-        if (OUTDATED.includes(res.error.code)) { meta.blocked = 'schema'; persist(); return false; }
+        if (OUTDATED.includes(res.error.code)) { setMeta({ blocked: 'schema' }); persist(); return false; }
         if (batch.length > 1) { single = true; continue; } // descobre qual registro do lote falhou
         // Registro repetido (ex.: dose já marcada em outro aparelho) não é problema; o resto fica anotado.
-        if (res.error.code !== '23505') meta.errors = [...meta.errors.slice(-19), { at: new Date().toISOString(), table: first.table, message: res.error.message }];
+        if (res.error.code !== '23505') setMeta({ errors: [...meta.errors.slice(-19), { at: new Date().toISOString(), table: first.table, message: res.error.message }] });
       }
       single = false;
-      outbox.splice(0, batch.length);
+      dequeue(batch);
       persist();
     }
-    if (!outbox.length) { meta.blocked = null; delete meta.wait; delete meta.at; } // tudo enviado: não há mais o que esperar
+    if (!outbox.length && meta.blocked) { setMeta({ blocked: null }); persist(); }
     return true;
   }
 
-  /** Traz o estado do servidor. Só aplica se nada novo entrou na fila no meio do caminho. */
+  /** Traz o estado do servidor. Só aplica se nada novo entrou na fila (desta ou de outra aba) no meio do caminho. */
   async function pull() {
-    const busy = () => outbox.some((o) => !o.parked);
+    const busy = () => closed || outbox.some((o) => !isParked(o));
+    await writes;
     if (busy()) return false;
-    const fresh = {};
+    const fresh = {}, missing = new Set();
     for (const table of TABLES) {
       const rows = [];
       for (let page = 0; ; page++) {
         const res = await call(remote.from(table).select('*').order(sortKey(table), { ascending: true }).range(page * PAGE, page * PAGE + PAGE - 1));
         if (res.error) {
-          if (MISSING_TABLE.includes(res.error.code)) { rows.length = 0; rows.missing = true; break; }
-          if (OUTDATED.includes(res.error.code)) { meta.blocked = 'schema'; persist(); }
+          if (MISSING_TABLE.includes(res.error.code)) { rows.length = 0; missing.add(table); break; }
+          if (OUTDATED.includes(res.error.code)) { setMeta({ blocked: 'schema' }); persist(); }
           return false;
         }
         rows.push(...res.data);
         if (res.data.length < PAGE) break;
       }
-      // Tabela que ainda não existe no servidor: fica valendo o que está no aparelho.
-      if (rows.missing) { fresh[table] = [...(tables[table] ?? [])]; fresh[table].missing = true; meta.blocked = 'schema'; } else fresh[table] = rows;
+      fresh[table] = rows;
     }
-    if (busy()) return false;
-    // O que está estacionado ainda não chegou ao servidor: não pode ser apagado pela cópia de lá.
-    for (const t of new Set(outbox.map((o) => o.table))) fresh[t] = tables[t] ?? [];
-    const changed = TABLES.filter((t) => normalize(t, fresh[t]) !== normalize(t, tables[t]));
-    const missing = TABLES.some((t) => fresh[t].missing);
-    for (const t of TABLES) tables[t] = fresh[t];
-    if (!missing && !outbox.length) meta.blocked = null;
-    meta.pulledAt = Date.now();
-    delete meta.wait; delete meta.at; // a réplica está inteira de novo: a marca de espera (cópia enxuta) sai
-    await persist(TABLES);
-    if (changed.length) onData(changed);
-    return true;
+    return queue(async () => {
+      // Outra aba gravou enquanto a resposta vinha (ou saiu da conta e apagou tudo): o que chegou já é velho.
+      let stale = false, changed = [];
+      const next = newN();
+      const apply = ([mt]) => {
+        stale = busy() || mt?.rev !== rev;
+        if (stale) return null;
+        // Tabela que ainda não existe no servidor, ou com item estacionado: fica valendo o que está no aparelho.
+        for (const t of new Set([...missing, ...outbox.map((o) => o.table)])) fresh[t] = tables[t] ?? [];
+        changed = TABLES.filter((t) => normalize(t, fresh[t]) !== normalize(t, tables[t]));
+        const whole = !mt?.pulledAt || mt.wait; // primeira carga, ou cópia enxuta: o aparelho não tem as tabelas
+        // A réplica está inteira de novo: a marca de espera (cópia enxuta) sai.
+        meta = applyMeta(mt, { meta: { ...delta.meta, wait: undefined, at: undefined, pulledAt: Date.now(), blocked: missing.size ? 'schema' : outbox.length ? meta.blocked : null } });
+        if (whole || changed.length || mt.blocked !== meta.blocked) meta.rev = next;
+        return structuredClone([...(whole ? TABLES : changed).map((t) => [K.t(t), fresh[t]]), [K.meta, meta]]);
+      };
+      let stored = true, ran = false;
+      try { await kv.update([K.meta], (v) => { ran = true; return apply(v); }); } catch (err) {
+        stored = false; console.warn('Falha ao gravar no aparelho:', err?.message);
+        if (!ran) apply([{ ...meta, rev }]); // aparelho sem armazenamento: vale ao menos na memória
+      }
+      if (stale) { const [m] = await kv.getMany([K.meta]); if (m?.rev !== rev) await reload(); return false; }
+      for (const t of TABLES) tables[t] = applyRows(t, fresh[t], delta); // o que a pessoa fez durante a gravação fica por cima
+      if (stored && meta.rev === next) { rev = next; onStored(); }
+      if (changed.length) onData(changed);
+      return true;
+    });
   }
 
   return {
     db,
     /** Carrega do aparelho o que já estava guardado. */
     async init() {
-      const keys = [...TABLES.map((t) => `${prefix}t:${t}`), `${prefix}outbox`, `${prefix}meta`];
-      const values = await kv.getMany(keys);
-      TABLES.forEach((t, i) => { tables[t] = values[i] ?? []; });
-      outbox = values[TABLES.length] ?? [];
-      if (!Array.isArray(outbox)) outbox = []; // fila em formato estranho não tem como ser enviada
-      meta = { pulledAt: 0, blocked: null, errors: [], ...(values[TABLES.length + 1] ?? {}) };
-      // Cópia enxuta (ficou esperando a conta, ver dropIdleCopies): as tabelas saíram do aparelho e só a fila ficou.
-      // O que está na fila volta para a tela a partir dela mesma; o resto vem da conta no primeiro envio, que é
-      // obrigatório (pulledAt 0 = "primeiro acesso neste aparelho").
-      if (meta.wait) { TABLES.forEach((t) => { tables[t] = []; }); meta.pulledAt = 0; replay(tables, outbox); }
+      install(await kv.getMany(ALL));
       return { hydrated: meta.pulledAt > 0 };
     },
+    refresh,
     /** Envia a fila e, se tudo foi enviado, atualiza a réplica. Chamadas simultâneas compartilham a mesma execução. */
     sync() {
       running ??= (async () => {
-        try { return (await push()) && (await pull()); } finally { running = null; }
+        try { return await lock(async () => { await refresh(); return (await push()) && (await pull()); }); } finally { running = null; }
       })();
       return running;
     },
     status: () => ({ pending: outbox.length, blocked: meta.blocked, errors: meta.errors, pulledAt: meta.pulledAt, hydrated: meta.pulledAt > 0 }),
-    clearErrors() { meta.errors = []; return persist(); },
+    clearErrors() { setMeta({ errors: [] }); return persist(); },
     /** Aguarda as gravações no aparelho terminarem (testes e saída da conta). */
     flush: () => writes,
+    /** A conta saiu desta aba: um envio que ainda esteja a caminho não tira mais nada da fila. */
+    close() { closed = true; },
     /** Apaga do aparelho os dados deste usuário. */
     async wipe() {
       await writes;
       TABLES.forEach((t) => { tables[t] = []; });
-      outbox = [];
+      outbox = []; delta = newDelta(); rev = undefined;
       meta = { pulledAt: 0, blocked: null, errors: [] };
       await kv.removePrefix(prefix);
+      onStored();
     },
   };
 }
@@ -280,6 +375,8 @@ export function memoryKv() {
   return {
     getMany: async (keys) => keys.map((k) => (map.has(k) ? structuredClone(map.get(k)) : undefined)),
     setMany: async (entries) => { entries.forEach(([k, v]) => map.set(k, structuredClone(v))); },
+    /** Lê `keys`, entrega os valores a `fn` e grava as entradas que ela devolver (nulo = nada), sem ninguém no meio. */
+    update: async (keys, fn) => { const out = fn(keys.map((k) => (map.has(k) ? structuredClone(map.get(k)) : undefined))); (out ?? []).forEach(([k, v]) => map.set(k, structuredClone(v))); },
     removePrefix: async (p) => { [...map.keys()].filter((k) => k.startsWith(p)).forEach((k) => map.delete(k)); },
     keys: async () => [...map.keys()],
   };

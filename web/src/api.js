@@ -4,11 +4,13 @@ import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
 import { createLocalDb, dropIdleCopies, waitingCopies, discardWaitingCopies } from './data/local-db.js';
 import { idbKv } from './data/idb-kv.js';
+import { avisarAbas, ouvirAbas, umaPorVez } from './abas.js';
 
 // Local-first: o app lê e grava em uma réplica no aparelho (IndexedDB); a sincronização com o
 // Supabase acontece em segundo plano. Ver data/local-db.js.
 const kv = idbKv();
 let local = null;
+let conta = null;
 let store = null;
 let syncTimer = null;
 const emit = (name) => window.dispatchEvent(new Event(name));
@@ -26,13 +28,18 @@ export async function syncNow() {
   return syncStatus();
 }
 
+/** Traz para esta aba o que outra aba gravou no aparelho. Não usa a rede. */
+export async function relerAparelho() { await local?.refresh(); emit('treinos:sync'); return syncStatus(); }
+ouvirAbas('replica', (id) => { if (local && id === conta) relerAparelho(); });
+
 /** Abre a réplica do usuário. Devolve se já havia dados no aparelho. */
 export async function setUser(id) {
   setPhotoUser(id?.id ?? id);
   clearTimeout(syncTimer);
   // Troca de conta ou saída: espera a réplica anterior terminar de gravar, para nada reaparecer depois de uma limpeza.
+  local?.close();
   await local?.flush().catch(() => {});
-  if (!id || !supabase) { local = null; store = null; return EMPTY; }
+  if (!id || !supabase) { local = null; store = null; conta = null; return EMPTY; }
   const mine = createLocalDb({
     kv,
     remote: supabase,
@@ -41,9 +48,13 @@ export async function setUser(id) {
     onData: () => { store?.reset(); emit('treinos:data'); },
     // Algo foi gravado: envia em seguida, juntando alterações próximas.
     onQueue: () => { emit('treinos:sync'); clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); },
+    // Duas abas: a réplica no aparelho é uma só. Gravou, avisa as outras; e só uma envia por vez.
+    onStored: () => avisarAbas('replica', id),
+    lock: (fn) => umaPorVez('envio', fn),
   });
   await mine.init();
   local = mine;
+  conta = String(id);
   store = createStore(mine.db);
   await adoptLegacy(id);
   return syncStatus();

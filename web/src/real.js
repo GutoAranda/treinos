@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { comFila, custoDaTarefa, enviarCustos, lerCustosComOrigem, limparFila } from './data/real.js';
 import { idbKv } from './data/idb-kv.js';
+import { avisarAbas, ouvirAbas, umaPorVez } from './abas.js';
 import { syncStatus } from './api.js';
 import { realNaSemana } from './irmaos.js';
 
@@ -20,16 +21,36 @@ let visao = new Map(); // custos com a fila por cima: é o que as telas mostram
 let dono = null;
 let enviando = null;
 const avisar = () => { visao = comFila(custos, fila, doPlano); window.dispatchEvent(new Event('treinos:real')); };
-const guardar = (id) => kv.setMany([[`${id}:custos`, fila]]).catch(() => {}); // sem espaço no aparelho: segue só na memória
+// A fila no aparelho é uma só para todas as abas: cada aba grava a MUDANÇA dela (uma função fila -> fila) por cima do que
+// está lá, numa transação. Antes gravava a fila inteira da própria memória e apagava o custo digitado na outra aba.
+let porGravar = [];
+async function guardar(id, mudar) {
+  porGravar.push(mudar);
+  let nova = null;
+  try { await kv.update([`${id}:custos`], ([f]) => { nova = mudar(limparFila(f)); return [[`${id}:custos`, nova]]; }); } catch { nova = null; } // sem espaço no aparelho: segue só na memória
+  porGravar = porGravar.filter((m) => m !== mudar);
+  if (!nova) return;
+  if (dono === id) { fila = porGravar.reduce((f, m) => m(f), nova); avisar(); }
+  avisarAbas('custos', id);
+}
+/** Traz para esta aba a fila de custos que está no aparelho (outra aba pode ter mexido). Não usa a rede. */
+export async function relerCustos() {
+  const id = dono;
+  if (!id) return;
+  const lida = await kv.getMany([`${id}:custos`]).then(([f]) => limparFila(f), () => null);
+  if (lida && dono === id) { fila = porGravar.reduce((f, m) => m(f), lida); avisar(); }
+}
+ouvirAbas('custos', async (id) => { if (id !== String(dono)) return; await relerCustos(); if (document.visibilityState === 'visible') carregarCustos(dono); });
 
 /** Busca os custos da conta (ou esvazia, sem conta) e tenta enviar o que está na fila. Nunca lança. */
 export async function carregarCustos(userId) {
   const id = userId || null;
   if (id !== dono) {
-    dono = id; custos = new Map(); doPlano = new Set(); fila = {}; avisar();
-    if (id) { const lida = await kv.getMany([`${id}:custos`]).then(([f]) => limparFila(f), () => ({})); if (dono === id) { fila = { ...lida, ...fila }; avisar(); } }
-  }
+    dono = id; custos = new Map(); doPlano = new Set(); fila = {}; porGravar = []; avisar();
+      }
   if (!id) return;
+  await relerCustos();
+  if (dono !== id) return;
   await despachar();
   if (dono !== id) return;
   const novos = await lerCustosComOrigem(supabase, id);
@@ -42,15 +63,17 @@ function despachar() {
   const id = dono;
   // Tarefa ainda por enviar: o custo espera a vez dela. Sem rede: nem tenta.
   if (!id || !Object.keys(fila).length || !navigator.onLine || syncStatus().pending > 0) return Promise.resolve(false);
-  enviando = (async () => {
+  enviando = umaPorVez('custos', async () => {
+    await relerCustos(); // outra aba pode ter enviado, ou trocado o valor, enquanto esta esperava a vez
+    if (dono !== id) return false;
     const lote = { ...fila };
+    if (!Object.keys(lote).length) return true;
     const r = await enviarCustos(supabase, id, lote);
     if (!r.ok || dono !== id) return false;
     // Só sai da fila o pedido que foi enviado como estava: se a pessoa mexeu de novo no meio, o novo fica.
-    for (const [k, p] of Object.entries(lote)) if (fila[k] && fila[k].at === p.at) delete fila[k];
-    await guardar(id);
+    await guardar(id, (f) => Object.fromEntries(Object.entries(f).filter(([k, p]) => !(Object.hasOwn(lote, k) && lote[k].at === p.at))));
     return true;
-  })().finally(() => { enviando = null; });
+  }).finally(() => { enviando = null; });
   return enviando;
 }
 
@@ -73,10 +96,11 @@ export async function definirCusto(todo, v) {
   const id = dono, k = String(todo?.id ?? '');
   if (!id || !k) return;
   const noReal = custos.get(k);
-  if (v == null && !noReal) delete fila[k];
-  else fila[k] = { v: v == null ? null : v, name: String(todo.text ?? '').slice(0, 200), d: todo.date, at: Date.now() };
+  const pedido = v == null && !noReal ? null : { v: v == null ? null : v, name: String(todo.text ?? '').slice(0, 200), d: todo.date, at: Date.now() };
+  const mudar = (f) => { const { [k]: _, ...resto } = f; return pedido ? { ...resto, [k]: pedido } : resto; };
+  fila = mudar(fila);
   avisar();
-  await guardar(id);
+  await guardar(id, mudar);
   enviarFilaDeCustos();
 }
 
@@ -84,7 +108,8 @@ export async function definirCusto(todo, v) {
 export async function esquecerCusto(todo) {
   const id = dono, k = String(todo?.id ?? '');
   if (!id || !fila[k]) return;
-  delete fila[k]; avisar(); await guardar(id);
+  const mudar = (f) => { const { [k]: _, ...resto } = f; return resto; };
+  fila = mudar(fila); avisar(); await guardar(id, mudar);
 }
 
 /** Quantos custos ainda esperam para seguir ao Real (para o aviso de saída). */

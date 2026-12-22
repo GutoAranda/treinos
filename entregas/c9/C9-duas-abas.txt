@@ -1,0 +1,62 @@
+Antes (commit 0349d3d): RAIZ=<cópia do commit> node scripts/duas-abas.cjs
+FALHOU  1. sem rede, uma tarefa em cada aba; as duas fecham; ao reabrir com rede, as duas chegam à conta
+        na conta: Cinema com a turma | Comprar presente do amigo secreto | Regar as plantas | Pagar internet fictícia | Levar a bicicleta inventada para a revisão anual completa, com troca de pneus 
+FALHOU  2. o que uma aba faz aparece na outra, mesmo sem rede
+        a aba B não mostra a tarefa feita na A
+FALHOU  3. a outra aba tem alteração por enviar: Sair avisa; com Cancelar, ela chega à conta
+        aviso de saída na aba A: null
+FALHOU  4. "Sair" confirmado com duas abas: as duas vão para a entrada e nada da conta fica no aparelho
+        avisou
+FALHOU  5. outra alteração aparece com o aviso de saída aberto: o aviso é refeito, ninguém sai
+        The expression evaluated to a falsy value:
+        
+          assert.ok(await k.sair(A))
+        
+FALHOU  6. sem rede, um custo de tarefa em cada aba: os dois chegam ao plano do Real
+        no plano: {"108":40}
+FALHOU  7. preferências: cada aba muda uma coisa, sem rede; as duas mudanças ficam
+        Expected values to be loosely deep-equal:
+        
+        [
+          true,
+          '20'
+        ]
+        
+        should loosely deep-equal
+        
+        [
+          false,
+          '20'
+        ]
+FALHOU  8. o mesmo treino aberto nas duas abas: a série marcada em cada uma fica
+        Expected values to be loosely deep-equal:
+        
+        [
+          false,
+          true,
+          false
+        ]
+        
+        should loosely deep-equal
+        
+        [
+          true,
+          true,
+          false
+FALHOU  9. a aba que não ouviu o aviso da outra (canal mudo) não apaga nada ao gravar
+        na conta: Cinema com a turma | Comprar presente do amigo secreto | Regar as plantas | Pagar internet fictícia | Levar a bicicleta inventada para a revisão anual completa, com troca de pneus 
+
+9 cenário(s) com perda de dado ou aviso faltando
+
+Depois: node scripts/duas-abas.cjs
+ok      1. sem rede, uma tarefa em cada aba; as duas fecham; ao reabrir com rede, as duas chegam à conta
+ok      2. o que uma aba faz aparece na outra, mesmo sem rede
+ok      3. a outra aba tem alteração por enviar: Sair avisa; com Cancelar, ela chega à conta
+ok      4. "Sair" confirmado com duas abas: as duas vão para a entrada e nada da conta fica no aparelho
+ok      5. outra alteração aparece com o aviso de saída aberto: o aviso é refeito, ninguém sai
+ok      6. sem rede, um custo de tarefa em cada aba: os dois chegam ao plano do Real
+ok      7. preferências: cada aba muda uma coisa, sem rede; as duas mudanças ficam
+ok      8. o mesmo treino aberto nas duas abas: a série marcada em cada uma fica
+ok      9. a aba que não ouviu o aviso da outra (canal mudo) não apaga nada ao gravar
+
+todos os cenários passaram

@@ -142,10 +142,17 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   30 dias é renovado (limite aceito; tratar data no futuro como vencida apagaria alteração não enviada de quem só
   acertou o relógio; `waitStart`, em `web/src/data/local-db.js`).
   O Aranda não toca em `real:v1` nem em `manga:v1`. As fotos de progresso só existem no aparelho e não são apagadas.
+- **Duas abas abertas (C9).** A réplica e a fila de envio são uma só para todas as abas da conta. Cada aba grava só a
+  diferença dela, numa transação que lê o que está no aparelho; `meta.rev` diz se outra aba gravou, e
+  `web/src/abas.js` avisa as outras para relerem (o aviso leva só o id da conta). Um envio por vez entre as abas
+  (`navigator.locks`). O aviso de saída conta a fila de todas as abas e volta se aparecer mais alguma coisa com ele
+  aberto. Limites: em telas de edição com botão Salvar (rotina, treino antigo), se as duas abas editam o MESMO registro,
+  vale a última que salvar; o que foi digitado e ainda não gravado numa aba (até 0,7 s no treino) não entra na conta do
+  aviso de saída da outra. Entre aparelhos diferentes nada mudou: vale o último envio, registro a registro.
 - **Política de conteúdo (CSP).** Entra no build (`web/src/csp.js`, usado pelo `vite.config.js`): script só do próprio
   site, rede só para o site e o projeto Supabase. Em desenvolvimento (`npm run dev`) não há política.
 
 Roteiros de conferência no navegador, com dados fictícios e Supabase de mentira (precisam do Playwright, que não é
 dependência deste repositório): `scripts/conferir-integracao.cjs`, `scripts/troca-de-conta.cjs`,
 `scripts/abre-sem-rede.cjs`, `scripts/capturar-entrada.cjs` (tela de entrada com o aviso: capturas, contraste, toque e
-sobreposição) e `scripts/enderecos-estranhos.cjs`. Nada disto foi conferido na conta de verdade.
+sobreposição), `scripts/enderecos-estranhos.cjs` e `scripts/duas-abas.cjs` (duas abas de verdade; monta e serve sozinho). Nada disto foi conferido na conta de verdade.

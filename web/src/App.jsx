@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, dropOtherCopies, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
-import { carregarCustos, custosNaFila, enviarFilaDeCustos } from './real.js';
+import { api, dropOtherCopies, relerAparelho, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
+import { carregarCustos, custosNaFila, enviarFilaDeCustos, relerCustos } from './real.js';
 import { irmaos } from './irmaos.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
@@ -167,9 +167,16 @@ export default function App() {
   if (!userId) return <Login />;
   const logout = async () => {
     // Custo de tarefa ainda na fila para o Real também é alteração só deste aparelho: tenta enviar e conta no aviso.
-    const enviadas = await syncNow(); await enviarFilaDeCustos();
-    const pending = enviadas.pending + custosNaFila();
-    if (pending && !await ask(`Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
+    // A fila é a mesma para todas as abas do Aranda: a conta inclui o que outra aba ainda não enviou.
+    await syncNow(); await enviarFilaDeCustos();
+    // Se, com o aviso aberto, outra aba fez mais alguma coisa, o aviso volta com a conta nova em vez de sair.
+    for (let visto = 0; ;) {
+      const { pending: naFila } = await relerAparelho(); await relerCustos();
+      const pending = naFila + custosNaFila();
+      if (pending <= visto) break;
+      if (!await ask(`${visto ? 'Apareceu mais alteração por enviar. ' : ''}Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
+      visto = pending;
+    }
     setActive(null);
     await wipeLocal();
     supabase.auth.signOut({ scope: 'local' });
