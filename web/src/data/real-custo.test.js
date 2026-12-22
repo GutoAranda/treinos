@@ -5,7 +5,7 @@ import { aplicarCustos, campoDeCusto, comFila, custosDoReal, enviarCustos, lerRe
 import { dropIdleCopies, memoryKv, waitingCopies } from './local-db.js';
 
 const T0 = 1_800_000_000_000;
-const pedido = (v, extra = {}) => ({ v, name: 'Cinema', d: '2026-12-23', at: 1, ...extra });
+const pedido = (v, extra = {}) => ({ v, name: 'Cinema', d: '2026-12-23', at: T0, ...extra }); // `at`: a hora em que a pessoa digitou
 const ids = () => { let n = 0; return () => `novo${++n}`; };
 
 test('lerReais: o que a pessoa digita vira reais com duas casas; vazio e zero são "sem custo"', () => {
@@ -37,7 +37,7 @@ test('aplicarCustos: tarefa sem item ganha um item no formato do contrato (R1), 
 
 test('aplicarCustos: o Real já tem o item da tarefa: muda só o valor do MESMO item; nunca cria outro', () => {
   const doc = { items: [{ id: 'p1', src: 'aranda', ref: 101, name: 'Cinema com a turma', d: '2026-12-22', v: 70, g: 'lazer', u: T0 + 50 }], u: T0 + 50 };
-  const r = aplicarCustos(doc, { 101: pedido(80, { name: 'outro nome', d: '2027-01-01' }) }, T0, ids());
+  const r = aplicarCustos(doc, { 101: pedido(80, { name: 'outro nome', d: '2027-01-01', at: T0 + 50 }) }, T0, ids());
   assert.deepEqual(r.doc.items, [{ id: 'p1', src: 'aranda', ref: 101, name: 'Cinema com a turma', d: '2026-12-22', v: 80, g: 'lazer', u: T0 + 51 }], 'grupo, nome e data ficam; o carimbo passa o anterior mesmo com relógio atrasado');
   assert.equal(r.doc.u, T0 + 51);
   // mesmo valor: nada muda, nada é gravado
@@ -52,7 +52,7 @@ test('aplicarCustos: o Real já tem o item da tarefa: muda só o valor do MESMO 
 
 test('aplicarCustos: apagar o custo tira o item e deixa a marca de exclusão', () => {
   const doc = { items: [{ id: 'p2', src: 'aranda', ref: 102, name: '', d: '2026-12-22', v: 55, u: T0 + 9 }, { id: 'p6', src: 'manga', ref: '2026-12-23', name: 'Ida ao mercado', d: '2026-12-23', v: 260 }], del: { velho: 3 }, u: 4 };
-  const r = aplicarCustos(doc, { 102: pedido(null) }, T0, ids());
+  const r = aplicarCustos(doc, { 102: pedido(null, { at: T0 + 9 }) }, T0, ids());
   assert.deepEqual(r.doc, { items: [doc.items[1]], del: { velho: 3, p2: T0 + 10 }, u: T0 });
   // apagar o que não existe: nada muda
   assert.equal(aplicarCustos(doc, { 999: pedido(null) }, T0, ids()).mudou, false);
