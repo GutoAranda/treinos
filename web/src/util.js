@@ -134,3 +134,9 @@ export const viewportBox = ({ offsetTop = 0, viewHeight, scale = 1 }) => {
   if (!(viewHeight > 100) || Math.abs(scale - 1) > 0.01) return null;
   return { top: Math.max(0, Math.round(offsetTop)), height: Math.round(viewHeight) };
 };
+
+/**
+ * Link que veio do banco (nota de exercício, por exemplo): só vira href se for http(s).
+ * Qualquer outra coisa ("javascript:", "data:", texto solto) devolve nulo e o link não é desenhado.
+ */
+export const safeUrl = (url) => (typeof url === 'string' && /^https?:\/\/[^\s]+$/i.test(url.trim()) ? url.trim() : null);

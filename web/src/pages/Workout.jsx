@@ -8,7 +8,7 @@ import Substitute from '../components/Substitute.jsx';
 import SortList, { moved } from '../components/Reorder.jsx';
 import { useLibrary } from '../library.js';
 import { dropPosition, dropWeight, epley, matchPrevious, orderAsDone, supersetGroup, supersetStep } from '../data/logic.js';
-import { fmtNum } from '../util.js';
+import { fmtNum, safeUrl } from '../util.js';
 import { fmtClock, fmtKg, fmtRest, fmtSet, fmtVolume, getUnit, isCardio, mapWeights, REST_OPTIONS, SET_TYPES, toDisplay, toKg } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 import Icon from '../components/Icon.jsx';
@@ -559,7 +559,7 @@ export default function Workout() {
         const rir = prefs.track_rir && !cardio && !timed;
         const hasWarmup = x.sets.some((s) => s.type === 'warmup');
         const lastTime = x.previous.filter((s) => s.type !== 'warmup');
-        const video = x.pinned?.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${x.name} execução correta`)}`;
+        const video = safeUrl(x.pinned?.url) || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${x.name} execução correta`)}`;
         if (xi !== focusIdx) {
           const doneN = x.sets.filter((t) => t.done).length;
           return (

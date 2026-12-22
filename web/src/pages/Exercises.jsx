@@ -4,7 +4,7 @@ import { ExerciseFilters, ExerciseForm, materialize, useCatalog, useExerciseFilt
 import { ExerciseSheet } from '../components/Library.jsx';
 import { imageUrl, useLibrary } from '../library.js';
 import { LineChart } from '../components/Charts.jsx';
-import { fmtDate, fmtKg, fmtNum, fmtSet, fmtShort, getUnit, isCardio, toDisplay } from '../util.js';
+import { fmtDate, fmtKg, fmtNum, fmtSet, fmtShort, getUnit, isCardio, safeUrl, toDisplay } from '../util.js';
 import { Loading, ask } from '../components/Dialog.jsx';
 import Icon from '../components/Icon.jsx';
 
@@ -152,8 +152,8 @@ export function ExerciseDetail({ id }) {
       )}
       {err && <p className="error">{err}</p>}
 
-      {note && (note.note || note.url) && (
-        <p className="hint">📌 {note.note} {note.url && <a href={note.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}</p>
+      {note && (note.note || safeUrl(note.url)) && (
+        <p className="hint">📌 {note.note} {safeUrl(note.url) && <a href={safeUrl(note.url)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>ver execução</a>}</p>
       )}
       <div className="seg" role="tablist" aria-label="Partes da ficha">
         {VIEWS.filter(([k]) => k !== 'como' || entry).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tabNow === k} className={tabNow === k ? 'on' : ''} onClick={() => setView(k)}>{label}</button>)}

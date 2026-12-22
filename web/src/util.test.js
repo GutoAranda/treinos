@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard } from './util.js';
+import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard, safeUrl } from './util.js';
 
 test('teclado: foco num campo com o teclado já fechado não conta como teclado aberto', () => {
   // Tela de 844 px; com teclado a área visível cai para uns 500.
@@ -40,4 +40,10 @@ test('tela de treino: ocupa a área visível, inclusive quando o teclado a encol
   // Zoom de pinça ou medida inválida: não mexe (a tela usa a altura normal).
   assert.equal(viewportBox({ offsetTop: 0, viewHeight: 400, scale: 2 }), null);
   assert.equal(viewportBox({ offsetTop: 0, viewHeight: 0 }), null);
+});
+
+test('link vindo do banco só vira href se for http(s)', () => {
+  assert.equal(safeUrl('https://exemplo.test/video?a=1'), 'https://exemplo.test/video?a=1');
+  assert.equal(safeUrl('  HTTP://exemplo.test/x '), 'HTTP://exemplo.test/x');
+  for (const ruim of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,<script>1</script>', 'vbscript:x', '//exemplo.test', 'exemplo.test', 'https://', 'https://a b', '', null, undefined, 3, {}]) assert.equal(safeUrl(ruim), null, String(ruim));
 });

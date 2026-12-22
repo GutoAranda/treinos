@@ -1,6 +1,12 @@
 // Deixa o app abrir sem internet: guarda a página e os arquivos do site.
 // Os dados (Supabase) não passam por aqui; o próprio app cuida deles.
+// O endereço é dividido com o Real e o Manga, e o Cache Storage é um só para os três:
+// todo cache do Aranda tem o prefixo "aranda-", e este arquivo só mexe em cache com esse prefixo.
 const CACHE = 'aranda-v4';
+// JS e CSS da versão atual, guardados pela própria página (web/src/main.jsx). O nome tem de ser o mesmo lá.
+const ARQUIVOS = 'aranda-arquivos';
+// Nome que esse segundo cache tinha antes de ganhar o prefixo: é do próprio Aranda, pode sair.
+const ANTIGO = 'treinos-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -9,7 +15,8 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    // Só saem as versões antigas do próprio Aranda. Cache de vizinho ("real-…", "manga-…") não é tocado.
+    for (const key of await caches.keys()) if ((key.startsWith('aranda-') && key !== CACHE && key !== ARQUIVOS) || key === ANTIGO) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -19,7 +26,8 @@ const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new E
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Só o que é do Aranda: mesmo endereço E dentro da pasta dele (o escopo). O resto segue direto para a rede.
+  if (req.method !== 'GET' || url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
@@ -30,11 +38,12 @@ self.addEventListener('fetch', (event) => {
         if (fresh.ok) cache.put('./', fresh.clone());
         return fresh;
       } catch {
-        return (await cache.match('./')) ?? Response.error();
+        return (await cache.match('./', { ignoreVary: true })) ?? Response.error();
       }
     }
     // Demais arquivos têm nome único por versão: o que já está guardado nunca muda.
-    const hit = await cache.match(req);
+    // ignoreVary: o que foi guardado serve a qualquer pedido do mesmo endereço (o servidor pode mandar "Vary").
+    const hit = (await cache.match(req, { ignoreVary: true })) ?? (await caches.match(req, { cacheName: ARQUIVOS, ignoreVary: true }));
     if (hit) return hit;
     const fresh = await fetch(req);
     if (fresh.ok) cache.put(req, fresh.clone());

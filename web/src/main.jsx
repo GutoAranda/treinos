@@ -87,7 +87,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
       await navigator.serviceWorker.register('./sw.js');
-      const cache = await caches.open('treinos-v1');
+      // Mesmo nome que está em web/public/sw.js (ARQUIVOS). Prefixo "aranda-": o endereço é dividido com o Real e o Manga.
+      const cache = await caches.open('aranda-arquivos');
       const current = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map((el) => el.src || el.href);
       await cache.addAll(current);
       // Remove arquivos de versões anteriores do site.
