@@ -66,7 +66,8 @@ export async function lerCustos(remote, userId) { return (await lerCustosComOrig
 /**
  * O mesmo que lerCustos, dizendo também de onde cada custo veio: { custos, doPlano }, em que `doPlano` é um Map com os
  * ids de tarefa cujo custo está no documento `plan` (os outros vêm de uma conta fixa do Real), cada um com o que a pessoa
- * está vendo do item: { item: id no plano, era: valor, u: carimbo }. Nulo = "não sei".
+ * está vendo do item: { item: id no plano, era: valor, u: carimbo }. `tirados`: quando o custo de cada tarefa foi tirado
+ * (tiradosDoPlano). Nulo = "não sei".
  */
 export async function lerCustosComOrigem(remote, userId) {
   if (!remote || !userId) return null;
@@ -74,7 +75,7 @@ export async function lerCustosComOrigem(remote, userId) {
     const { data, error } = await remote.from('real_docs').select('id,data').eq('user_id', userId).in('id', ['plan', 'fixed']);
     if (error || !Array.isArray(data)) return null;
     const doc = (id) => data.find((r) => r && r.id === id)?.data ?? null;
-    return { custos: custosDoReal({ plan: doc('plan'), fixed: doc('fixed') }), doPlano: vistosNoPlano(doc('plan')) };
+    return { custos: custosDoReal({ plan: doc('plan'), fixed: doc('fixed') }), doPlano: vistosNoPlano(doc('plan')), tirados: tiradosDoPlano(doc('plan')) };
   } catch { return null; }
 }
 
@@ -82,6 +83,19 @@ export async function lerCustosComOrigem(remote, userId) {
 export function vistosNoPlano(plan) {
   const out = new Map();
   for (const p of itens(plan)) { const id = p.src === 'aranda' ? idTarefa(p.ref) : null, v = dinheiro(p.v); if (id != null && v != null && !out.has(id)) out.set(id, { item: p.id, era: v, u: carimbo(p.u) }); }
+  return out;
+}
+
+/**
+ * O id do item de plano de uma tarefa: sempre o mesmo, nos dois apps (INTEGRACAO.md do Real, R5; `idDaTarefa`, no Real). Assim o custo
+ * posto dos dois lados sem um ter visto o outro é um item só (F6-L1), e o que foi tirado no Real deixa marca neste id e não renasce quando
+ * o pedido é reenviado (F6-L2). '' se o id da tarefa não couber no formato: aí o id é sorteado.
+ */
+export const idDoCusto = (id) => (/^[A-Za-z0-9_-]{1,37}$/.test(String(id)) ? `ar-${id}` : '');
+/** Map de id da tarefa para a hora em que o custo dela foi tirado (marca em `del` do plano). O pedido novo fica depois dela (horaDoPedido). */
+export function tiradosDoPlano(plan) {
+  const out = new Map(), del = plan && typeof plan === 'object' && plan.del;
+  if (del && typeof del === 'object') for (const [k, t] of Object.entries(del)) if (k.startsWith('ar-') && carimbo(t)) out.set(k.slice(3), t);
   return out;
 }
 
@@ -154,14 +168,14 @@ export function comFila(custos, fila, doPlano = null) {
 /**
  * Aplica a fila de custos ao documento `plan` do Real e devolve { doc, mudou } (ou { torto: true } se o documento não
  * tem o formato esperado: aí nada é gravado). Não altera `doc`. Regras:
- * - Tarefa sem item: nasce { id, src: 'aranda', ref, name, d, v } (ref numérico quando o id da tarefa é número).
+ * - Tarefa sem item: nasce { id, src: 'aranda', ref, name, d, v } (id fixo, idDoCusto; ref numérico quando o id da tarefa é número).
  * - Tarefa com item em aberto: só o `v` muda (grupo, nome e o resto ficam). Mesmo valor: nada muda. Nunca cria outro.
  * - Tarefa só com item já lançado (`entry`) ou "não gastei" (`skip`): nada muda, nem ao apagar.
  * - Apagar: o item em aberto sai da lista e ganha marca em `del`, para não voltar pelo outro aparelho do Real.
  * - Vale o que foi mexido por último (L2): pedido digitado ANTES de o custo mudar no Real (item com `u` maior que `at`) é
  *   descartado, também quando é para apagar. Se o item é mais novo mas o valor é o que a pessoa via (`era`), quem mudou foi
  *   outra coisa (nome, dia, grupo): o pedido vale.
- * - Custo tirado no Real depois de digitado aqui (o `item` do pedido está em `del` com hora maior que `at`): não volta.
+ * - Custo tirado no Real depois de digitado aqui (o id fixo da tarefa, ou o `item` do pedido, está em `del` com hora maior que `at`): não volta.
  * - Carimbos como os do Real (logic.js, stampDoc): o `u` do item é a hora em que a pessoa digitou, não a do envio, para uma
  *   mudança do Real que ainda não chegou à conta ser comparada com ela; o `u` do documento sobe; o resto fica intacto.
  * - Pedido sem data válida para um item novo é pulado (o Real recusaria o item).
@@ -183,7 +197,9 @@ export function aplicarCustos(doc, fila, agora, novoId) {
       const it = abertos[0];
       if (it.v !== p.v && !doRealDepois(it, p)) { const u = Math.max(p.at, carimbo(it.u) + 1); items[items.indexOf(it)] = { ...it, v: p.v, u }; mudou = true; }
     } else if (!dele.length && p.d && !(p.item && Object.hasOwn(del, p.item) && carimbo(del[p.item]) > p.at)) {
-      items.push({ id: novoId(), src: 'aranda', ref: /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : id, name: p.name, d: p.d, v: p.v, u: p.at });
+      const fixo = idDoCusto(id), usa = fixo && !items.some((it) => ehObj(it) && it.id === fixo) ? fixo : novoId();
+      if (Object.hasOwn(del, usa)) { if (carimbo(del[usa]) >= p.at) continue; delete del[usa]; }
+      items.push({ id: usa, src: 'aranda', ref: /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : id, name: p.name, d: p.d, v: p.v, u: p.at });
       mudou = true;
     }
   }

@@ -10,6 +10,7 @@ import { comFila, horaDoPedido, limparFila } from './real.js';
 export function criarCustos({ kv, ler, enviar, podeEnviar, umaPorVez = (_nome, fn) => fn(), avisarAbas = () => {}, aoMudar = () => {}, agora = () => Date.now() }) {
   let custos = new Map();
   let doPlano = new Map(); // tarefas cujo custo está no plano do Real (as outras vêm de conta fixa) e o que se via do item
+  let tirados = new Map(); // quando o custo de cada tarefa foi tirado do plano
   let ultimaHora = 0; // a hora do último pedido desta aba (horaDoPedido)
   let fila = {};
   let visao = new Map(); // custos com a fila por cima: é o que as telas mostram
@@ -52,13 +53,13 @@ export function criarCustos({ kv, ler, enviar, podeEnviar, umaPorVez = (_nome, f
 
   async function buscar(id) {
     const novos = await ler(id);
-    if (novos && dono === id) { custos = novos.custos; doPlano = novos.doPlano; avisar(); }
+    if (novos && dono === id) { custos = novos.custos; doPlano = novos.doPlano; tirados = novos.tirados ?? new Map(); avisar(); }
   }
 
   /** Busca os custos da conta (ou esvazia, sem conta) e tenta enviar o que está na fila. Nunca lança. */
   async function carregar(userId) {
     const id = userId || null;
-    if (id !== dono) { dono = id; custos = new Map(); doPlano = new Map(); fila = {}; porGravar = []; avisar(); }
+    if (id !== dono) { dono = id; custos = new Map(); doPlano = new Map(); tirados = new Map(); fila = {}; porGravar = []; avisar(); }
     if (!id) return;
     if (porGravar.length) await gravar(id, []); // o aparelho estava sem espaço: tenta de novo
     await reler();
@@ -100,14 +101,15 @@ export function criarCustos({ kv, ler, enviar, podeEnviar, umaPorVez = (_nome, f
 
   /**
    * A pessoa definiu (v em reais) ou apagou (v nulo) o custo de uma tarefa. Vale na tela na hora e entra na fila.
-   * Apagar o custo de uma tarefa que o Real nem conhece só tira o pedido da fila.
+   * Apagar o custo de uma tarefa que o Real nem conhece não vira pedido. Se havia um pedido na fila, vira: ele pode ter chegado à conta
+   * sem que a resposta voltasse, e o custo apagado aqui ficaria reservado lá.
    */
   async function definir(todo, v) {
     const id = dono, k = String(todo?.id ?? '');
     if (!id || !k) return;
     const noReal = custos.get(k), visto = doPlano.get(k);
-    ultimaHora = horaDoPedido(agora(), visto?.u, Math.max(ultimaHora, fila[k]?.at ?? 0));
-    const pedido = v == null && !noReal ? null : { v: v == null ? null : v, name: String(todo.text ?? '').slice(0, 200), d: todo.date, at: ultimaHora, ...(visto ? { item: visto.item, era: visto.era } : {}) };
+    ultimaHora = horaDoPedido(agora(), visto?.u ?? tirados.get(k), Math.max(ultimaHora, fila[k]?.at ?? 0));
+    const pedido = v == null && !noReal && !fila[k] ? null : { v: v == null ? null : v, name: String(todo.text ?? '').slice(0, 200), d: todo.date, at: ultimaHora, ...(visto ? { item: visto.item, era: visto.era } : {}) };
     await guardar(id, (f) => { const { [k]: _, ...resto } = f; return pedido ? { ...resto, [k]: pedido } : resto; });
     enviarFila();
   }

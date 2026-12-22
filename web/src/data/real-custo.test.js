@@ -1,7 +1,7 @@
 // Custo planejado digitado na tarefa (ordem C6; contrato R5 no INTEGRACAO.md do Real). Dados fictícios.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicarCustos, campoDeCusto, comFila, custosDoReal, enviarCustos, horaDoPedido, lerCustosComOrigem, lerReais, limparFila } from './real.js';
+import { aplicarCustos, campoDeCusto, comFila, custosDoReal, enviarCustos, horaDoPedido, idDoCusto, lerCustosComOrigem, lerReais, limparFila } from './real.js';
 import { dropIdleCopies, memoryKv, waitingCopies } from './local-db.js';
 
 const T0 = 1_800_000_000_000;
@@ -32,7 +32,7 @@ test('aplicarCustos: tarefa sem item ganha um item no formato do contrato (R1), 
   const r = aplicarCustos(doc, { 103: pedido(45.5) }, T0, ids());
   assert.deepEqual(doc, antes, 'não altera o documento recebido');
   assert.equal(r.mudou, true);
-  assert.deepEqual(r.doc, { items: [antes.items[0], { id: 'novo1', src: 'aranda', ref: 103, name: 'Cinema', d: '2026-12-23', v: 45.5, u: T0 }], u: T0, fu: { x: 1 } });
+  assert.deepEqual(r.doc, { items: [antes.items[0], { id: 'ar-103', src: 'aranda', ref: 103, name: 'Cinema', d: '2026-12-23', v: 45.5, u: T0 }], u: T0, fu: { x: 1 } });
 });
 
 test('aplicarCustos: o Real já tem o item da tarefa: muda só o valor do MESMO item; nunca cria outro', () => {
@@ -79,7 +79,7 @@ test('aplicarCustos: documento torto não é reescrito; fila torta é ignorada',
   assert.deepEqual(Object.keys(limparFila(JSON.parse(`{"__proto__":${JSON.stringify(pedido(5))},"constructor":${JSON.stringify(pedido(5))},"8":${JSON.stringify(pedido(5))}}`))), ['8'], 'nome interno do JavaScript não vira chave');
   assert.deepEqual(Object.keys(limparFila(hostil)), ['6', '7']);
   const r = aplicarCustos({ items: [] }, hostil, T0, ids());
-  assert.deepEqual(r.doc.items, [{ id: 'novo1', src: 'aranda', ref: 7, name: '', d: '2026-12-23', v: 5, u: T0 }], 'data impossível não cria item; nome que não é texto vira vazio');
+  assert.deepEqual(r.doc.items, [{ id: 'ar-7', src: 'aranda', ref: 7, name: '', d: '2026-12-23', v: 5, u: T0 }], 'data impossível não cria item; nome que não é texto vira vazio');
   for (const f of [null, 7, 'x', []]) assert.deepEqual(limparFila(f), {});
 });
 
@@ -190,7 +190,7 @@ const opc = () => ({ agora: () => T0, novoId: ids() });
 test('enviarCustos: Real nunca aberto (sem documento): cria o plano com o item', async () => {
   const c = conta([]);
   assert.deepEqual(await enviarCustos(c.remote, 'u1', { 103: pedido(45) }, opc()), { ok: true });
-  assert.deepEqual(c.linhas, [{ user_id: 'u1', id: 'plan', data: { items: [{ id: 'novo1', src: 'aranda', ref: 103, name: 'Cinema', d: '2026-12-23', v: 45, u: T0 }], u: T0 }, updated_at: new Date(T0).toISOString() }]);
+  assert.deepEqual(c.linhas, [{ user_id: 'u1', id: 'plan', data: { items: [{ id: 'ar-103', src: 'aranda', ref: 103, name: 'Cinema', d: '2026-12-23', v: 45, u: T0 }], u: T0 }, updated_at: new Date(T0).toISOString() }]);
 });
 
 test('enviarCustos: grava só o plano da própria conta e confere updated_at', async () => {
@@ -204,7 +204,7 @@ test('enviarCustos: grava só o plano da própria conta e confere updated_at', a
 test('enviarCustos: alguém gravou no meio: lê de novo e aplica sobre o que está lá, sem perder o que o outro fez', async () => {
   const c = conta([{ user_id: 'u1', id: 'plan', data: { items: [] }, updated_at: 'a' }], { intruso: (l) => { l[0].data = { items: [{ id: 'doReal', src: 'livre', name: 'Feira', d: '2026-12-22', v: 33 }] }; l[0].updated_at = 'b'; } });
   assert.deepEqual(await enviarCustos(c.remote, 'u1', { 5: pedido(9) }, opc()), { ok: true });
-  assert.deepEqual(c.linhas[0].data.items.map((x) => [x.id, x.v]), [['doReal', 33], ['novo2', 9]]);
+  assert.deepEqual(c.linhas[0].data.items.map((x) => [x.id, x.v]), [['doReal', 33], ['ar-5', 9]]);
   assert.deepEqual(c.ops, ['select', 'update', 'select', 'update']);
 });
 
@@ -243,4 +243,19 @@ test('cópia no aparelho: custo por enviar conta como alteração por enviar (fi
   assert.deepEqual(await waitingCopies(kv, agora), { until: agora + 30 * 864e5 }, 'a tela de entrada avisa');
   const depois = await dropIdleCopies(kv, null, agora + 31 * 864e5);
   assert.deepEqual(depois.expired.sort(), ['u1', 'u3']); assert.deepEqual(await kv.keys(), [], 'vencido o prazo, sai tudo');
+});
+
+/* F6-L1 e F6-L2: uma tarefa, um item, com o mesmo id nos dois apps. O Real junta por id (mergeDoc) e deixa marca em `del` ao tirar. */
+test('F6-L1: o item nasce com o id fixo da tarefa, o mesmo do Real; id que não cabe no formato é sorteado', () => {
+  assert.equal(idDoCusto('103'), 'ar-103'); assert.equal(idDoCusto('a'.repeat(38)), ''); assert.equal(idDoCusto('<b>'), '');
+  assert.equal(aplicarCustos(null, { 103: pedido(45) }, T0, ids()).doc.items[0].id, 'ar-103'); assert.equal(aplicarCustos(null, { ['a'.repeat(50)]: pedido(45) }, T0, ids()).doc.items[0].id, 'novo1');
+  // o Real pôs 60 às 12h; o pedido de 45, das 10h e feito sem ver o item, chega depois: fica um item de 60
+  const doc = { items: [{ id: 'ar-103', src: 'aranda', ref: 103, name: 'Cinema', d: '2026-12-23', v: 60, u: MEIODIA }], u: MEIODIA };
+  assert.deepEqual(aplicarCustos(doc, { 103: pedido(45) }, CATORZE, ids()), { doc, mudou: false });
+  const alheio = { items: [{ id: 'ar-103', src: 'livre', name: 'x', d: '2026-12-22', v: 9 }] }; assert.deepEqual(aplicarCustos(alheio, { 103: pedido(4) }, T0, ids()).doc.items.map((x) => x.id), ['ar-103', 'novo1']);
+});
+test('F6-L2: pedido que nunca viu o item e custo tirado no Real depois: não renasce; tirado antes, o pedido vale e a marca sai', () => {
+  const tirado = (t) => ({ items: [], del: { 'ar-103': t, outro: 5 }, u: t });
+  assert.deepEqual(aplicarCustos(tirado(MEIODIA), { 103: pedido(45) }, CATORZE, ids()), { doc: tirado(MEIODIA), mudou: false }); assert.equal(aplicarCustos(tirado(DEZ), { 103: pedido(45) }, CATORZE, ids()).mudou, false);
+  const r = aplicarCustos(tirado(NOVE), { 103: pedido(45) }, CATORZE, ids()).doc; assert.deepEqual([r.items.map((x) => [x.id, x.v, x.u]), r.del], [[['ar-103', 45, DEZ]], { outro: 5 }]);
 });
