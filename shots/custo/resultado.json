@@ -1,0 +1,205 @@
+{
+ "commit": "91d9de3",
+ "quando": "2026-12-22T10:09:51.643Z",
+ "conferencias": 16,
+ "medidas": [
+  {
+   "id": "cel-claro",
+   "campo": {
+    "contraste": 13.85,
+    "altura": 48,
+    "largura": 354,
+    "dentro": true
+   },
+   "rotulo": {
+    "contraste": 5.43,
+    "altura": 102,
+    "largura": 354,
+    "dentro": true
+   },
+   "dica": {
+    "contraste": 5.43,
+    "altura": 21,
+    "largura": 354,
+    "dentro": true
+   },
+   "dicaSalva": {
+    "contraste": 5.43,
+    "altura": 42,
+    "largura": 354,
+    "dentro": true
+   },
+   "criar": {
+    "contraste": 16.66,
+    "altura": 48,
+    "largura": 220,
+    "dentro": true
+   }
+  },
+  {
+   "id": "cel-escuro",
+   "campo": {
+    "contraste": 6.29,
+    "altura": 48,
+    "largura": 354,
+    "dentro": true
+   },
+   "rotulo": {
+    "contraste": 6.82,
+    "altura": 102,
+    "largura": 354,
+    "dentro": true
+   },
+   "dica": {
+    "contraste": 6.82,
+    "altura": 21,
+    "largura": 354,
+    "dentro": true
+   },
+   "dicaSalva": {
+    "contraste": 6.82,
+    "altura": 42,
+    "largura": 354,
+    "dentro": true
+   },
+   "criar": {
+    "contraste": 7.55,
+    "altura": 48,
+    "largura": 220,
+    "dentro": true
+   }
+  },
+  {
+   "id": "tab-claro",
+   "campo": {
+    "contraste": 13.85,
+    "altura": 48,
+    "largura": 604,
+    "dentro": true
+   },
+   "rotulo": {
+    "contraste": 5.43,
+    "altura": 102,
+    "largura": 604,
+    "dentro": true
+   },
+   "dica": {
+    "contraste": 5.43,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "dicaSalva": {
+    "contraste": 5.43,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "criar": {
+    "contraste": 16.66,
+    "altura": 48,
+    "largura": 220,
+    "dentro": true
+   }
+  },
+  {
+   "id": "tab-escuro",
+   "campo": {
+    "contraste": 6.29,
+    "altura": 48,
+    "largura": 604,
+    "dentro": true
+   },
+   "rotulo": {
+    "contraste": 6.82,
+    "altura": 102,
+    "largura": 604,
+    "dentro": true
+   },
+   "dica": {
+    "contraste": 6.82,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "dicaSalva": {
+    "contraste": 6.82,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "criar": {
+    "contraste": 7.55,
+    "altura": 48,
+    "largura": 220,
+    "dentro": true
+   }
+  },
+  {
+   "id": "pc-claro",
+   "campo": {
+    "contraste": 13.85,
+    "altura": 48,
+    "largura": 604,
+    "dentro": true
+   },
+   "rotulo": {
+    "contraste": 5.43,
+    "altura": 102,
+    "largura": 604,
+    "dentro": true
+   },
+   "dica": {
+    "contraste": 5.43,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "dicaSalva": {
+    "contraste": 5.43,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "criar": {
+    "contraste": 16.66,
+    "altura": 48,
+    "largura": 220,
+    "dentro": true
+   }
+  },
+  {
+   "id": "pc-escuro",
+   "campo": {
+    "contraste": 6.29,
+    "altura": 48,
+    "largura": 604,
+    "dentro": true
+   },
+   "rotulo": {
+    "contraste": 6.82,
+    "altura": 102,
+    "largura": 604,
+    "dentro": true
+   },
+   "dica": {
+    "contraste": 6.82,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "dicaSalva": {
+    "contraste": 6.82,
+    "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "criar": {
+    "contraste": 7.55,
+    "altura": 48,
+    "largura": 220,
+    "dentro": true
+   }
+  }
+ ]
+}
