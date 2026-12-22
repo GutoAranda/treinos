@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard } from './util.js';
+import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard, videoSearch } from './util.js';
 
 test('teclado: foco num campo com o teclado já fechado não conta como teclado aberto', () => {
   // Tela de 844 px; com teclado a área visível cai para uns 500.
@@ -40,4 +40,10 @@ test('tela de treino: ocupa a área visível, inclusive quando o teclado a encol
   // Zoom de pinça ou medida inválida: não mexe (a tela usa a altura normal).
   assert.equal(viewportBox({ offsetTop: 0, viewHeight: 400, scale: 2 }), null);
   assert.equal(viewportBox({ offsetTop: 0, viewHeight: 0 }), null);
+});
+
+test('ver execução: busca no TikTok com o nome do exercício codificado', () => {
+  const u = new URL(videoSearch('Tríceps corda & barra'));
+  assert.equal(u.origin + u.pathname, 'https://www.tiktok.com/search');
+  assert.equal(u.searchParams.get('q'), 'Tríceps corda & barra execução correta');
 });

@@ -134,3 +134,6 @@ export const viewportBox = ({ offsetTop = 0, viewHeight, scale = 1 }) => {
   if (!(viewHeight > 100) || Math.abs(scale - 1) > 0.01) return null;
   return { top: Math.max(0, Math.round(offsetTop)), height: Math.round(viewHeight) };
 };
+
+/** Busca de vídeos da execução de um exercício (TikTok), usada quando ele não tem ficha própria nem link salvo. */
+export const videoSearch = (name) => `https://www.tiktok.com/search?q=${encodeURIComponent(`${name} execução correta`)}`;

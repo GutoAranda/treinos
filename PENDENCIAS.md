@@ -56,7 +56,7 @@ no Supabase. Antes de abrir o app para outras pessoas:
 
 - Importação de sono: lê a exportação do Apple Saúde e CSV. Não há leitura direta de relógio nem de Android (Health Connect), porque um app de navegador não tem acesso a essas fontes.
 - Aviso de fim de descanso em segundo plano depende de o navegador manter o cronômetro rodando: costuma funcionar no Android e raramente no iPhone.
-- "Ver execução" abre uma busca de vídeo (ou o link que você salvar); não há biblioteca própria de vídeos.
+- "Ver execução" abre uma busca no TikTok (ou o link que você salvar); não há biblioteca própria de vídeos.
 
 ## Menores
 
