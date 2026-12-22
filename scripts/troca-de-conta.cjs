@@ -4,6 +4,8 @@
 // Prova: (1) sessão encerrada por fora, sem nada por enviar: a réplica some; (2) com alteração por enviar: fica, e é
 // enviada quando a mesma conta volta; (3) outra conta entra: a réplica parada da anterior some, a de quem entrou fica;
 // (4) sessão guardada que só não consegue se renovar (sem rede) não apaga nada; (5) real:v1 e manga:v1 nunca são tocados.
+// R5-07b: a réplica que fica esperando é ENXUTA (só a fila de envio, com dono e data; treino, humor, sono e o resto saem
+// do aparelho), vale por 30 dias, a tela de entrada avisa e deixa descartar (casos 2, 6 e 7).
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { servidor, dadosFicticios, sessao, CHAVE_SESSAO } = require('./servidor-de-mentira.cjs');
@@ -20,6 +22,9 @@ const VIZINHOS = { 'real:v1': '{"uid":"u-a","pend":["plan"],"marca":"cópia fict
   const chaves = () => page.evaluate(() => new Promise((ok, no) => { const r = indexedDB.open('treinos', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }));
   const donos = async () => [...new Set((await chaves()).map((k) => String(k).split(':')[0]))].sort();
   const fila = (uid) => page.evaluate((k) => new Promise((ok) => { const r = indexedDB.open('treinos', 1); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => { r.result.close(); ok((q.result || []).length); }; }; }), `${uid}:outbox`);
+  const valor = (k) => page.evaluate((key) => new Promise((ok) => { const r = indexedDB.open('treinos', 1); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => { r.result.close(); ok(q.result ?? null); }; }; }), k);
+  const gravar = (k, v) => page.evaluate(([key, val]) => new Promise((ok) => { const r = indexedDB.open('treinos', 1); r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); t.objectStore('kv').put(val, key); t.oncomplete = () => { r.result.close(); ok(); }; }; }), [k, v]);
+  const aviso = () => page.evaluate(() => document.querySelector('.wait-note')?.innerText ?? null);
   const entrar = async (uid, s = sessao(uid)) => { await page.evaluate(([k, v]) => localStorage.setItem(k, v), [CHAVE_SESSAO, JSON.stringify(s)]); await page.goto(`${SITE}#/pendencias`); await page.reload(); };
   const pronto = async () => { await page.waitForSelector('.todo-add'); await page.waitForFunction(() => /Sincronizado/.test(document.querySelector('.nav-foot .sync')?.textContent ?? ''), null, { timeout: 15000 }); };
   // Sessão encerrada por fora: é o que o Real e o Manga fazem ao sair no mesmo endereço (a chave da sessão some).
@@ -42,6 +47,15 @@ const VIZINHOS = { 'real:v1': '{"uid":"u-a","pend":["plan"],"marca":"cópia fict
   await sairPorFora();
   assert.deepEqual(await donos(), ['u-a'], 'com pendência, a réplica fica esperando a mesma conta');
   assert.ok(await fila('u-a') >= 1); assert.equal(await page.locator('.todo-row').count(), 0, 'e a tela de entrada não mostra dado nenhum');
+  // R5-07b: o que fica é só a fila (o que falta enviar) e a marca com a data. As tabelas saíram do aparelho.
+  assert.deepEqual((await chaves()).sort(), ['u-a:meta', 'u-a:outbox'], 'só a fila e a marca ficam');
+  const tudo = JSON.stringify([await valor('u-a:outbox'), await valor('u-a:meta')]);
+  assert.ok(tudo.includes('Tarefa fictícia feita sem rede')); for (const some of ['Cinema com a turma', 'Regar as plantas', 'todo_plan']) assert.equal(tudo.includes(some), false, `${some} (já está na conta) não fica no aparelho`);
+  const marca = await valor('u-a:meta'); assert.equal(marca.wait, 1); assert.ok(Math.abs(Date.now() - marca.at) < 60000, 'a data é a de agora');
+  const ate = new Date(marca.at + 30 * 864e5), ateBR = `${String(ate.getDate()).padStart(2, '0')}/${String(ate.getMonth() + 1).padStart(2, '0')}/${ate.getFullYear()}`;
+  assert.ok((await aviso()).includes('esperando a conta voltar')); assert.ok((await aviso()).includes(`Ficam guardadas até ${ateBR}`), await aviso()); assert.equal((await aviso()).includes('Tarefa fictícia'), false);
+  await page.reload(); await page.waitForSelector('.wait-note'); assert.equal((await valor('u-a:meta')).at, marca.at, 'reabrir o app não renova a data');
+  console.log(`ok 2a: a réplica que espera é enxuta (só a fila e a data); a entrada avisa, sem mostrar dado, e diz até quando guarda (${ateBR}); reabrir não renova`);
   estado.semEnvio = false; estado.gravados.length = 0;
   await entrar('u-a'); await pronto();
   assert.ok(estado.gravados.includes('POST todos'), `a alteração guardada foi enviada (${estado.gravados})`);
@@ -62,6 +76,29 @@ const VIZINHOS = { 'real:v1': '{"uid":"u-a","pend":["plan"],"marca":"cópia fict
   estado.semEnvio = false;
   await vizinhosIntactos();
   console.log('ok 3: outra conta entra: réplica parada sai, réplica com pendência fica, nada cruza de uma conta para a outra');
+
+  // (6) Descartar pela tela de entrada: pede confirmação; confirmado, some o que esperava (de A e de B) e nada mais.
+  const pendenciaDeA = async (texto) => { await entrar('u-a'); await page.waitForSelector('.todo-add'); await page.waitForTimeout(800); estado.semEnvio = true; await page.fill('.todo-add input', texto); await page.click('.todo-add button'); await page.waitForTimeout(2500); await sairPorFora(); estado.semEnvio = false; await page.waitForSelector('.wait-note'); };
+  await pronto(); await pendenciaDeA('Tarefa fictícia que vai ser descartada');
+  assert.deepEqual((await chaves()).sort(), ['u-a:meta', 'u-a:outbox', 'u-b:meta', 'u-b:outbox'], 'A e B esperam, as duas enxutas');
+  await page.click('.wait-note button'); assert.ok((await aviso()).includes('Não dá para desfazer')); assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Cancelar', 'o foco vai para Cancelar');
+  await page.click('.wait-note button:has-text("Cancelar")'); assert.ok((await aviso()).includes('esperando a conta voltar')); assert.equal((await chaves()).length, 4, 'Cancelar não apaga nada');
+  await page.click('.wait-note button'); await page.click('.wait-note button:has-text("Descartar")'); await page.waitForSelector('text=Alterações descartadas deste aparelho.');
+  assert.deepEqual(await chaves(), [], 'descartado: nada fica no aparelho'); assert.equal(await page.locator('.wait-note').count(), 0);
+  estado.gravados.length = 0; await entrar('u-a'); await pronto();
+  assert.ok(!contas['u-a'].todos.some((t) => /vai ser descartada/.test(t.text)) && !contas['u-a'].todos.some((t) => /conta B/.test(t.text)), 'o que foi descartado não chega a conta nenhuma');
+  await vizinhosIntactos();
+  console.log('ok 6: Descartar pede confirmação (foco em Cancelar); confirmado, a cópia que esperava some e nada dela é enviado; Real e Manga intactos');
+
+  // (7) Prazo: no 29º dia ainda espera; no 31º, abrir o app apaga a cópia e a fila, sem aviso.
+  await pendenciaDeA('Tarefa fictícia que vai vencer');
+  await gravar('u-a:meta', { ...(await valor('u-a:meta')), at: Date.now() - 29 * 864e5 }); await page.reload(); await page.waitForSelector('input[type=email]'); await page.waitForTimeout(500);
+  assert.deepEqual(await donos(), ['u-a']); assert.equal(await page.locator('.wait-note').count(), 1);
+  await gravar('u-a:meta', { ...(await valor('u-a:meta')), at: Date.now() - 31 * 864e5 }); await page.reload(); await page.waitForSelector('input[type=email]'); await page.waitForTimeout(500);
+  assert.deepEqual(await chaves(), [], 'vencida: apagada inteira'); assert.equal(await page.locator('.wait-note').count(), 0, 'e sem aviso');
+  estado.gravados.length = 0; await entrar('u-a'); await pronto();
+  assert.ok(!contas['u-a'].todos.some((t) => /vai vencer/.test(t.text)), 'a alteração vencida não é enviada');
+  console.log('ok 7: a espera vale 30 dias: com 29 a cópia segue esperando (com aviso); com 31 é apagada e nada dela é enviado');
 
   // (4) Sessão guardada mas vencida, e sem rede para renovar: não é saída. A réplica (sem pendência) NÃO é apagada.
   await pronto();

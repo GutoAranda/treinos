@@ -251,8 +251,10 @@ test('mais de mil registros: a réplica baixa todas as páginas', async () => {
 });
 
 // ---------- Cópias de outras contas no aparelho ----------
-// Dados fictícios. A regra: só some a cópia de outra conta que não tem nada por enviar.
-import { dropIdleCopies } from './local-db.js';
+// Dados fictícios. A regra (R5-07b, a mesma do Real): sem nada por enviar, a cópia some; com fila, fica enxuta (só a
+// fila, com dono e data) por COPY_WAIT_DAYS dias.
+import { dropIdleCopies, waitingCopies, discardWaitingCopies, COPY_WAIT_DAYS } from './local-db.js';
+import { readFileSync } from 'node:fs';
 
 async function copiaDe(kv, userId, { pendente = false } = {}) {
   const remote = createFakeDb({ mood_entries: [{ id: 1, user_id: userId, date: '2026-01-01', mood: 3 }] });
@@ -265,7 +267,7 @@ async function copiaDe(kv, userId, { pendente = false } = {}) {
 }
 const donos = async (kv) => [...new Set((await kv.keys()).map((k) => k.split(':')[0]))].sort();
 
-test('abrir sem sessão: a cópia sem nada por enviar some; a que tem fila fica inteira', async () => {
+test('abrir sem sessão: a cópia sem nada por enviar some; a que tem fila fica (enxuta) e é enviada quando a conta volta', async () => {
   const kv = memoryKv();
   await copiaDe(kv, 'conta-a');
   const b = await copiaDe(kv, 'conta-b', { pendente: true });
@@ -274,6 +276,7 @@ test('abrir sem sessão: a cópia sem nada por enviar some; a que tem fila fica 
   const r = await dropIdleCopies(kv, null);
   assert.deepEqual(r, { dropped: ['conta-a'], kept: ['conta-b'] });
   assert.deepEqual(await donos(kv), ['conta-b', 'fotos'], 'fotos (só existem no aparelho) não são apagadas');
+  assert.deepEqual((await kv.keys()).filter((k) => k.startsWith('conta-b:')).sort(), ['conta-b:meta', 'conta-b:outbox'], 'da conta B ficam só a fila e a marca com a data');
   // A conta B volta: a alteração que estava na fila continua lá e é enviada.
   const remote = createFakeDb({});
   const again = createLocalDb({ kv, remote, userId: 'conta-b' });
@@ -302,15 +305,19 @@ test('item estacionado (tabela que ainda não existe no servidor) conta como pen
   assert.deepEqual(await dropIdleCopies(kv, null), { dropped: [], kept: ['conta-a'] });
 });
 
-test('na dúvida, não apaga: fila ilegível, fila em formato estranho ou falha ao listar', async () => {
+test('na dúvida, a fila não é apagada: fila ilegível, fila em formato estranho ou falha ao listar', async () => {
   const kv = memoryKv();
   await kv.setMany([['conta-a:t:todos', [{ id: 1 }]], ['conta-a:outbox', 'isto não é uma fila'], ['conta-b:t:todos', [{ id: 2 }]], ['conta-b:outbox', []]]);
   const quebrado = { ...kv, getMany: async (keys) => { if (keys[0].startsWith('conta-b')) throw new Error('leitura falhou'); return kv.getMany(keys); } };
   assert.deepEqual(await dropIdleCopies(quebrado, null), { dropped: [], kept: ['conta-a', 'conta-b'] });
-  assert.equal((await kv.keys()).length, 4);
+  // Fila em formato estranho: conta como pendência (a fila fica, com data e prazo; as tabelas saem). Fila ilegível: fica tudo como estava.
+  assert.deepEqual((await kv.keys()).sort(), ['conta-a:meta', 'conta-a:outbox', 'conta-b:outbox', 'conta-b:t:todos']);
+  assert.equal((await kv.getMany(['conta-a:outbox']))[0], 'isto não é uma fila'); assert.equal((await kv.getMany(['conta-a:meta']))[0].wait, 1);
   assert.deepEqual(await dropIdleCopies({ ...kv, keys: async () => { throw new Error('sem acesso'); } }, null), { dropped: [], kept: [], failed: true });
   // Se apagar falhar, a conta aparece como mantida (nada pela metade é dado como limpo).
   assert.deepEqual(await dropIdleCopies({ ...kv, removePrefix: async () => { throw new Error('não deu'); } }, null), { dropped: [], kept: ['conta-a', 'conta-b'] });
+  const cheia = memoryKv(); await cheia.setMany([['conta-c:t:todos', [{ id: 1 }]], ['conta-c:outbox', [{ table: 'todos', type: 'upsert', key: { id: 1 }, row: { id: 1 } }]]]);
+  assert.deepEqual(await dropIdleCopies({ ...cheia, removePrefix: async () => { throw new Error('não deu'); } }, null), { dropped: [], kept: ['conta-c'], failedTrim: ['conta-c'] }, 'não conseguiu enxugar: diz que não conseguiu');
   // Aparelho sem nada guardado, e chaves que não são de réplica (preferências soltas): nada acontece.
   assert.deepEqual(await dropIdleCopies(memoryKv(), null), { dropped: [], kept: [] });
   const outro = memoryKv(); await outro.setMany([['solta', 1], ['fotos:local:indice', []]]);
@@ -323,4 +330,103 @@ test('cópia sem fila gravada (só tabelas) não deve nada: some', async () => {
   await kv.setMany([['conta-a:t:todos', [{ id: 1 }]], ['conta-a:meta', { pulledAt: 1 }]]);
   assert.deepEqual(await dropIdleCopies(kv, null), { dropped: ['conta-a'], kept: [] });
   assert.deepEqual(await kv.keys(), []);
+});
+
+// ---------- R5-07b: a cópia que espera a conta é enxuta, tem dono, data e prazo ----------
+const DIA = 864e5, AGORA = Date.UTC(2026, 11, 22, 12);
+const SAUDE = { mood_entries: [{ id: 1, user_id: 'conta-a', date: '2026-01-01', mood: 3, note: 'nota fictícia de humor' }], sleep_logs: [{ id: 2, user_id: 'conta-a', date: '2026-01-01', hours: 7.5 }], measurements: [{ id: 3, user_id: 'conta-a', date: '2026-01-01', weight: 70.1 }], todos: [{ id: 9, user_id: 'conta-a', text: 'tarefa fictícia já enviada', date: '2026-01-01', done: false }] };
+async function contaComPendencia(kv) {
+  const remote = createFakeDb(structuredClone(SAUDE));
+  const local = createLocalDb({ kv, remote, userId: 'conta-a' });
+  await local.init(); await local.sync();
+  remote.state.offline = true;
+  await local.db.from('todos').insert({ text: 'tarefa fictícia não enviada', date: '2026-01-02', done: false });
+  await local.db.from('mood_entries').upsert({ date: '2026-01-03', mood: 4, note: 'humor fictício não enviado' }, { onConflict: 'date' });
+  await local.sync(); await local.flush();
+  remote.state.offline = false;
+  return remote;
+}
+
+test('R5-07b: com fila, ficam no aparelho só a fila (com dono) e a data; as tabelas de saúde e rotina saem', async () => {
+  const kv = memoryKv(); await contaComPendencia(kv);
+  assert.ok((await kv.keys()).includes('conta-a:t:sleep_logs'));
+  assert.deepEqual(await dropIdleCopies(kv, null, AGORA), { dropped: [], kept: ['conta-a'] });
+  assert.deepEqual((await kv.keys()).sort(), ['conta-a:meta', 'conta-a:outbox']);
+  const [fila, meta] = await kv.getMany(['conta-a:outbox', 'conta-a:meta']);
+  assert.deepEqual(meta, { pulledAt: 0, blocked: null, errors: [], wait: 1, at: AGORA });
+  assert.equal(fila.length, 2);
+  const txt = JSON.stringify([fila, meta]);
+  assert.ok(txt.includes('tarefa fictícia não enviada') && txt.includes('humor fictício não enviado'), 'o que falta enviar está na fila');
+  for (const some of ['nota fictícia de humor', 'tarefa fictícia já enviada', '70.1', '7.5']) assert.equal(txt.includes(some), false, `${some} (já está na conta) não fica no aparelho`);
+  // Reler (cada abertura sem sessão) não renova a data nem regrava nada.
+  let gravou = 0; const espia = { ...kv, setMany: async (e) => { gravou++; return kv.setMany(e); } };
+  assert.deepEqual(await dropIdleCopies(espia, null, AGORA + 10 * DIA), { dropped: [], kept: ['conta-a'] });
+  assert.equal(gravou, 0); assert.equal((await kv.getMany(['conta-a:meta']))[0].at, AGORA);
+  assert.deepEqual(await waitingCopies(kv, AGORA + 10 * DIA), { until: AGORA + COPY_WAIT_DAYS * DIA });
+});
+
+test('R5-07b: a mesma conta volta: a fila é enviada, o resto vem da conta e a marca de espera sai', async () => {
+  const kv = memoryKv(); const remote = await contaComPendencia(kv);
+  await dropIdleCopies(kv, null, AGORA);
+  const local = createLocalDb({ kv, remote, userId: 'conta-a' });
+  assert.deepEqual(await local.init(), { hydrated: false }, 'como num primeiro acesso: precisa baixar da conta');
+  assert.equal(local.status().pending, 2);
+  // Antes de a rede responder, o que estava na fila aparece (refeito a partir dela); o que saiu do aparelho, não.
+  assert.deepEqual((await local.db.from('todos').select('*')).data.map((t) => t.text), ['tarefa fictícia não enviada']);
+  assert.deepEqual((await local.db.from('sleep_logs').select('*')).data, []);
+  await local.sync(); await local.flush();
+  assert.equal(local.status().pending, 0); assert.equal(local.status().hydrated, true);
+  assert.deepEqual((await remote.from('todos').select('*')).data.map((t) => t.text).sort(), ['tarefa fictícia já enviada', 'tarefa fictícia não enviada']);
+  assert.equal((await remote.from('mood_entries').select('*')).data.find((m) => m.date === '2026-01-03').note, 'humor fictício não enviado');
+  assert.equal((await local.db.from('sleep_logs').select('*')).data.length, 1, 'o sono voltou da conta');
+  const meta = (await kv.getMany(['conta-a:meta']))[0]; assert.equal('wait' in meta, false); assert.equal('at' in meta, false);
+  assert.equal(await waitingCopies(kv, AGORA), null);
+});
+
+test('R5-07b: a espera tem prazo: no 30º dia ainda fica; depois, a cópia enxuta é apagada com a fila', async () => {
+  assert.equal(COPY_WAIT_DAYS, 30);
+  const kv = memoryKv(); await contaComPendencia(kv);
+  await kv.setMany([['fotos:conta-a:indice', [{ id: 1 }]]]);
+  await dropIdleCopies(kv, null, AGORA);
+  assert.deepEqual(await dropIdleCopies(kv, null, AGORA + 30 * DIA), { dropped: [], kept: ['conta-a'] });
+  assert.deepEqual(await waitingCopies(kv, AGORA + 30 * DIA), { until: AGORA + 30 * DIA });
+  assert.equal(await waitingCopies(kv, AGORA + 30 * DIA + 1), null, 'vencida não é anunciada');
+  assert.deepEqual(await dropIdleCopies(kv, null, AGORA + 30 * DIA + 1), { dropped: ['conta-a'], kept: [], expired: ['conta-a'] });
+  assert.deepEqual(await kv.keys(), ['fotos:conta-a:indice'], 'as fotos (só existem no aparelho) ficam');
+  // Outra conta entrando também enxuga e também vence a cópia parada de quem tinha fila.
+  const kv2 = memoryKv(); await contaComPendencia(kv2); await copiaDe(kv2, 'conta-b');
+  assert.deepEqual(await dropIdleCopies(kv2, 'conta-b', AGORA), { dropped: [], kept: ['conta-a'] });
+  assert.deepEqual((await kv2.keys()).filter((k) => k.startsWith('conta-a:')).sort(), ['conta-a:meta', 'conta-a:outbox']);
+  assert.ok((await kv2.keys()).includes('conta-b:t:mood_entries'), 'a cópia de quem entrou segue inteira');
+  assert.deepEqual(await dropIdleCopies(kv2, 'conta-b', AGORA + 31 * DIA), { dropped: ['conta-a'], kept: [], expired: ['conta-a'] });
+  // Data impossível na marca (no futuro, zero, texto) não estica o prazo: a espera conta de agora.
+  for (const at of [AGORA + 5 * DIA, 0, -1, '2026', null]) {
+    const k = memoryKv(); await k.setMany([['conta-a:outbox', [{ table: 'todos', type: 'upsert', key: { id: 1 }, row: { id: 1 } }]], ['conta-a:meta', { wait: 1, at }]]);
+    await dropIdleCopies(k, null, AGORA); assert.equal((await k.getMany(['conta-a:meta']))[0].at, AGORA, String(at));
+  }
+});
+
+test('R5-07b: descartar pela tela de entrada apaga só a cópia que espera', async () => {
+  const kv = memoryKv(); await contaComPendencia(kv); await copiaDe(kv, 'conta-b');
+  await kv.setMany([['fotos:conta-a:indice', [{ id: 1 }]], ['solta', 1]]);
+  await dropIdleCopies(kv, 'conta-b', AGORA);
+  assert.deepEqual(await discardWaitingCopies(kv), ['conta-a']);
+  assert.deepEqual(await donos(kv), ['conta-b', 'fotos', 'solta']);
+  assert.equal(await waitingCopies(kv, AGORA), null);
+});
+
+test('R5-07b: item estacionado continua na tela depois de enxugar e voltar; fila com item estranho não quebra', async () => {
+  const kv = memoryKv();
+  await kv.setMany([['conta-a:t:todos', [{ id: 1, text: 'já enviada' }, { id: 2, text: 'estacionada' }]], ['conta-a:outbox', [{ table: 'todos', type: 'upsert', key: { id: 2 }, row: { id: 2, text: 'estacionada' }, parked: true }, null, { table: 'constructor', type: 'upsert', key: { id: 1 }, row: { id: 1 } }, { table: 'todos', type: 'delete', key: { id: 7 } }]], ['conta-a:meta', { pulledAt: 5 }]]);
+  await dropIdleCopies(kv, null, AGORA);
+  const local = createLocalDb({ kv, remote: createFakeDb({}), userId: 'conta-a' });
+  await local.init();
+  assert.deepEqual((await local.db.from('todos').select('*')).data, [{ id: 2, text: 'estacionada' }]);
+});
+
+test('R5-07b: o prazo é uma constante só, marcada como suposição à espera do dono', () => {
+  const src = readFileSync(new URL('./local-db.js', import.meta.url), 'utf8');
+  assert.match(src, /export const COPY_WAIT_DAYS = 30; \/\/ suposição: aguardando decisão do dono/);
+  assert.equal([...src.matchAll(/\b30\b/g)].length, 1, 'o número 30 aparece uma vez só em local-db.js');
+  for (const f of ['../api.js', '../pages/Login.jsx', '../App.jsx']) assert.equal(/\b30 dias\b/.test(readFileSync(new URL(f, import.meta.url), 'utf8')), false, f);
 });

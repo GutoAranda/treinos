@@ -13,6 +13,8 @@ const STAMPED = ['routines', 'medications', 'habits', 'todos'];
 const PAGE = 1000;
 const OUTDATED = ['428C9', 'PGRST204', 'PGRST205', '42P01', '42703'];
 const MISSING_TABLE = ['PGRST205', '42P01'];
+/** Por quantos dias a cópia com alteração por enviar espera, no aparelho, a mesma conta voltar. */
+export const COPY_WAIT_DAYS = 30; // suposição: aguardando decisão do dono
 const isNetworkError = (error) => /fetch|network|load failed|offline|timeout/i.test(error?.message ?? '');
 
 // Ids gerados no aparelho: inteiros aleatórios bem acima dos ids sequenciais antigos do servidor.
@@ -113,7 +115,7 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
       outbox.splice(0, batch.length);
       persist();
     }
-    if (!outbox.length) meta.blocked = null;
+    if (!outbox.length) { meta.blocked = null; delete meta.wait; delete meta.at; } // tudo enviado: não há mais o que esperar
     return true;
   }
 
@@ -145,6 +147,7 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
     for (const t of TABLES) tables[t] = fresh[t];
     if (!missing && !outbox.length) meta.blocked = null;
     meta.pulledAt = Date.now();
+    delete meta.wait; delete meta.at; // a réplica está inteira de novo: a marca de espera (cópia enxuta) sai
     await persist(TABLES);
     if (changed.length) onData(changed);
     return true;
@@ -158,7 +161,12 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
       const values = await kv.getMany(keys);
       TABLES.forEach((t, i) => { tables[t] = values[i] ?? []; });
       outbox = values[TABLES.length] ?? [];
+      if (!Array.isArray(outbox)) outbox = []; // fila em formato estranho não tem como ser enviada
       meta = { pulledAt: 0, blocked: null, errors: [], ...(values[TABLES.length + 1] ?? {}) };
+      // Cópia enxuta (ficou esperando a conta, ver dropIdleCopies): as tabelas saíram do aparelho e só a fila ficou.
+      // O que está na fila volta para a tela a partir dela mesma; o resto vem da conta no primeiro envio, que é
+      // obrigatório (pulledAt 0 = "primeiro acesso neste aparelho").
+      if (meta.wait) { TABLES.forEach((t) => { tables[t] = []; }); meta.pulledAt = 0; replay(tables, outbox); }
       return { hydrated: meta.pulledAt > 0 };
     },
     /** Envia a fila e, se tudo foi enviado, atualiza a réplica. Chamadas simultâneas compartilham a mesma execução. */
@@ -183,29 +191,81 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
   };
 }
 
+/** Refaz, a partir da fila de envio, as linhas que ela carrega (cópia enxuta: as tabelas não estão mais no aparelho). */
+function replay(tables, outbox) {
+  for (const op of outbox) {
+    if (!op || !TABLES.includes(op.table) || !op.key || typeof op.key !== 'object') continue;
+    const rows = tables[op.table], i = rows.findIndex((r) => sameKey(keyOf(op.table, r), op.key));
+    if (op.type === 'delete') { if (i >= 0) rows.splice(i, 1); } else if (op.row && typeof op.row === 'object') { if (i >= 0) rows[i] = structuredClone(op.row); else rows.push(structuredClone(op.row)); }
+  }
+}
+
+const copyUsers = (keys) => { const users = new Set(); for (const k of keys ?? []) { const m = typeof k === 'string' ? /^([^:]+):(?:t:.+|outbox|meta)$/.exec(k) : null; if (m) users.add(m[1]); } return users; };
+const idleOutbox = (outbox) => outbox == null || (Array.isArray(outbox) && outbox.length === 0);
+/** Quando a espera de uma cópia começou: a data gravada nela (se for possível), senão agora. Reler não renova. */
+const waitStart = (meta, now) => (meta && meta.wait && Number.isFinite(meta.at) && meta.at > 0 && meta.at <= now ? meta.at : now);
+
 /**
- * Cópias de OUTRAS contas guardadas neste aparelho: apaga as que não têm nada por enviar.
- * Serve para quando a sessão acaba por fora do botão Sair (outra aba, ou o Real ou o Manga no mesmo endereço)
- * ou quando outra conta entra: dado de saúde não fica legível no aparelho à toa.
+ * Cópias de OUTRAS contas guardadas neste aparelho, quando a sessão acaba por fora do botão Sair (outra aba, o Real ou
+ * o Manga no mesmo endereço, sessão vencida) ou quando outra conta entra: dado de saúde não fica no aparelho à toa.
+ * É a regra do Real (waitingCopy, em logic.js de lá), aplicada à réplica:
  * - `keepUserId`: a conta que está entrando (a cópia dela não é tocada); nulo = ninguém entrou.
- * - Cópia com fila de envio (inclusive item estacionado) FICA, esperando a mesma conta voltar.
- * - Se não der para ler a fila, ou ela vier num formato estranho, a cópia FICA: na dúvida, não apaga.
+ * - Cópia sem nada por enviar: apagada inteira (`dropped`).
+ * - Cópia com fila de envio (inclusive item estacionado): fica ENXUTA (`kept`). As tabelas (treinos, humor, sono,
+ *   medicações, medidas...) saem do aparelho; ficam só a fila de envio, sob o id da conta (o prefixo da chave), e a
+ *   data em que a espera começou (`meta.wait`, `meta.at`). A fila carrega as linhas que faltam enviar, e só elas.
+ * - Passados COPY_WAIT_DAYS dias de espera, a cópia enxuta é apagada com a fila (`expired`): a alteração se perde.
+ * - Fila em formato estranho conta como pendência (fica, enxuta e com prazo). Se não der para LER a fila, a cópia fica
+ *   como está: sem ler, não dá para saber se deve algo.
  * Fotos de progresso (chaves "fotos:…") não passam por aqui: só existem no aparelho e apagar seria perder.
  */
-export async function dropIdleCopies(kv, keepUserId = null) {
+export async function dropIdleCopies(kv, keepUserId = null, now = Date.now()) {
   const out = { dropped: [], kept: [] };
   let keys;
   try { keys = await kv.keys(); } catch { return { ...out, failed: true }; }
-  const users = new Set();
-  for (const k of keys ?? []) { const m = typeof k === 'string' ? /^([^:]+):(?:t:.+|outbox|meta)$/.exec(k) : null; if (m) users.add(m[1]); }
-  for (const user of users) {
+  for (const user of copyUsers(keys)) {
     if (keepUserId != null && user === String(keepUserId)) continue;
-    let idle = false;
-    try { const [outbox] = await kv.getMany([`${user}:outbox`]); idle = outbox == null || (Array.isArray(outbox) && outbox.length === 0); } catch { idle = false; }
-    if (!idle) { out.kept.push(user); continue; }
-    try { await kv.removePrefix(`${user}:`); out.dropped.push(user); } catch { out.kept.push(user); }
+    let outbox, meta;
+    try { [outbox, meta] = await kv.getMany([`${user}:outbox`, `${user}:meta`]); } catch { out.kept.push(user); continue; }
+    const at = waitStart(meta, now), expired = !idleOutbox(outbox) && now - at > COPY_WAIT_DAYS * 864e5;
+    if (idleOutbox(outbox) || expired) {
+      try { await kv.removePrefix(`${user}:`); out.dropped.push(user); if (expired) (out.expired ??= []).push(user); } catch { out.kept.push(user); }
+      continue;
+    }
+    out.kept.push(user);
+    const enxuta = meta?.wait === 1 && meta.at === at && !keys.some((k) => typeof k === 'string' && k.startsWith(`${user}:t:`));
+    if (enxuta) continue;
+    // Primeiro a marca com a data, depois as tabelas: se parar no meio, a próxima abertura termina o serviço.
+    try { await kv.setMany([[`${user}:meta`, { pulledAt: 0, blocked: meta?.blocked ?? null, errors: [], wait: 1, at }]]); await kv.removePrefix(`${user}:t:`); } catch { (out.failedTrim ??= []).push(user); }
   }
   return out;
+}
+
+/**
+ * Há cópia enxuta esperando alguma conta voltar? Devolve { until } (ms: até quando a mais antiga fica guardada) ou null.
+ * Só lê. Não diz de quem é nem o que guarda: serve ao aviso da tela de entrada.
+ */
+export async function waitingCopies(kv, now = Date.now()) {
+  let first = null;
+  try {
+    for (const user of copyUsers(await kv.keys())) {
+      const [outbox, meta] = await kv.getMany([`${user}:outbox`, `${user}:meta`]);
+      if (!meta?.wait || idleOutbox(outbox)) continue;
+      const at = waitStart(meta, now); if (now - at > COPY_WAIT_DAYS * 864e5) continue;
+      first = first == null ? at : Math.min(first, at);
+    }
+  } catch { return null; }
+  return first == null ? null : { until: first + COPY_WAIT_DAYS * 864e5 };
+}
+
+/** Descarta (a pedido da pessoa, na tela de entrada) as cópias enxutas que esperam conta. Não toca em cópia inteira nem em fotos. */
+export async function discardWaitingCopies(kv) {
+  const gone = [];
+  for (const user of copyUsers(await kv.keys())) {
+    const [meta] = await kv.getMany([`${user}:meta`]);
+    if (meta?.wait) { await kv.removePrefix(`${user}:`); gone.push(user); }
+  }
+  return gone;
 }
 
 /** Armazenamento chave-valor em memória (testes, ou navegador sem IndexedDB). */

@@ -121,12 +121,20 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   diário, continua só com as quatro abas.
 - **Cada app limpa só o que é dele.** O guardião de arquivos (`web/public/sw.js`) só apaga caches com o prefixo
   `aranda-`. Ao abrir sem sessão, ou com outra conta, a réplica de outra conta no aparelho (IndexedDB `treinos`) é
-  apagada **se não tiver nada por enviar**; com alteração não enviada ela fica, esperando a mesma conta
-  (`dropIdleCopies` em `web/src/data/local-db.js`). O Aranda não toca em `real:v1` nem em `manga:v1`. As fotos de
-  progresso só existem no aparelho e não são apagadas.
+  apagada **se não tiver nada por enviar**; com alteração não enviada ela fica **enxuta**, esperando a mesma conta: só
+  a fila de envio (as linhas que faltam enviar), sob o id da conta, e a data em que a espera começou. As tabelas
+  (treinos, humor, sono, medicações, medidas, tarefas) saem do aparelho e voltam da conta quando ela entrar
+  (`dropIdleCopies` em `web/src/data/local-db.js`). A espera vale por 30 dias (`COPY_WAIT_DAYS`, uma constante só;
+  **suposição, aguardando decisão do dono**); depois disso a cópia é apagada com a fila. A tela de entrada avisa que há
+  alterações à espera, diz até que dia ficam e tem o botão Descartar. É a mesma regra do Real. O que isso piora: depois
+  de uma saída por fora com fila, a conta precisa de internet na primeira abertura (a réplica é baixada de novo), como
+  num primeiro acesso. Limite conhecido: o enxugamento acontece quando o Aranda roda; se a sessão for encerrada pelo
+  Real ou pelo Manga e o Aranda não for aberto depois, a réplica inteira continua no aparelho até a próxima abertura.
+  O Aranda não toca em `real:v1` nem em `manga:v1`. As fotos de progresso só existem no aparelho e não são apagadas.
 - **Política de conteúdo (CSP).** Entra no build (`web/src/csp.js`, usado pelo `vite.config.js`): script só do próprio
   site, rede só para o site e o projeto Supabase. Em desenvolvimento (`npm run dev`) não há política.
 
 Roteiros de conferência no navegador, com dados fictícios e Supabase de mentira (precisam do Playwright, que não é
 dependência deste repositório): `scripts/conferir-integracao.cjs`, `scripts/troca-de-conta.cjs`,
-`scripts/abre-sem-rede.cjs`. Nada disto foi conferido na conta de verdade.
+`scripts/abre-sem-rede.cjs`, `scripts/capturar-entrada.cjs` (tela de entrada com o aviso: capturas, contraste, toque e
+sobreposição) e `scripts/enderecos-estranhos.cjs`. Nada disto foi conferido na conta de verdade.

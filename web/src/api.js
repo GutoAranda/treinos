@@ -2,7 +2,7 @@ import { setPhotoUser } from './photos.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
-import { createLocalDb, dropIdleCopies } from './data/local-db.js';
+import { createLocalDb, dropIdleCopies, waitingCopies, discardWaitingCopies } from './data/local-db.js';
 import { idbKv } from './data/idb-kv.js';
 
 // Local-first: o app lê e grava em uma réplica no aparelho (IndexedDB); a sincronização com o
@@ -80,7 +80,8 @@ function sessaoGuardada() {
 
 /**
  * Ao abrir sem sessão, ou com outra conta: apaga do aparelho as réplicas de outras contas que não têm nada por enviar.
- * Réplica com alteração não enviada fica, esperando a mesma conta. Não toca em nada do Real nem do Manga.
+ * Réplica com alteração não enviada fica enxuta (só a fila de envio, com dono e data), esperando a mesma conta por
+ * prazo limitado; vencido o prazo, é apagada (data/local-db.js, dropIdleCopies). Não toca em nada do Real nem do Manga.
  * Sem conta entrando (`keepId` nulo), só limpa se a sessão foi de fato encerrada: sessão guardada que apenas não
  * conseguiu se renovar (sem rede) não é saída.
  */
@@ -88,6 +89,11 @@ export async function dropOtherCopies(keepId = null) {
   if (!keepId && sessaoGuardada()) return null;
   try { return await dropIdleCopies(kv, keepId); } catch { return null; }
 }
+
+/** Aviso da tela de entrada: há alteração deste aparelho esperando a conta voltar? { until } ou null. Só lê. */
+export async function waitingCopy() { return waitingCopies(kv); }
+/** A pessoa mandou descartar, na tela de entrada, o que esperava a conta. */
+export async function discardWaiting() { try { return await discardWaitingCopies(kv); } catch { return null; } }
 
 /** Carrega dados; devolve { data, error, loading, reload }. Recarrega quando chegam dados de outro aparelho. */
 export function useLoad(path, deps = []) {

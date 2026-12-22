@@ -496,7 +496,11 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 /* Confirmação */
 .confirm-bg { position: fixed; inset: 0; z-index: 90; background: rgba(10, 16, 13, 0.55); display: grid; place-items: center; padding: 20px; }
 .confirm { background: var(--surface); border-radius: 24px; padding: 22px; width: 100%; max-width: 400px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 8px; }
-.btn.solid-danger { background: var(--danger); color: #fff; }
+/* O texto usa a tinta de botão cheio de cada tema: no escuro o vermelho é claro (#FF8A7E) e branco por cima dava 2,29:1. */
+.btn.solid-danger { background: var(--danger); color: var(--accent-ink); }
+
+/* Aviso da tela de entrada (cópia que espera a conta): texto em cima, botões embaixo. */
+.wait-note .row { margin-top: 10px; }
 
 /* Esqueleto de carregamento */
 .skeleton { border-radius: var(--radius); background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }

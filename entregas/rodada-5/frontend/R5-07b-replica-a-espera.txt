@@ -1,0 +1,22 @@
+R5-07b (Aranda): réplica que espera a conta. Gerado em 2026-12-22T04:01:36Z sobre 7159e5e + as alterações deste commit. Build com projeto fictício, Supabase de mentira.
+
+== npm test
+ok 49 - R5-07b: com fila, ficam no aparelho só a fila (com dono) e a data; as tabelas de saúde e rotina saem
+ok 50 - R5-07b: a mesma conta volta: a fila é enviada, o resto vem da conta e a marca de espera sai
+ok 51 - R5-07b: a espera tem prazo: no 30º dia ainda fica; depois, a cópia enxuta é apagada com a fila
+ok 52 - R5-07b: descartar pela tela de entrada apaga só a cópia que espera
+ok 53 - R5-07b: item estacionado continua na tela depois de enxugar e voltar; fila com item estranho não quebra
+ok 54 - R5-07b: o prazo é uma constante só, marcada como suposição à espera do dono
+# tests 131
+# pass 131
+# fail 0
+
+== node scripts/troca-de-conta.cjs 4933
+ok 1: sessão encerrada por fora, sem pendência: a réplica some; Real e Manga intactos
+ok 2a: a réplica que espera é enxuta (só a fila e a data); a entrada avisa, sem mostrar dado, e diz até quando guarda (21/01/2027); reabrir não renova
+ok 2: com alteração por enviar, a réplica fica e é enviada quando a mesma conta volta
+ok 3: outra conta entra: réplica parada sai, réplica com pendência fica, nada cruza de uma conta para a outra
+ok 6: Descartar pede confirmação (foco em Cancelar); confirmado, a cópia que esperava some e nada dela é enviado; Real e Manga intactos
+ok 7: a espera vale 30 dias: com 29 a cópia segue esperando (com aviso); com 31 é apagada e nada dela é enviado
+ok 4: sessão vencida e sem rede para renovar: a réplica não é apagada (tela mostrada: outra; sessão ainda guardada: true)
+ok 5: real:v1 e manga:v1 nunca foram tocados; nada gravado em real_docs
