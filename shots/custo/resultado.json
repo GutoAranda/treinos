@@ -1,6 +1,6 @@
 {
- "commit": "8c2e95e",
- "quando": "2026-12-22T18:27:38.472Z",
+ "commit": "94a09af",
+ "quando": "2026-12-22T20:03:55.449Z",
  "conferencias": 16,
  "medidas": [
   {
@@ -27,6 +27,12 @@
     "contraste": 5.43,
     "altura": 42,
     "largura": 354,
+    "dentro": true
+   },
+   "botao": {
+    "contraste": 6.08,
+    "altura": 44,
+    "largura": 322,
     "dentro": true
    },
    "criar": {
@@ -62,6 +68,12 @@
     "largura": 354,
     "dentro": true
    },
+   "botao": {
+    "contraste": 5.54,
+    "altura": 44,
+    "largura": 322,
+    "dentro": true
+   },
    "criar": {
     "contraste": 7.55,
     "altura": 48,
@@ -92,6 +104,12 @@
    "dicaSalva": {
     "contraste": 5.43,
     "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "botao": {
+    "contraste": 6.08,
+    "altura": 44,
     "largura": 604,
     "dentro": true
    },
@@ -128,6 +146,12 @@
     "largura": 604,
     "dentro": true
    },
+   "botao": {
+    "contraste": 5.54,
+    "altura": 44,
+    "largura": 604,
+    "dentro": true
+   },
    "criar": {
     "contraste": 7.55,
     "altura": 48,
@@ -161,6 +185,12 @@
     "largura": 604,
     "dentro": true
    },
+   "botao": {
+    "contraste": 6.08,
+    "altura": 44,
+    "largura": 604,
+    "dentro": true
+   },
    "criar": {
     "contraste": 16.66,
     "altura": 48,
@@ -191,6 +221,12 @@
    "dicaSalva": {
     "contraste": 6.82,
     "altura": 21,
+    "largura": 604,
+    "dentro": true
+   },
+   "botao": {
+    "contraste": 5.54,
+    "altura": 44,
     "largura": 604,
     "dentro": true
    },
