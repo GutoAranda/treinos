@@ -114,7 +114,7 @@ export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = fal
     <form className="todo-add" onSubmit={submit}>
       <input type="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={placeholder} aria-label="Nova tarefa" autoFocus={autoFocus} enterKeyHint="done" />
       <button className="btn" type="submit" disabled={!text.trim()}>Adicionar</button>
-      {withCost && !costOpen && <button type="button" className="cost-open" onClick={() => setCostOpen(true)}>+ Custo planejado</button>}
+      {withCost && !costOpen && <button type="button" className="cost-open" onClick={() => setCostOpen(true)}>+ Quanto custa?</button>}
       {withCost && costOpen && (
         <label className="field cost-field">Quanto custa?
           <input className="cost-input" type="text" inputMode="decimal" autoComplete="off" maxLength={14} placeholder="Opcional" value={cost} autoFocus

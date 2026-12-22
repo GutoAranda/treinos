@@ -8,7 +8,7 @@
 //   COM:   este branch, com as pastas de web/.env (VITE_REAL_BASE=/real/ e VITE_MANGA_BASE=/manga/)  … --port 4933
 // Uso: node scripts/conferir-integracao.cjs 4931 4932 4933 [pasta das capturas]
 //
-// Prova: (1) sem configuração e sem real_docs, a Rotina é igual à do `main`, elemento por elemento, menos o botão "+ Custo planejado" (ordem C6),
+// Prova: (1) sem configuração e sem real_docs, a Rotina é igual à do `main`, elemento por elemento, menos o botão "+ Quanto custa?" (ordem C6),
 // que tem de aparecer uma vez só e exatamente como está em BOTAO; (2) com custo no Real,
 // o valor aparece ao lado da tarefa certa, na folha e na agenda; (3) real_docs ausente, rede caída ou resposta torta:
 // nenhum custo, nenhum aviso, nenhum erro; (4) sem a pessoa digitar um custo, o Aranda não grava em real_docs (a gravação do custo é do roteiro custo-na-rotina.cjs); (5) os atalhos só existem com a pasta
@@ -41,7 +41,7 @@ const sincronizou = (page) => page.waitForFunction(() => document.querySelector(
 const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) => document.querySelector(s)?.outerHTML.replace(/\/assets\/[^"')]+/g, '') ?? '').join('\n'));
 
 // A única diferença aceita em relação ao `main` (ordem C6): o botão que abre o campo do custo, no formulário de nova tarefa.
-const BOTAO = '<button type="button" class="cost-open">+ Custo planejado</button>';
+const BOTAO = '<button type="button" class="cost-open">+ Quanto custa?</button>';
 
 (async () => {
   const browser = await chromium.launch();

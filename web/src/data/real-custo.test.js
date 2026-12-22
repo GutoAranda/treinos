@@ -1,6 +1,7 @@
 // Custo planejado digitado na tarefa (ordem C6; contrato R5 no INTEGRACAO.md do Real). Dados fictícios.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { aplicarCustos, campoDeCusto, comFila, custosDoReal, enviarCustos, horaDoPedido, idDoCusto, lerCustosComOrigem, lerReais, limparFila } from './real.js';
 import { dropIdleCopies, memoryKv, waitingCopies } from './local-db.js';
 
@@ -258,4 +259,8 @@ test('F6-L2: pedido que nunca viu o item e custo tirado no Real depois: não ren
   const tirado = (t) => ({ items: [], del: { 'ar-103': t, outro: 5 }, u: t });
   assert.deepEqual(aplicarCustos(tirado(MEIODIA), { 103: pedido(45) }, CATORZE, ids()), { doc: tirado(MEIODIA), mudou: false }); assert.equal(aplicarCustos(tirado(DEZ), { 103: pedido(45) }, CATORZE, ids()).mudou, false);
   const r = aplicarCustos(tirado(NOVE), { 103: pedido(45) }, CATORZE, ids()).doc; assert.deepEqual([r.items.map((x) => [x.id, x.v, x.u]), r.del], [[['ar-103', 45, DEZ]], { outro: 5 }]);
+});
+test('o botão que abre o campo e o campo usam as mesmas palavras: "Quanto custa?"', () => {
+  const src = readFileSync(new URL('../components/Todos.jsx', import.meta.url), 'utf8');
+  assert.match(src, /className="cost-open"[^\n]*>\+ Quanto custa\?<\/button>/); assert.match(src, /cost-field">Quanto custa\?/); assert.doesNotMatch(src, />\+ Custo planejado</);
 });

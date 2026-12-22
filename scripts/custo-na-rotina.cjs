@@ -94,6 +94,7 @@ const medir = (sel) => {
         medidas.at(-1).dicaSalva = await a.page.evaluate(medir, '.modal .cost-hint');
         await fechar(a.page);
         assert.equal(await custoDe(a.page, 'Regar as plantas'), 'R$ 45,00');
+        assert.equal(await a.page.textContent('.todo-add .cost-open'), '+ Quanto custa?'); medidas.at(-1).botao = await a.page.evaluate(medir, '.todo-add .cost-open');
         await a.page.click('.todo-add .cost-open'); await a.page.fill('.todo-add input[aria-label="Nova tarefa"]', 'Cortar o cabelo'); await a.page.fill('.todo-add input.cost-input', '60');
         medidas.at(-1).criar = await a.page.evaluate(medir, '.todo-add input.cost-input');
         await foto(a.page, `${id}-criar`);
