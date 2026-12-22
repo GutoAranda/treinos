@@ -1,11 +1,15 @@
-// Custo planejado no Real (app de finanças) para as tarefas da Rotina. SÓ LEITURA.
+// Custo planejado no Real (app de finanças) para as tarefas da Rotina.
 //
-// Contrato (INTEGRACAO.md do Real, seção 2, itens R1 e R2): a tabela `real_docs` guarda documentos por conta.
+// Contrato (INTEGRACAO.md do Real, seção 2, itens R1, R2 e R5): a tabela `real_docs` guarda documentos por conta.
 //   R1. Documento `plan`: em data.items[], o item com src "aranda" e ref igual ao id da tarefa.
 //       v = custo em reais; entry preenchido = já foi lançado; skip = "não gastei".
 //   R2. Documento `fixed`: em data.items[], task = { "AAAA-MM": id da tarefa "Pagar X" }; v = valor;
 //       paid["AAAA-MM"] = data em que foi paga.
-// O Aranda nunca grava em real_docs e a tabela `todos` não muda. Campos de sincronização do Real (u, del, fu) são ignorados.
+//   R5. O Aranda GRAVA uma coisa só: o custo que a pessoa digitou na tarefa, como item de R1 no documento `plan`
+//       (aplicarCustos e enviarCustos, abaixo). Lê o documento, acerta só os itens das tarefas em questão, carimba como
+//       o Real carimba (u no item e no documento; marca em `del` para o que saiu) e grava só se ninguém gravou no meio
+//       (confere updated_at). Nunca toca em item já lançado ou "não gastei", em item de outra origem, no documento
+//       `fixed` nem em nenhum outro. A tabela `todos` não muda.
 
 const dinheiro = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 9999999.99 ? Math.round(v * 100) / 100 : null);
 const idTarefa = (ref) => (typeof ref === 'number' && Number.isFinite(ref) ? String(ref) : typeof ref === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(ref) ? ref : null);
@@ -57,12 +61,146 @@ export const fraseDoCusto = (c) => (!c ? '' : {
  * Lê `plan` e `fixed` da conta. Nunca lança: tabela inexistente, sem rede, sem permissão ou resposta torta
  * devolvem nulo ("não sei"), e quem chama mantém o que já tinha.
  */
-export async function lerCustos(remote, userId) {
+export async function lerCustos(remote, userId) { return (await lerCustosComOrigem(remote, userId))?.custos ?? null; }
+
+/**
+ * O mesmo que lerCustos, dizendo também de onde cada custo veio: { custos, doPlano }, em que `doPlano` é o conjunto
+ * dos ids de tarefa cujo custo está no documento `plan` (os outros vêm de uma conta fixa do Real). Nulo = "não sei".
+ */
+export async function lerCustosComOrigem(remote, userId) {
   if (!remote || !userId) return null;
   try {
     const { data, error } = await remote.from('real_docs').select('id,data').eq('user_id', userId).in('id', ['plan', 'fixed']);
     if (error || !Array.isArray(data)) return null;
     const doc = (id) => data.find((r) => r && r.id === id)?.data ?? null;
-    return custosDoReal({ plan: doc('plan'), fixed: doc('fixed') });
+    return { custos: custosDoReal({ plan: doc('plan'), fixed: doc('fixed') }), doPlano: new Set(custosDoReal({ plan: doc('plan') }).keys()) };
   } catch { return null; }
+}
+
+/* ---------- gravar o custo digitado na tarefa (R5) ---------- */
+
+const ehObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const carimbo = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+const ID_ITEM = /^[A-Za-z0-9_-]{1,40}$/;
+const DATA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const dataExiste = (k) => { if (typeof k !== 'string' || !DATA.test(k)) return false; const [y, m, d] = k.split('-').map(Number); return new Date(y, m, 0).getDate() >= d; };
+const SEM_TABELA = ['PGRST205', '42P01'];
+export const MAX_CUSTO = 9999999.99;
+
+/**
+ * Lê o que a pessoa digitou em "Custo planejado (R$)". Aceita "25", "25,5", "25.50", "1.234,56" e "R$ 25".
+ * Vazio ou zero = sem custo (v nulo, sem erro). Devolve { v, erro }: com erro, nada deve ser gravado.
+ */
+export function lerReais(texto) {
+  const t = String(texto ?? '').replace(/\s|R\$/gi, '');
+  if (t === '') return { v: null, erro: '' };
+  const erro = 'Use só números, como 25 ou 25,50.';
+  let n;
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(t)) n = t.replace(/\./g, '').replace(',', '.'); // 1.234,56
+  else if (/^\d+([.,]\d{1,2})?$/.test(t)) n = t.replace(',', '.');
+  else return { v: null, erro };
+  const v = Math.round(Number(n) * 100) / 100;
+  if (!Number.isFinite(v)) return { v: null, erro };
+  if (v > MAX_CUSTO) return { v: null, erro: 'Esse valor é alto demais para caber aqui.' };
+  return { v: v === 0 ? null : v, erro: '' };
+}
+
+/** Como o custo aparece dentro do campo: "25" ou "25,50" (sem "R$", que já está no nome do campo). */
+export const campoDeCusto = (v) => (dinheiro(v) == null ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
+
+/** Um pedido da fila serve? { v: número ou null (apagar), name, d, at }. */
+const pedidoOk = (p) => ehObj(p) && (p.v === null || dinheiro(p.v) != null) && Number.isFinite(p.at);
+/** Fila lida do aparelho: só o que tem id de tarefa e pedido no formato; o resto é ignorado. Nunca lança. */
+export function limparFila(f) {
+  const out = {};
+  if (!ehObj(f)) return out;
+  // Nome interno do JavaScript (__proto__, constructor...) nunca vira chave da fila.
+  for (const [id, p] of Object.entries(f)) if (idTarefa(id) != null && !(id in Object.prototype) && pedidoOk(p)) out[id] = { v: p.v === null ? null : dinheiro(p.v), name: typeof p.name === 'string' ? p.name.slice(0, 200) : '', d: dataExiste(p.d) ? p.d : null, at: p.at };
+  return out;
+}
+
+/**
+ * Custos como a tela deve mostrar: o que a conta diz, com os pedidos da fila por cima (o que a pessoa acabou de
+ * digitar). Cada custo ganha `de`: 'plan' (dá para mudar aqui enquanto estiver só planejado) ou 'fixed' (conta do Real).
+ */
+export function comFila(custos, fila, doPlano = null) {
+  const out = new Map();
+  for (const [id, c] of custos ?? []) out.set(id, { ...c, de: doPlano?.has(id) ? 'plan' : 'fixed' });
+  for (const [id, p] of Object.entries(limparFila(fila))) {
+    const tem = out.get(id);
+    if (tem && (tem.de === 'fixed' || tem.estado !== 'planejado')) continue; // conta do Real, lançado ou "não gastei": a fila não manda
+    if (p.v === null) out.delete(id); else out.set(id, { v: p.v, de: 'plan', estado: 'planejado', espera: true });
+  }
+  return out;
+}
+
+/**
+ * Aplica a fila de custos ao documento `plan` do Real e devolve { doc, mudou } (ou { torto: true } se o documento não
+ * tem o formato esperado: aí nada é gravado). Não altera `doc`. Regras:
+ * - Tarefa sem item: nasce { id, src: 'aranda', ref, name, d, v } (ref numérico quando o id da tarefa é número).
+ * - Tarefa com item em aberto: só o `v` muda (grupo, nome e o resto ficam). Mesmo valor: nada muda. Nunca cria outro.
+ * - Tarefa só com item já lançado (`entry`) ou "não gastei" (`skip`): nada muda, nem ao apagar.
+ * - Apagar: o item em aberto sai da lista e ganha marca em `del`, para não voltar pelo outro aparelho do Real.
+ * - Carimbos como os do Real (logic.js, stampDoc): `u` do item e do documento sobem; os outros campos ficam intactos.
+ * - Pedido sem data válida para um item novo é pulado (o Real recusaria o item).
+ */
+export function aplicarCustos(doc, fila, agora, novoId) {
+  if (doc != null && !ehObj(doc)) return { torto: true };
+  const base = doc ?? {};
+  if (base.items !== undefined && !Array.isArray(base.items)) return { torto: true };
+  if (base.del !== undefined && !ehObj(base.del)) return { torto: true };
+  const items = [...(base.items ?? [])], del = { ...(base.del ?? {}) };
+  let mudou = false;
+  for (const [id, p] of Object.entries(limparFila(fila))) {
+    const dele = items.filter((it) => ehObj(it) && it.src === 'aranda' && idTarefa(it.ref) === id);
+    const abertos = dele.filter((it) => (it.entry == null || it.entry === '') && it.skip !== true && typeof it.id === 'string' && ID_ITEM.test(it.id));
+    if (p.v === null) {
+      for (const it of abertos) { items.splice(items.indexOf(it), 1); del[it.id] = Math.max(agora, carimbo(it.u) + 1, carimbo(del[it.id])); mudou = true; }
+    } else if (abertos.length) {
+      const it = abertos[0];
+      if (it.v !== p.v) { items[items.indexOf(it)] = { ...it, v: p.v, u: Math.max(agora, carimbo(it.u) + 1) }; mudou = true; }
+    } else if (!dele.length && p.d) {
+      items.push({ id: novoId(), src: 'aranda', ref: /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : id, name: p.name, d: p.d, v: p.v, u: agora });
+      mudou = true;
+    }
+  }
+  if (!mudou) return { doc: base, mudou: false };
+  const out = { ...base, items, u: Math.max(agora, carimbo(base.u) + 1) };
+  if (Object.keys(del).length) out.del = del; else delete out.del;
+  return { doc: out, mudou: true };
+}
+
+const idNovo = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * Envia a fila ao Real: lê `plan`, aplica (aplicarCustos) e grava só se a conta ainda está como foi lida. Se alguém
+ * gravou no meio, lê de novo e repete (até 3 vezes); nunca grava por cima. Conta sem o documento (Real nunca aberto):
+ * cria. Nunca lança. Devolve { ok, motivo }: ok = a fila enviada pode sair do aparelho.
+ * motivo quando não deu: 'rede' | 'semreal' (a tabela não existe neste projeto) | 'torto' | 'disputa'.
+ */
+export async function enviarCustos(remote, userId, fila, { agora = () => Date.now(), novoId = idNovo } = {}) {
+  if (!remote || !userId) return { ok: false, motivo: 'rede' };
+  if (!Object.keys(limparFila(fila)).length) return { ok: true };
+  try {
+    for (let vez = 0; vez < 3; vez++) {
+      const lido = await remote.from('real_docs').select('data,updated_at').eq('user_id', userId).eq('id', 'plan').maybeSingle();
+      if (lido.error) return { ok: false, motivo: SEM_TABELA.includes(lido.error.code) ? 'semreal' : 'rede' };
+      const linha = lido.data ?? null;
+      if (linha && (!ehObj(linha) || typeof linha.updated_at !== 'string')) return { ok: false, motivo: 'torto' };
+      const r = aplicarCustos(linha ? linha.data : null, fila, agora(), novoId);
+      if (r.torto) return { ok: false, motivo: 'torto' };
+      if (!r.mudou) return { ok: true };
+      const updated_at = new Date(agora()).toISOString();
+      if (!linha) {
+        const { error } = await remote.from('real_docs').insert({ user_id: userId, id: 'plan', data: r.doc, updated_at });
+        if (!error) return { ok: true };
+        if (error.code !== '23505') return { ok: false, motivo: SEM_TABELA.includes(error.code) ? 'semreal' : 'rede' };
+      } else {
+        const { data, error } = await remote.from('real_docs').update({ data: r.doc, updated_at }).eq('user_id', userId).eq('id', 'plan').eq('updated_at', linha.updated_at).select('id');
+        if (error) return { ok: false, motivo: 'rede' };
+        if (Array.isArray(data) && data.length) return { ok: true };
+      }
+    }
+    return { ok: false, motivo: 'disputa' };
+  } catch { return { ok: false, motivo: 'rede' }; }
 }

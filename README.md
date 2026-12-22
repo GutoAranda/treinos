@@ -109,11 +109,18 @@ npm test
 Os três apps usam a mesma conta e o mesmo projeto Supabase, e serão publicados no mesmo endereço, cada um numa pasta.
 O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do Aranda:
 
-- **Custo planejado nas tarefas (só leitura).** A Rotina lê os documentos `plan` e `fixed` da tabela `real_docs` e mostra
-  o valor ao lado da tarefa que o Real criou ou marcou com custo (`web/src/data/real.js`, itens R1 e R2 do contrato: no
-  `plan`, o item com `src: "aranda"` e `ref` igual ao id da tarefa). O Aranda **nunca grava** em `real_docs`, a tabela
-  `todos` não muda e não há SQL novo. O valor fica só na memória. Se a tabela não existir, a rede cair ou a resposta
-  vier fora do formato, a Rotina aparece como sempre foi, sem aviso.
+- **Custo planejado nas tarefas.** A Rotina lê os documentos `plan` e `fixed` da tabela `real_docs` e mostra o valor ao
+  lado da tarefa que tem custo (`web/src/data/real.js`, itens R1 e R2 do contrato: no `plan`, o item com
+  `src: "aranda"` e `ref` igual ao id da tarefa). Se a tabela não existir, a rede cair ou a resposta vier fora do
+  formato, a Rotina aparece como sempre foi, sem aviso. A tabela `todos` não muda e não há SQL novo.
+- **Custo digitado na tarefa (item R5 do contrato).** Na tela Tarefas, ao criar ("+ Custo planejado") ou ao tocar numa
+  tarefa, há o campo opcional "Custo planejado (R$)". É a única coisa que o Aranda grava em `real_docs`: o item da
+  tarefa no documento `plan` (cria, muda o valor ou apaga; nunca duplica, nunca toca em custo já lançado, em "não
+  gastei" nem em conta fixa do Real). O valor aparece na hora e fica numa fila no aparelho (`<conta>:custos`) até chegar
+  ao Real: depende de rede e de as tarefas já terem sido enviadas. A gravação lê o documento, acerta só o item, carimba
+  como o Real carimba e confere `updated_at`; se alguém gravou no meio, lê de novo (`aplicarCustos` e `enviarCustos`).
+  Roteiro de conferência e capturas: `node scripts/custo-na-rotina.cjs depois` (banco de mentira; nada foi conferido na
+  conta de verdade).
 - **Atalhos para o Real e o Manga.** As pastas vêm de `web/.env` (`VITE_REAL_BASE=/real/`, `VITE_MANGA_BASE=/manga/`; o
   Aranda fica em `/treinos/`) e são lidas só em `web/src/irmaos.js`. Variável vazia: nenhum atalho ou link é desenhado.
   Só vale caminho absoluto no mesmo site (`/pasta/`). Onde aparecem: no PC, na barra lateral, abaixo das abas; no

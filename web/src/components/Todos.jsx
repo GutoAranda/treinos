@@ -6,8 +6,8 @@ import SortList, { moved } from './Reorder.jsx';
 import { fitBlock, fromHhmm, hhmm, nextFreeSlot } from '../data/plan.js';
 import Icon from './Icon.jsx';
 import { DEFAULT_REMIND } from '../data/logic.js';
-import { fraseDoCusto, reais } from '../data/real.js';
-import { LINK_REAL, useCustos } from '../real.js';
+import { campoDeCusto, fraseDoCusto, lerReais, reais } from '../data/real.js';
+import { LINK_REAL, definirCusto, esquecerCusto, useCustos } from '../real.js';
 
 // Tarefas: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
 // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem na virada do dia.
@@ -35,7 +35,11 @@ export function useTodos() {
     doneToday: all.filter((t) => t.done),
     /** Abertas guardadas para depois de hoje. */
     later: all.filter((t) => !t.done && t.date > today),
-    add: (text, forTomorrow = false) => run(() => api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } })),
+    /** Cria a tarefa; com `custo` (em reais), o custo planejado vai junto para o Real (ver real.js). */
+    add: (text, forTomorrow = false, custo = null) => run(async () => {
+      const made = await api('/todos', { method: 'POST', body: { text, date: forTomorrow ? tomorrow : today } });
+      if (custo != null && made?.id != null) await definirCusto(made, custo);
+    }),
     /** Cria a tarefa numa data qualquer (hoje ou depois). */
     addOn: (text, date) => run(() => api('/todos', { method: 'POST', body: { text, date: date < today ? today : date } })),
     /** Cria (ou leva) uma tarefa para um dia, já com horário na agenda (ou sem, se start for nulo). */
@@ -53,7 +57,7 @@ export function useTodos() {
       if (block) await savePrefs({ todo_plan: { ...prefs.todo_plan, [t.id]: { ...block, date } } });
     }),
     toggle: (t) => run(() => api(`/todos/${t.id}`, { method: 'PUT', body: { done: !t.done } })),
-    remove: (t) => run(() => api(`/todos/${t.id}`, { method: 'DELETE' })),
+    remove: (t) => run(async () => { await api(`/todos/${t.id}`, { method: 'DELETE' }); await esquecerCusto(t); }),
     isStar: (t) => stars.has(t.id),
     recurring: prefs?.todo_recurring ?? [],
     plan: prefs?.todo_plan ?? {},
@@ -89,19 +93,35 @@ export function useTodos() {
   };
 }
 
-/** Campo de uma linha para acrescentar uma tarefa; Enter confirma. */
-export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = false }) {
+/**
+ * Campo de uma linha para acrescentar uma tarefa; Enter confirma.
+ * Com `withCost`, um botão discreto abre o campo opcional "Custo planejado (R$)"; o valor segue em onAdd(text, custo).
+ */
+export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = false, withCost = false }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [costOpen, setCostOpen] = useState(false);
+  const [cost, setCost] = useState('');
+  const [costError, setCostError] = useState('');
   const submit = async (e) => {
     e.preventDefault();
     if (!text.trim()) return;
-    try { await onAdd(text); setText(''); setError(''); } catch (x) { setError(x.message); }
+    const lido = costOpen ? lerReais(cost) : { v: null, erro: '' };
+    if (lido.erro) { setCostError(lido.erro); return; }
+    try { await onAdd(text, lido.v); setText(''); setError(''); setCost(''); setCostError(''); setCostOpen(false); } catch (x) { setError(x.message); }
   };
   return (
     <form className="todo-add" onSubmit={submit}>
       <input type="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={placeholder} aria-label="Nova tarefa" autoFocus={autoFocus} enterKeyHint="done" />
       <button className="btn" type="submit" disabled={!text.trim()}>Adicionar</button>
+      {withCost && !costOpen && <button type="button" className="cost-open" onClick={() => setCostOpen(true)}>+ Custo planejado</button>}
+      {withCost && costOpen && (
+        <label className="field cost-field">Custo planejado (R$)
+          <input className="cost-input" type="text" inputMode="decimal" autoComplete="off" maxLength={14} placeholder="Opcional" value={cost} autoFocus
+            onChange={(e) => { setCost(e.target.value); setCostError(''); }} aria-invalid={costError ? 'true' : undefined} />
+          {costError ? <span className="cost-hint error small" role="alert">{costError}</span> : <span className="cost-hint muted small">O Real reserva esse valor na semana da tarefa.</span>}
+        </label>
+      )}
       {error && <p className="error small" role="alert">{error}</p>}
     </form>
   );
@@ -226,6 +246,37 @@ export const repeatLabel = (rule) => (!rule ? '' : rule.freq === 'biweekly' ? `a
 const REMIND = [[null, 'Sem lembrete'], [0, 'Na hora'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes']];
 
 /**
+ * Campo "Custo planejado (R$)" da folha da tarefa. Opcional; grava ao sair do campo (como o texto da tarefa).
+ * Vazio apaga o custo. O valor vale na tela na hora e segue para o Real quando houver conexão (real.js).
+ */
+function CostField({ todo, cost }) {
+  const atual = cost ? campoDeCusto(cost.v) : '';
+  const [txt, setTxt] = useState(atual);
+  const [erro, setErro] = useState('');
+  const visto = useRef(atual);
+  // O custo mudou por fora (chegou do Real) e a pessoa não está no meio de uma digitação diferente: o campo acompanha.
+  if (visto.current !== atual) { if (txt === visto.current) setTxt(atual); visto.current = atual; }
+  const salvar = () => {
+    const lido = lerReais(txt);
+    if (lido.erro) { setErro(lido.erro); return; }
+    setErro('');
+    if (lido.v === (cost?.v ?? null)) { setTxt(atual); return; }
+    setTxt(campoDeCusto(lido.v));
+    definirCusto(todo, lido.v);
+  };
+  const dica = erro || (!cost ? 'Opcional. O Real reserva esse valor na semana da tarefa.'
+    : cost.espera ? `${reais(cost.v)} anotados. Vão para o Real assim que der.`
+      : `${reais(cost.v)} reservados no Real para esta tarefa.`);
+  return (
+    <label className="field cost-field">Custo planejado (R$)
+      <input className="cost-input" type="text" inputMode="decimal" autoComplete="off" maxLength={14} placeholder="Opcional" value={txt}
+        onChange={(e) => { setTxt(e.target.value); setErro(''); }} onBlur={salvar} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} aria-invalid={erro ? 'true' : undefined} />
+      <span className={`cost-hint small ${erro ? 'error' : 'muted'}`} role={erro ? 'alert' : undefined}>{dica}{!erro && cost && !cost.espera && LINK_REAL ? <> <a href={LINK_REAL}>Abrir no Real</a></> : null}</span>
+    </label>
+  );
+}
+
+/**
  * Detalhes de uma tarefa: texto, prioridade, horário e repetição.
  * A repetição é do próprio item: depois de concluída, ela volta sozinha no próximo dia marcado.
  */
@@ -234,6 +285,7 @@ export function TodoSheet({ todo, todos, onClose }) {
   const block = todos.plan[todo.id] ?? null;
   const [text, setText] = useState(todo.text);
   const cost = useCustos()(todo);
+  const editavel = !todo.done && (!cost || (cost.de === 'plan' && cost.estado === 'planejado'));
   const kind = repeatKind(rule);
   const timed = (patch) => (block ? { start: block.start, dur: block.dur, remind: block.remind ?? null, ...patch } : {});
   const todayKey = dateKey(new Date());
@@ -266,13 +318,15 @@ export function TodoSheet({ todo, todos, onClose }) {
           </label>
         )}
 
-        {/* Custo que o Real planejou para esta tarefa: só leitura; muda-se por lá. */}
-        {cost && (
-          <div className="sheet-row">
-            <span className="grow"><b className="tabnum">{reais(cost.v)}</b><span className="muted small">{fraseDoCusto(cost)}{LINK_REAL ? '' : ' Para mudar, abra o Real.'}</span></span>
-            {LINK_REAL && <a className="btn sm" href={LINK_REAL} aria-label="Abrir o Real na tela Semana">Abrir no Real</a>}
-          </div>
-        )}
+        {/* Custo: a pessoa define aqui enquanto está só planejado. Conta do Real, custo já lançado ou "não gastei": só leitura; muda-se por lá. */}
+        {editavel
+          ? <CostField todo={todo} cost={cost} />
+          : cost && (
+            <div className="sheet-row">
+              <span className="grow"><b className="tabnum">{reais(cost.v)}</b><span className="muted small">{fraseDoCusto(cost)}{LINK_REAL ? '' : ' Para mudar, abra o Real.'}</span></span>
+              {LINK_REAL && <a className="btn sm" href={LINK_REAL} aria-label="Abrir o Real na tela Semana">Abrir no Real</a>}
+            </div>
+          )}
 
         <div className="sheet-row">
           <span className="grow"><b>Prioridade</b><span className="muted small">Fica no topo da lista.</span></span>
@@ -386,7 +440,7 @@ export function TodosToday({ page = false }) {
         <SortList items={todos.open} keyOf={(t) => t.id} label="tarefa" className="todo-sort" onMove={(from, to) => todos.move(todos.open, from, to)}
           renderItem={(t, i, handle) => row(t, todos.open.length > 1 ? handle : null)} />
         <TodoList items={todos.doneToday} onToggle={todos.toggle} costOf={costOf} />
-        <TodoAdd onAdd={(text) => todos.add(text)} placeholder="Acrescentar para hoje…" />
+        <TodoAdd withCost onAdd={(text, custo) => todos.add(text, false, custo)} placeholder="Acrescentar para hoje…" />
         {todos.open.length > 0 && <p className="muted small">Toque em uma tarefa para dar horário, lembrete, prioridade ou fazê-la repetir.</p>}
       </div>
       {todos.later.length > 0 && (

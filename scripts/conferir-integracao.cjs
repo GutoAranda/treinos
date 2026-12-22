@@ -10,7 +10,7 @@
 //
 // Prova: (1) sem configuração e sem real_docs, a Rotina é igual à do `main`, elemento por elemento; (2) com custo no Real,
 // o valor aparece ao lado da tarefa certa, na folha e na agenda; (3) real_docs ausente, rede caída ou resposta torta:
-// nenhum custo, nenhum aviso, nenhum erro; (4) o Aranda nunca grava em real_docs; (5) os atalhos só existem com a pasta
+// nenhum custo, nenhum aviso, nenhum erro; (4) sem a pessoa digitar um custo, o Aranda não grava em real_docs (a gravação do custo é do roteiro custo-na-rotina.cjs); (5) os atalhos só existem com a pasta
 // configurada; (6) a política de conteúdo não barra nada; (7) nada passa da largura da tela; contraste e área de toque.
 const { chromium } = require('playwright');
 const assert = require('assert');

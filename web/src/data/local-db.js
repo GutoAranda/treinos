@@ -200,8 +200,10 @@ function replay(tables, outbox) {
   }
 }
 
-const copyUsers = (keys) => { const users = new Set(); for (const k of keys ?? []) { const m = typeof k === 'string' ? /^([^:]+):(?:t:.+|outbox|meta)$/.exec(k) : null; if (m) users.add(m[1]); } return users; };
+const copyUsers = (keys) => { const users = new Set(); for (const k of keys ?? []) { const m = typeof k === 'string' ? /^([^:]+):(?:t:.+|outbox|meta|custos)$/.exec(k) : null; if (m) users.add(m[1]); } return users; };
 const idleOutbox = (outbox) => outbox == null || (Array.isArray(outbox) && outbox.length === 0);
+/** Fila de custos por enviar ao Real (`<conta>:custos`, ver real.js): vazia ou ausente = não deve nada. Formato estranho conta como pendência. */
+const idleCosts = (c) => c == null || (typeof c === 'object' && !Array.isArray(c) && Object.keys(c).length === 0);
 /** Quando a espera de uma cópia começou: a data gravada nela (se for possível), senão agora. Reler não renova. */
 const waitStart = (meta, now) => (meta && meta.wait && Number.isFinite(meta.at) && meta.at > 0 && meta.at <= now ? meta.at : now);
 
@@ -215,6 +217,8 @@ const waitStart = (meta, now) => (meta && meta.wait && Number.isFinite(meta.at) 
  *   medicações, medidas...) saem do aparelho; ficam só a fila de envio, sob o id da conta (o prefixo da chave), e a
  *   data em que a espera começou (`meta.wait`, `meta.at`). A fila carrega as linhas que faltam enviar, e só elas.
  * - Passados COPY_WAIT_DAYS dias de espera, a cópia enxuta é apagada com a fila (`expired`): a alteração se perde.
+ * - Custo de tarefa por enviar ao Real (`<conta>:custos`) conta como fila de envio: a cópia fica enxuta, com a fila de
+ *   custos, pelo mesmo prazo.
  * - Fila em formato estranho conta como pendência (fica, enxuta e com prazo). Se não der para LER a fila, a cópia fica
  *   como está: sem ler, não dá para saber se deve algo.
  * Fotos de progresso (chaves "fotos:…") não passam por aqui: só existem no aparelho e apagar seria perder.
@@ -225,10 +229,12 @@ export async function dropIdleCopies(kv, keepUserId = null, now = Date.now()) {
   try { keys = await kv.keys(); } catch { return { ...out, failed: true }; }
   for (const user of copyUsers(keys)) {
     if (keepUserId != null && user === String(keepUserId)) continue;
-    let outbox, meta;
-    try { [outbox, meta] = await kv.getMany([`${user}:outbox`, `${user}:meta`]); } catch { out.kept.push(user); continue; }
-    const at = waitStart(meta, now), expired = !idleOutbox(outbox) && now - at > COPY_WAIT_DAYS * 864e5;
-    if (idleOutbox(outbox) || expired) {
+    let outbox, meta, custos;
+    try { [outbox, meta, custos] = await kv.getMany([`${user}:outbox`, `${user}:meta`, `${user}:custos`]); } catch { out.kept.push(user); continue; }
+    // Custo de tarefa digitado e ainda não enviado ao Real também é alteração por enviar: segue a mesma regra da fila.
+    const idle = idleOutbox(outbox) && idleCosts(custos);
+    const at = waitStart(meta, now), expired = !idle && now - at > COPY_WAIT_DAYS * 864e5;
+    if (idle || expired) {
       try { await kv.removePrefix(`${user}:`); out.dropped.push(user); if (expired) (out.expired ??= []).push(user); } catch { out.kept.push(user); }
       continue;
     }
@@ -249,8 +255,8 @@ export async function waitingCopies(kv, now = Date.now()) {
   let first = null;
   try {
     for (const user of copyUsers(await kv.keys())) {
-      const [outbox, meta] = await kv.getMany([`${user}:outbox`, `${user}:meta`]);
-      if (!meta?.wait || idleOutbox(outbox)) continue;
+      const [outbox, meta, custos] = await kv.getMany([`${user}:outbox`, `${user}:meta`, `${user}:custos`]);
+      if (!meta?.wait || (idleOutbox(outbox) && idleCosts(custos))) continue;
       const at = waitStart(meta, now); if (now - at > COPY_WAIT_DAYS * 864e5) continue;
       first = first == null ? at : Math.min(first, at);
     }

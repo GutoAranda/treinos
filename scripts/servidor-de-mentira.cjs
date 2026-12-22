@@ -29,6 +29,7 @@ function dadosFicticios(uid = 'u-a') {
  * Devolve o tratador de rotas. `contas`: { uid: { tabela: linhas } }. Opções mutáveis em `estado`:
  *   semReal: 'tabela' (real_docs não existe: 404 PGRST205) | 'rede' (cai) | 'torto' (resposta sem sentido) | null
  *   semEnvio: true = toda gravação falha como rede caída
+ *   disputa: N = as próximas N gravações condicionais em real_docs não acham a linha (alguém gravou no meio)
  */
 function servidor(contas, estado = {}) {
   estado.pedidos = []; estado.gravados = [];
@@ -47,11 +48,19 @@ function servidor(contas, estado = {}) {
     const tabela = url.pathname.replace('/rest/v1/', '');
     estado.pedidos.push(`${req.method()} ${tabela}${url.search}`);
     if (tabela === 'real_docs') {
-      if (req.method() !== 'GET') { estado.gravados.push(`${req.method()} real_docs`); return json(403, { message: 'o Aranda não grava no Real' }); }
       if (estado.semReal === 'tabela') return json(404, { code: 'PGRST205', message: "Could not find the table 'public.real_docs' in the schema cache" });
       if (estado.semReal === 'rede') return route.abort('internetdisconnected');
       if (estado.semReal === 'torto') return json(200, [{ id: 'plan', data: { items: 'isto não é uma lista' } }, { id: 'fixed', data: 7 }, null]);
-      return json(200, contas[uid].real_docs || []);
+      // Como o PostgREST: filtros id=eq.X, id=in.(a,b), updated_at=eq.T; um objeto só quando quem pede aceita só um.
+      const docs = (contas[uid].real_docs ||= []), f = (k) => url.searchParams.get(k);
+      const casa = (d) => (!f('id') || (f('id').startsWith('eq.') ? d.id === f('id').slice(3) : f('id').slice(4, -1).split(',').includes(d.id))) && (!f('updated_at') || d.updated_at === f('updated_at').slice(3)) && (!f('user_id') || f('user_id') === `eq.${uid}`);
+      if (req.method() === 'GET') { const achados = docs.filter(casa); return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? (achados.length === 1 ? json(200, achados[0]) : json(406, { code: 'PGRST116', message: 'x' })) : json(200, achados); }
+      // Gravação (o custo de uma tarefa, a partir da ordem C6): só o plano, e só se a conta ainda está como foi lida.
+      if (estado.semEnvio) return route.abort('internetdisconnected');
+      const corpo = req.postDataJSON(); estado.gravados.push(`${req.method()} real_docs`);
+      if (req.method() === 'POST') { if (docs.some((d) => d.id === corpo.id)) return json(409, { code: '23505', message: 'duplicate key' }); docs.push({ ...corpo, user_id: uid }); return json(201, []); }
+      if (req.method() === 'PATCH') { const alvo = docs.filter(casa); if (estado.disputa > 0) { estado.disputa -= 1; return json(200, []); } alvo.forEach((d) => Object.assign(d, corpo)); return json(200, alvo.map((d) => ({ id: d.id }))); }
+      return json(405, { message: 'o Aranda só lê e acerta o plano' });
     }
     if (req.method() === 'GET') return json(200, contas[uid][tabela] || []);
     if (estado.semEnvio) return route.abort('internetdisconnected');

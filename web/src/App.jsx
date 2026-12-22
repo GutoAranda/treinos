@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, dropOtherCopies, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
-import { carregarCustos } from './real.js';
+import { carregarCustos, custosNaFila, enviarFilaDeCustos } from './real.js';
 import { irmaos } from './irmaos.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
@@ -108,8 +108,10 @@ export default function App() {
     window.addEventListener('offline', net);
     document.addEventListener('visibilitychange', visible);
     syncNow();
-    // Custos planejados no Real (só leitura): junto com a sincronização, e em silêncio se não der.
-    const costs = () => { if (document.visibilityState === 'visible' && navigator.onLine) carregarCustos(userId); };
+    // Custos planejados no Real: junto com a sincronização, e em silêncio se não der. Sem rede também roda: é quando
+    // a fila de custos guardada no aparelho volta para a tela. Depois de cada sincronização, a fila tenta seguir.
+    const costs = () => { if (document.visibilityState === 'visible') carregarCustos(userId); };
+    window.addEventListener('treinos:sync', enviarFilaDeCustos);
     window.addEventListener('online', costs);
     document.addEventListener('visibilitychange', costs);
     costs();
@@ -125,6 +127,7 @@ export default function App() {
       window.removeEventListener('offline', net);
       document.removeEventListener('visibilitychange', visible);
       clearInterval(id);
+      window.removeEventListener('treinos:sync', enviarFilaDeCustos);
       window.removeEventListener('online', costs);
       document.removeEventListener('visibilitychange', costs);
     };
@@ -163,7 +166,9 @@ export default function App() {
   if (userId === undefined) return null;
   if (!userId) return <Login />;
   const logout = async () => {
-    const { pending } = await syncNow();
+    // Custo de tarefa ainda na fila para o Real também é alteração só deste aparelho: tenta enviar e conta no aviso.
+    const enviadas = await syncNow(); await enviarFilaDeCustos();
+    const pending = enviadas.pending + custosNaFila();
     if (pending && !await ask(`Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
     setActive(null);
     await wipeLocal();

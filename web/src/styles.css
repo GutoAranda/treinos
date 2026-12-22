@@ -1275,6 +1275,16 @@ body:has(.shell.focus) { background: #3C4047; }
 /* No escuro, nem o ouro nem o verde chegam a 4,5:1 sobre o fundo suave: o texto usa a cor de texto, como em .tag.gold. */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cost-tag, :root:not([data-theme="light"]) .cost-tag.ok { color: var(--text); } }
 :root[data-theme="dark"] .cost-tag, :root[data-theme="dark"] .cost-tag.ok { color: var(--text); }
+/* Custo planejado digitado na tarefa: botão discreto que abre o campo (ao criar) e campo da folha (ao editar). */
+.cost-open { flex-basis: 100%; align-self: flex-start; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--muted); font: 500 0.875rem var(--body, inherit); text-align: left; cursor: pointer; }
+.cost-open:hover, .cost-open:focus-visible { color: var(--text); text-decoration: underline; }
+.todo-add .cost-field { flex-basis: 100%; }
+.cost-field .cost-input { font-variant-numeric: tabular-nums; }
+.todo-add .cost-field .cost-input { flex: none; max-width: 220px; }
+.cost-field .cost-hint { font-weight: 400; font-size: 0.875rem; }
+.cost-field .cost-hint.muted { color: var(--muted); }
+.cost-field .cost-hint.error { color: var(--danger, var(--error, #b3261e)); }
+.cost-field .cost-hint a { color: inherit; text-decoration: underline; }
 .agenda-past { display: flex; flex-direction: column; gap: 8px; }
 .chip.done { background: var(--accent-soft); color: var(--accent-strong); cursor: default; }
 .btn .time-ico { width: 16px; height: 16px; margin-right: 6px; }
