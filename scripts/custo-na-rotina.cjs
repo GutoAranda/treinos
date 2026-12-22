@@ -61,7 +61,14 @@ const medir = (sel) => {
     const foto = async (page, nome, full = true) => {
       assert.equal(await page.locator('.toast').count(), 0, `${nome}: mensagem temporária por cima da captura`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${nome}: algo passa da largura da tela`);
-      await page.screenshot({ path: path.join(SHOTS, `${FASE}-${nome}.png`), fullPage: full }); feitas.push(`${FASE}-${nome}.png`);
+      // No celular a captura tem a altura do aparelho: a de página inteira deixa a barra de baixo no meio da imagem, coisa que ninguém vê.
+      const cel = page.viewportSize().width < 760;
+      if (cel && full) { // o assunto (o formulário aberto ou a tarefa com custo) fica à vista, livre da barra; sem ele, o alto da tela
+        const alvo = page.locator(/criar/.test(nome) ? '.todo-add' : '.todo-row:has(.cost-tag)').last();
+        if (await alvo.count()) { await alvo.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(150); } else await page.evaluate(() => scrollTo(0, 0));
+      }
+      await page.screenshot({ path: path.join(SHOTS, `${FASE}-${nome}.png`), fullPage: full && !cel }); feitas.push(`${FASE}-${nome}.png`);
+      if (cel && full) await page.evaluate(() => scrollTo(0, 0)); // a próxima captura parte do alto da tela
     };
     const abrirFolha = async (page, texto) => { await page.click(`button[aria-label="Detalhes de ${texto}"]`); await page.waitForSelector('.modal'); await page.waitForTimeout(250); };
     const fechar = async (page) => { await page.click('.modal button[aria-label="Fechar"]'); await page.waitForSelector('.modal', { state: 'detached' }); };
