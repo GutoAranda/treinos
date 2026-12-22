@@ -183,6 +183,31 @@ export function createLocalDb({ kv, remote, userId, onData = () => {}, onQueue =
   };
 }
 
+/**
+ * Cópias de OUTRAS contas guardadas neste aparelho: apaga as que não têm nada por enviar.
+ * Serve para quando a sessão acaba por fora do botão Sair (outra aba, ou o Real ou o Manga no mesmo endereço)
+ * ou quando outra conta entra: dado de saúde não fica legível no aparelho à toa.
+ * - `keepUserId`: a conta que está entrando (a cópia dela não é tocada); nulo = ninguém entrou.
+ * - Cópia com fila de envio (inclusive item estacionado) FICA, esperando a mesma conta voltar.
+ * - Se não der para ler a fila, ou ela vier num formato estranho, a cópia FICA: na dúvida, não apaga.
+ * Fotos de progresso (chaves "fotos:…") não passam por aqui: só existem no aparelho e apagar seria perder.
+ */
+export async function dropIdleCopies(kv, keepUserId = null) {
+  const out = { dropped: [], kept: [] };
+  let keys;
+  try { keys = await kv.keys(); } catch { return { ...out, failed: true }; }
+  const users = new Set();
+  for (const k of keys ?? []) { const m = typeof k === 'string' ? /^([^:]+):(?:t:.+|outbox|meta)$/.exec(k) : null; if (m) users.add(m[1]); }
+  for (const user of users) {
+    if (keepUserId != null && user === String(keepUserId)) continue;
+    let idle = false;
+    try { const [outbox] = await kv.getMany([`${user}:outbox`]); idle = outbox == null || (Array.isArray(outbox) && outbox.length === 0); } catch { idle = false; }
+    if (!idle) { out.kept.push(user); continue; }
+    try { await kv.removePrefix(`${user}:`); out.dropped.push(user); } catch { out.kept.push(user); }
+  }
+  return out;
+}
+
 /** Armazenamento chave-valor em memória (testes, ou navegador sem IndexedDB). */
 export function memoryKv() {
   const map = new Map();
@@ -190,5 +215,6 @@ export function memoryKv() {
     getMany: async (keys) => keys.map((k) => (map.has(k) ? structuredClone(map.get(k)) : undefined)),
     setMany: async (entries) => { entries.forEach(([k, v]) => map.set(k, structuredClone(v))); },
     removePrefix: async (p) => { [...map.keys()].filter((k) => k.startsWith(p)).forEach((k) => map.delete(k)); },
+    keys: async () => [...map.keys()],
   };
 }

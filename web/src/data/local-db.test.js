@@ -249,3 +249,78 @@ test('mais de mil registros: a réplica baixa todas as páginas', async () => {
   await a.local.sync();
   assert.equal(a.local.db.tables.habit_logs.length, 2300);
 });
+
+// ---------- Cópias de outras contas no aparelho ----------
+// Dados fictícios. A regra: só some a cópia de outra conta que não tem nada por enviar.
+import { dropIdleCopies } from './local-db.js';
+
+async function copiaDe(kv, userId, { pendente = false } = {}) {
+  const remote = createFakeDb({ mood_entries: [{ id: 1, user_id: userId, date: '2026-01-01', mood: 3 }] });
+  const local = createLocalDb({ kv, remote, userId });
+  await local.init();
+  await local.sync();
+  if (pendente) { remote.state.offline = true; await local.db.from('todos').insert({ text: 'tarefa fictícia não enviada', date: '2026-01-02', done: false }); await local.sync(); }
+  await local.flush();
+  return local;
+}
+const donos = async (kv) => [...new Set((await kv.keys()).map((k) => k.split(':')[0]))].sort();
+
+test('abrir sem sessão: a cópia sem nada por enviar some; a que tem fila fica inteira', async () => {
+  const kv = memoryKv();
+  await copiaDe(kv, 'conta-a');
+  const b = await copiaDe(kv, 'conta-b', { pendente: true });
+  assert.equal(b.status().pending, 1);
+  await kv.setMany([['fotos:conta-a:indice', [{ id: 1, date: '2026-01-01' }]], ['fotos:conta-a:f:1', 'data:fictício']]);
+  const r = await dropIdleCopies(kv, null);
+  assert.deepEqual(r, { dropped: ['conta-a'], kept: ['conta-b'] });
+  assert.deepEqual(await donos(kv), ['conta-b', 'fotos'], 'fotos (só existem no aparelho) não são apagadas');
+  // A conta B volta: a alteração que estava na fila continua lá e é enviada.
+  const remote = createFakeDb({});
+  const again = createLocalDb({ kv, remote, userId: 'conta-b' });
+  await again.init();
+  assert.equal(again.status().pending, 1);
+  await again.sync();
+  assert.equal(again.status().pending, 0);
+  assert.equal((await remote.from('todos').select('*')).data[0].text, 'tarefa fictícia não enviada');
+});
+
+test('outra conta entra: a cópia de quem entrou não é tocada; a da conta anterior some se não deve nada', async () => {
+  const kv = memoryKv();
+  await copiaDe(kv, 'conta-a');
+  await copiaDe(kv, 'conta-b');
+  await copiaDe(kv, 'conta-c', { pendente: true });
+  const r = await dropIdleCopies(kv, 'conta-b');
+  assert.deepEqual(r, { dropped: ['conta-a'], kept: ['conta-c'] });
+  assert.deepEqual(await donos(kv), ['conta-b', 'conta-c']);
+  const b = createLocalDb({ kv, remote: createFakeDb({}), userId: 'conta-b' });
+  assert.equal((await b.init()).hydrated, true, 'a cópia de quem entrou segue pronta para uso sem rede');
+});
+
+test('item estacionado (tabela que ainda não existe no servidor) conta como pendência', async () => {
+  const kv = memoryKv();
+  await kv.setMany([['conta-a:t:todos', [{ id: 1, text: 'x' }]], ['conta-a:outbox', [{ table: 'todos', type: 'upsert', key: { id: 1 }, row: { id: 1 }, parked: true }]], ['conta-a:meta', { pulledAt: 1 }]]);
+  assert.deepEqual(await dropIdleCopies(kv, null), { dropped: [], kept: ['conta-a'] });
+});
+
+test('na dúvida, não apaga: fila ilegível, fila em formato estranho ou falha ao listar', async () => {
+  const kv = memoryKv();
+  await kv.setMany([['conta-a:t:todos', [{ id: 1 }]], ['conta-a:outbox', 'isto não é uma fila'], ['conta-b:t:todos', [{ id: 2 }]], ['conta-b:outbox', []]]);
+  const quebrado = { ...kv, getMany: async (keys) => { if (keys[0].startsWith('conta-b')) throw new Error('leitura falhou'); return kv.getMany(keys); } };
+  assert.deepEqual(await dropIdleCopies(quebrado, null), { dropped: [], kept: ['conta-a', 'conta-b'] });
+  assert.equal((await kv.keys()).length, 4);
+  assert.deepEqual(await dropIdleCopies({ ...kv, keys: async () => { throw new Error('sem acesso'); } }, null), { dropped: [], kept: [], failed: true });
+  // Se apagar falhar, a conta aparece como mantida (nada pela metade é dado como limpo).
+  assert.deepEqual(await dropIdleCopies({ ...kv, removePrefix: async () => { throw new Error('não deu'); } }, null), { dropped: [], kept: ['conta-a', 'conta-b'] });
+  // Aparelho sem nada guardado, e chaves que não são de réplica (preferências soltas): nada acontece.
+  assert.deepEqual(await dropIdleCopies(memoryKv(), null), { dropped: [], kept: [] });
+  const outro = memoryKv(); await outro.setMany([['solta', 1], ['fotos:local:indice', []]]);
+  assert.deepEqual(await dropIdleCopies(outro, null), { dropped: [], kept: [] });
+  assert.equal((await outro.keys()).length, 2);
+});
+
+test('cópia sem fila gravada (só tabelas) não deve nada: some', async () => {
+  const kv = memoryKv();
+  await kv.setMany([['conta-a:t:todos', [{ id: 1 }]], ['conta-a:meta', { pulledAt: 1 }]]);
+  assert.deepEqual(await dropIdleCopies(kv, null), { dropped: ['conta-a'], kept: [] });
+  assert.deepEqual(await kv.keys(), []);
+});

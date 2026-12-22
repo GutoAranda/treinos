@@ -103,3 +103,28 @@ npm test
   `local-db.js` (réplica no aparelho, fila de envio e sincronização) e `memory-db.js` (motor de consultas em memória).
 - `web/src/pages/`, `web/src/components/` — telas e componentes.
 - `supabase/functions/notify/` — função de notificações: regras (`logic.js`), execução (`run.js`) e envio Web Push (`webpush.js`).
+
+## Integração com o Real e o Manga (mesmo endereço)
+
+Os três apps usam a mesma conta e o mesmo projeto Supabase, e serão publicados no mesmo endereço, cada um numa pasta.
+O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do Aranda:
+
+- **Custo planejado nas tarefas (só leitura).** A Rotina lê os documentos `plan` e `fixed` da tabela `real_docs` e mostra
+  o valor ao lado da tarefa que o Real criou ou marcou com custo (`web/src/data/real.js`, itens R1 e R2 do contrato: no
+  `plan`, o item com `src: "aranda"` e `ref` igual ao id da tarefa). O Aranda **nunca grava** em `real_docs`, a tabela
+  `todos` não muda e não há SQL novo. O valor fica só na memória. Se a tabela não existir, a rede cair ou a resposta
+  vier fora do formato, a Rotina aparece como sempre foi, sem aviso.
+- **Atalhos para o Real e o Manga.** As pastas vêm de `web/.env` (`VITE_REAL_BASE`, `VITE_MANGA_BASE`), vazias por
+  padrão: enquanto estiverem vazias, nenhum atalho ou link é desenhado (`web/src/irmaos.js`). Só vale caminho absoluto no
+  mesmo site (`/pasta/`).
+- **Cada app limpa só o que é dele.** O guardião de arquivos (`web/public/sw.js`) só apaga caches com o prefixo
+  `aranda-`. Ao abrir sem sessão, ou com outra conta, a réplica de outra conta no aparelho (IndexedDB `treinos`) é
+  apagada **se não tiver nada por enviar**; com alteração não enviada ela fica, esperando a mesma conta
+  (`dropIdleCopies` em `web/src/data/local-db.js`). O Aranda não toca em `real:v1` nem em `manga:v1`. As fotos de
+  progresso só existem no aparelho e não são apagadas.
+- **Política de conteúdo (CSP).** Entra no build (`web/src/csp.js`, usado pelo `vite.config.js`): script só do próprio
+  site, rede só para o site e o projeto Supabase. Em desenvolvimento (`npm run dev`) não há política.
+
+Roteiros de conferência no navegador, com dados fictícios e Supabase de mentira (precisam do Playwright, que não é
+dependência deste repositório): `scripts/conferir-integracao.cjs`, `scripts/troca-de-conta.cjs`,
+`scripts/abre-sem-rede.cjs`. Nada disto foi conferido na conta de verdade.

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
+import { api, dropOtherCopies, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
+import { carregarCustos } from './real.js';
+import { irmaos } from './irmaos.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
 import Login, { Setup } from './pages/Login.jsx';
@@ -25,6 +27,9 @@ const ICONS = {
   treino: <><rect x="4.5" y="7" width="3.5" height="10" rx="1.2" /><rect x="16" y="7" width="3.5" height="10" rx="1.2" /><path d="M2.5 10v4M21.5 10v4M8 12h8" /></>,
   mente: <><path d="M14.5 20v-3h2a1.6 1.6 0 0 0 1.6-1.6v-2.3l1.5-.6-1.6-3C17.4 6.3 15.1 4 12 4 8.1 4 5 7 5 10.8c0 2.3 1.1 4 2.6 5.1V20" /><path d="M8.6 11.2q1.4-1.6 2.8 0t2.8 0" /></>,
   rotina: <><rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 9.5h16M8.5 3v4M15.5 3v4M9 14.5l2 2 4-4" /></>,
+  // Apps irmãos (atalhos): moeda para o Real, fruta para o Manga.
+  real: <><circle cx="12" cy="12" r="8.5" /><path d="M9.5 16.5v-9h3a2.6 2.6 0 0 1 0 5.2h-3M12.4 12.7l2.6 3.8" /></>,
+  manga: <><path d="M12 6.5c4.4 0 7.5 3 7.5 6.9 0 3.6-3 6.1-6.6 6.1-4.4 0-8.4-3-8.4-7.4 0-3.3 3-5.6 7.5-5.6Z" /><path d="M12 6.5c.2-1.6 1.3-2.8 3.2-3.2" /></>,
   settings: <><path d="M4 7h8.5M16.5 7H20M4 17h3.5M11.5 17H20" /><circle cx="14.5" cy="7" r="2" /><circle cx="9.5" cy="17" r="2" /></>,
 };
 // As quatro abas são os pilares do app: o dia, o corpo, a mente e a rotina.
@@ -40,6 +45,10 @@ const SECTIONS = {
   saude: [['saude', 'Diário'], ['saude/sono', 'Sono'], ['saude/medicacoes', 'Medicações'], ['saude/relatorio', 'Relatório']],
   agenda: [['agenda', 'Agenda'], ['pendencias', 'Tarefas'], ['saude/habitos', 'Hábitos'], ['semana', 'Semana']],
 };
+
+// Atalhos para os outros dois apps do mesmo endereço. A pasta de cada um vem da configuração de build
+// (web/.env); enquanto estiver vazia, a lista é vazia e a navegação fica exatamente como sempre foi.
+const APPS = irmaos(import.meta.env);
 
 const parse = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
 
@@ -61,8 +70,10 @@ export default function App() {
       const id = session?.user.id ?? null;
       if (id === current) return;
       current = id;
-      if (!id) { await setUser(null); setUserId(null); return; }
+      // Sem sessão (abriu deslogado, ou saíram pelo Real ou pelo Manga): réplica sem nada por enviar não fica no aparelho.
+      if (!id) { await setUser(null); await dropOtherCopies(null); setUserId(null); return; }
       let status = await setUser(id);
+      dropOtherCopies(id); // outra conta entrou: a réplica da anterior sai, se não deve nada
       // Primeiro acesso neste aparelho: é preciso baixar os dados uma vez.
       if (!status.hydrated) {
         setFirstLoad('loading');
@@ -94,6 +105,11 @@ export default function App() {
     window.addEventListener('offline', net);
     document.addEventListener('visibilitychange', visible);
     syncNow();
+    // Custos planejados no Real (só leitura): junto com a sincronização, e em silêncio se não der.
+    const costs = () => { if (document.visibilityState === 'visible' && navigator.onLine) carregarCustos(userId); };
+    window.addEventListener('online', costs);
+    document.addEventListener('visibilitychange', costs);
+    costs();
     let ticks = 0;
     const id = setInterval(() => {
       ticks += 1;
@@ -106,9 +122,12 @@ export default function App() {
       window.removeEventListener('offline', net);
       document.removeEventListener('visibilitychange', visible);
       clearInterval(id);
+      window.removeEventListener('online', costs);
+      document.removeEventListener('visibilitychange', costs);
     };
   }, [userId]);
 
+  useEffect(() => { if (!userId) carregarCustos(null); }, [userId]); // saiu: os custos saem da memória
   const [page, arg, sub] = route;
   // Ajuste único dos treinos antigos (o que ficou sem fazer); a rota não faz nada da segunda vez em diante.
   useEffect(() => { if (userId && !firstLoad) api('/workouts/backfill-missed', { method: 'POST' }).then((r) => r?.updated && window.dispatchEvent(new Event('treinos:data'))).catch(() => {}); }, [userId, firstLoad]);
@@ -212,11 +231,18 @@ export default function App() {
           <Mark size={32} />
           <span className="wordmark">Aranda</span>
         </div>
-        <div className="nav-inner">
+        <div className={`nav-inner${APPS.length ? ` with-apps apps-${APPS.length}` : ''}`}>
           {TABS.map(([path, label, icon]) => (
             <a key={path} href={`#/${path}`} className={tab === path ? 'on' : ''} aria-current={tab === path ? 'page' : undefined}>
               <span className="pill"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS[icon]}</svg></span>
               {label}
+            </a>
+          ))}
+          {/* Os outros dois apps do mesmo endereço: um toque. Só aparecem com a pasta configurada no build. */}
+          {APPS.map((a, i) => (
+            <a key={a.id} href={a.href} className={`sib${i === 0 ? ' sib-first' : ''}`} aria-label={`Abrir o app ${a.nome}`}>
+              <span className="pill"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS[a.id]}</svg></span>
+              {a.nome}
             </a>
           ))}
         </div>

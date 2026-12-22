@@ -31,6 +31,8 @@ export function idbKv() {
     getMany: (keys) => tx('readonly', (s) => keys.map((k) => s.get(k))),
     // Todas as chaves em uma única transação: tabela e fila de envio nunca ficam fora de sincronia.
     setMany: (entries) => tx('readwrite', (s) => { entries.forEach(([k, v]) => s.put(v, k)); return {}; }),
+    /** Só os nomes das chaves (os valores não são lidos). */
+    keys: async () => (await tx('readonly', (s) => [s.getAllKeys()]))[0] ?? [],
     removePrefix: (prefix) => tx('readwrite', (s) => { s.delete(IDBKeyRange.bound(prefix, `${prefix}￿`)); return {}; }),
   };
 }

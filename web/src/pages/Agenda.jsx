@@ -4,6 +4,8 @@ import { api, startWorkout, useLoad } from '../api.js';
 import { workoutBlock } from '../data/today.js';
 import { syncWorkoutPush } from '../push-sync.js';
 import { TimeIcon, TodoSheet, repeatLabel, useTodos } from '../components/Todos.jsx';
+import { reais } from '../data/real.js';
+import { useCustos } from '../real.js';
 import Icon from '../components/Icon.jsx';
 import { DAY_END, DAY_START, MIN_DUR, SNAP, fitBlock, fromHhmm, hhmm, layoutColumns, planToIcs, snap } from '../data/plan.js';
 import { addDays, dateKey, startOfWeek } from '../util.js';
@@ -74,6 +76,9 @@ const DOW_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export default function Agenda({ embedded = false, initialDate = null }) {
   const todos = useTodos();
   const { data: prefs, reload } = useLoad('/settings');
+  // Custo planejado no Real (só leitura): aparece junto do horário. "Não gastei" não aparece.
+  const costOf = useCustos();
+  const costText = (t) => { const c = t ? costOf(t) : null; return c && c.estado !== 'naogastei' ? reais(c.v) : ''; };
   const todayKey = dateKey(new Date());
   const [date, setDate] = useState(initialDate ?? todayKey);
   const [view, setView] = useState('dia'); // 'dia' | 'mes'
@@ -324,7 +329,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
           {loose.map((t) => (
             <button key={t.id} type="button" className="chip" onClick={chipClick(t)} onPointerDown={chipDown(t)} onPointerUp={chipUp} onPointerLeave={chipUp} onPointerCancel={chipUp} onContextMenu={(e) => e.preventDefault()}
               aria-label={`Colocar às ${hhmm(guideAt)}: ${t.text}${before(t) ? `. Segure para manter às ${hhmm(before(t).start)}` : ''}`}>
-              ＋ {t.text}{before(t) && <span className="chip-was tabnum">{hhmm(before(t).start)}</span>}
+              ＋ {t.text}{costText(t) && <span className="chip-was tabnum">{costText(t)}</span>}{before(t) && <span className="chip-was tabnum">{hhmm(before(t).start)}</span>}
             </button>
           ))}
           {looseGhosts.map((r) => <span key={r.id} className="chip ghost">↻ {r.text}</span>)}
@@ -357,7 +362,7 @@ export default function Agenda({ embedded = false, initialDate = null }) {
                 </button>}
                 <button type="button" className="agenda-body" onClick={() => (b.fixed ? null : b.href ? (window.location.hash = b.href) : b.workout ? startWorkout(b.routine_id) : b.done ? (past ? null : todos.toggle(b.todo)) : setEditing(b.id))} aria-label={b.href ? `Ver ${b.text}` : b.workout ? `Iniciar ${b.text}` : b.done ? `${b.text}, concluída.${past ? '' : ' Tocar para reabrir.'}` : `Ajustar ${b.text}`}>
                   <b>{b.text}</b>
-                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.ghost ? ' · ↻ repete' : ''}{b.remind != null ? ' · 🔔' : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.done ? ' · feito' : state === 'late' ? ' · atrasada' : b.workout ? ' · toque para iniciar' : ''}</span>
+                  <span>{hhmm(b.start)}–{hhmm(b.start + b.dur)}{b.ghost ? ' · ↻ repete' : ''}{b.remind != null ? ' · 🔔' : ''}{costText(b.todo) ? ` · ${costText(b.todo)}` : ''}{b.todo && todos.ruleOf(b.todo) ? ` · ↻ ${repeatLabel(todos.ruleOf(b.todo))}` : ''}{b.done ? ' · feito' : state === 'late' ? ' · atrasada' : b.workout ? ' · toque para iniciar' : ''}</span>
                 </button>
                 {b.done || b.fixed ? null : b.workout
                   ? <span className="agenda-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg></span>

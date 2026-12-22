@@ -6,6 +6,8 @@ import SortList, { moved } from './Reorder.jsx';
 import { fitBlock, fromHhmm, hhmm, nextFreeSlot } from '../data/plan.js';
 import Icon from './Icon.jsx';
 import { DEFAULT_REMIND } from '../data/logic.js';
+import { fraseDoCusto, reais } from '../data/real.js';
+import { LINK_REAL, useCustos } from '../real.js';
 
 // Tarefas: o que a pessoa tira da cabeça à noite e reencontra no dia seguinte.
 // Ficam visíveis até serem resolvidas ou descartadas; as resolvidas somem na virada do dia.
@@ -106,7 +108,7 @@ export function TodoAdd({ onAdd, placeholder = 'Acrescentar…', autoFocus = fal
 }
 
 /** Itens com caixa de marcar (quando há onToggle) e botão de remover. */
-export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover' }) {
+export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover', costOf = null }) {
   if (!items.length) return null;
   return (
     <ul className="todo-list">
@@ -117,6 +119,7 @@ export function TodoList({ items, onToggle, onRemove, removeLabel = 'Remover' })
               <button type="button" className="todo-main" aria-pressed={t.done} onClick={() => onToggle(t)}>
                 <span className={`check${t.done ? ' on' : ''}`}>{t.done ? '✓' : ''}</span>
                 <span className="grow">{t.text}</span>
+                {costOf && <CostTag cost={costOf(t)} />}
               </button>
             )
             : <span className="todo-main"><span className="grow">{t.text}</span></span>}
@@ -202,6 +205,16 @@ export function TimeTag({ at }) {
   return <span className="time-tag" aria-label={`na agenda às ${at}`}><TimeIcon />{at}</span>;
 }
 
+/**
+ * Custo planejado no Real para a tarefa (só leitura). Sem custo, não desenha nada: a linha fica como sempre foi.
+ * "Não gastei" some da linha (o custo deixou de valer); lançado ou pago ganha a marca de feito.
+ */
+export function CostTag({ cost }) {
+  if (!cost || cost.estado === 'naogastei') return null;
+  const ok = cost.estado === 'lancado' || cost.estado === 'pago';
+  return <span className={`cost-tag${ok ? ' ok' : ''}`} aria-label={fraseDoCusto(cost)}>{ok && <span aria-hidden="true">✓</span>}{reais(cost.v)}</span>;
+}
+
 const DOW = [[1, 'S', 'segunda'], [2, 'T', 'terça'], [3, 'Q', 'quarta'], [4, 'Q', 'quinta'], [5, 'S', 'sexta'], [6, 'S', 'sábado'], [0, 'D', 'domingo']];
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
 const WORK = [1, 2, 3, 4, 5];
@@ -220,6 +233,7 @@ export function TodoSheet({ todo, todos, onClose }) {
   const rule = todos.ruleOf(todo);
   const block = todos.plan[todo.id] ?? null;
   const [text, setText] = useState(todo.text);
+  const cost = useCustos()(todo);
   const kind = repeatKind(rule);
   const timed = (patch) => (block ? { start: block.start, dur: block.dur, remind: block.remind ?? null, ...patch } : {});
   const todayKey = dateKey(new Date());
@@ -250,6 +264,14 @@ export function TodoSheet({ todo, todos, onClose }) {
           <label className="field">Dia
             <input type="date" min={dateKey(new Date())} value={todo.date < dateKey(new Date()) ? dateKey(new Date()) : todo.date} onChange={(e) => e.target.value && todos.moveTo(todo, e.target.value)} />
           </label>
+        )}
+
+        {/* Custo que o Real planejou para esta tarefa: só leitura; muda-se por lá. */}
+        {cost && (
+          <div className="sheet-row">
+            <span className="grow"><b className="tabnum">{reais(cost.v)}</b><span className="muted small">{fraseDoCusto(cost)}{LINK_REAL ? '' : ' Para mudar, abra o Real.'}</span></span>
+            {LINK_REAL && <a className="btn sm" href={LINK_REAL} aria-label="Abrir o Real na tela Semana">Abrir no Real</a>}
+          </div>
         )}
 
         <div className="sheet-row">
@@ -328,6 +350,7 @@ export function TodoSheet({ todo, todos, onClose }) {
 export function TodosToday({ page = false }) {
   const todos = useTodos();
   const [openId, setOpenId] = useState(null);
+  const costOf = useCustos();
   const total = todos.open.length + todos.doneToday.length;
   const today = dateKey(new Date());
   const editing = [...todos.open, ...todos.later].find((t) => t.id === openId);
@@ -345,6 +368,7 @@ export function TodosToday({ page = false }) {
       <button type="button" className="todo-check" aria-label={`Concluir: ${t.text}`} onClick={() => todos.toggle(t)}><span className="check" /></button>
       <button type="button" className="todo-open" onClick={() => setOpenId(t.id)} aria-label={`Detalhes de ${t.text}`}>
         <span className="grow">{todos.isStar(t) && <span aria-hidden="true">★ </span>}{t.text}{meta(t) && <span className="muted small tabnum" style={{ display: 'block', fontWeight: 400 }}>{meta(t)}</span>}</span>
+        <CostTag cost={costOf(t)} />
         {at(t) && <TimeTag at={at(t)} />}
         <span className="muted" aria-hidden="true">›</span>
       </button>
@@ -361,7 +385,7 @@ export function TodosToday({ page = false }) {
         {todos.loaded && total === 0 && <p className="muted small">Nada pendente. O que você anotar no checkout da noite aparece aqui no dia seguinte.</p>}
         <SortList items={todos.open} keyOf={(t) => t.id} label="tarefa" className="todo-sort" onMove={(from, to) => todos.move(todos.open, from, to)}
           renderItem={(t, i, handle) => row(t, todos.open.length > 1 ? handle : null)} />
-        <TodoList items={todos.doneToday} onToggle={todos.toggle} />
+        <TodoList items={todos.doneToday} onToggle={todos.toggle} costOf={costOf} />
         <TodoAdd onAdd={(text) => todos.add(text)} placeholder="Acrescentar para hoje…" />
         {todos.open.length > 0 && <p className="muted small">Toque em uma tarefa para dar horário, lembrete, prioridade ou fazê-la repetir.</p>}
       </div>

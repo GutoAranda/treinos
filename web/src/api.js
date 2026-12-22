@@ -2,7 +2,7 @@ import { setPhotoUser } from './photos.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
-import { createLocalDb } from './data/local-db.js';
+import { createLocalDb, dropIdleCopies } from './data/local-db.js';
 import { idbKv } from './data/idb-kv.js';
 
 // Local-first: o app lê e grava em uma réplica no aparelho (IndexedDB); a sincronização com o
@@ -30,6 +30,8 @@ export async function syncNow() {
 export async function setUser(id) {
   setPhotoUser(id?.id ?? id);
   clearTimeout(syncTimer);
+  // Troca de conta ou saída: espera a réplica anterior terminar de gravar, para nada reaparecer depois de uma limpeza.
+  await local?.flush().catch(() => {});
   if (!id || !supabase) { local = null; store = null; return EMPTY; }
   const mine = createLocalDb({
     kv,
@@ -69,6 +71,22 @@ export const clearSyncErrors = async () => { await local?.clearErrors(); emit('t
 export async function wipeLocal() {
   clearTimeout(syncTimer);
   await local?.wipe();
+}
+
+/** A sessão ainda está guardada neste aparelho? (Pode estar só sem conseguir se renovar, por falta de rede.) */
+function sessaoGuardada() {
+  try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch { return true; }
+}
+
+/**
+ * Ao abrir sem sessão, ou com outra conta: apaga do aparelho as réplicas de outras contas que não têm nada por enviar.
+ * Réplica com alteração não enviada fica, esperando a mesma conta. Não toca em nada do Real nem do Manga.
+ * Sem conta entrando (`keepId` nulo), só limpa se a sessão foi de fato encerrada: sessão guardada que apenas não
+ * conseguiu se renovar (sem rede) não é saída.
+ */
+export async function dropOtherCopies(keepId = null) {
+  if (!keepId && sessaoGuardada()) return null;
+  try { return await dropIdleCopies(kv, keepId); } catch { return null; }
 }
 
 /** Carrega dados; devolve { data, error, loading, reload }. Recarrega quando chegam dados de outro aparelho. */

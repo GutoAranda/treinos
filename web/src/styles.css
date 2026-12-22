@@ -355,6 +355,14 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .nav a.on .pill { background: var(--accent-soft); color: var(--accent-strong); }
 .nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .brand, .nav-foot { display: none; }
+/* Atalhos para os apps irmãos (Real e Manga): só existem com a pasta configurada no build. No celular entram na mesma
+   fileira das abas, depois de um fio; a partir de 900px ficam abaixo das abas, na barra lateral. */
+.nav-inner.apps-1 { grid-template-columns: repeat(5, 1fr); }
+.nav-inner.apps-2 { grid-template-columns: repeat(6, 1fr); }
+.nav-inner.with-apps a { min-width: 0; }
+.nav-inner.with-apps a .pill { width: min(52px, 100%); }
+.nav a.sib-first { position: relative; }
+.nav a.sib-first::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--border); }
 
 @media (min-width: 900px) {
   .shell { padding-left: var(--side); }
@@ -368,6 +376,8 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
   .nav a.on { background: var(--accent-soft); color: var(--accent-strong); }
   .brand { display: flex; align-items: center; gap: 10px; font-size: 1.45rem; line-height: 1; padding: 0 12px 22px; }
   .brand img { width: 32px; height: 32px; }
+  .nav a.sib-first { margin-top: 12px; }
+  .nav a.sib-first::before { left: 14px; right: 14px; top: -7px; bottom: auto; width: auto; height: 1px; }
   .nav-foot { display: flex; flex-direction: column; gap: 4px; margin-top: auto; }
   .nav-foot .sync { font-size: 0.78rem; color: var(--muted); padding: 8px 14px; font-weight: 500; }
   .only-mobile { display: none !important; }
@@ -1254,6 +1264,12 @@ body:has(.shell.focus) { background: #3C4047; }
 .leftover .swipe[data-state='done'] + .swipe[data-state='remove'], .leftover .swipe[data-state='next'] + .swipe:not([data-state='next']) { margin-top: 10px; }
 .time-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font: 600 0.8rem var(--display); color: var(--mente); background: var(--mente-soft); border-radius: 99px; padding: 2px 8px 2px 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .time-tag svg { width: 13px; height: 13px; }
+/* Custo planejado no Real para a tarefa: mesma forma do sinal de horário, na cor da Rotina. */
+.cost-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font: 600 0.8rem var(--display); color: var(--rotina-ink); background: var(--rotina-soft); border-radius: 99px; padding: 2px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cost-tag.ok { color: var(--accent-strong); background: var(--accent-soft); }
+/* No escuro, nem o ouro nem o verde chegam a 4,5:1 sobre o fundo suave: o texto usa a cor de texto, como em .tag.gold. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cost-tag, :root:not([data-theme="light"]) .cost-tag.ok { color: var(--text); } }
+:root[data-theme="dark"] .cost-tag, :root[data-theme="dark"] .cost-tag.ok { color: var(--text); }
 .agenda-past { display: flex; flex-direction: column; gap: 8px; }
 .chip.done { background: var(--accent-soft); color: var(--accent-strong); cursor: default; }
 .btn .time-ico { width: 16px; height: 16px; margin-right: 6px; }
