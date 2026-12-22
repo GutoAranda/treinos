@@ -22,6 +22,7 @@ self.addEventListener('activate', (event) => {
 });
 
 const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
+const ehPagina = (resp) => /^text\/html\b/i.test(resp.headers.get('content-type') || '');
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -35,7 +36,9 @@ self.addEventListener('fetch', (event) => {
       // Página: tenta a versão mais nova por até 3 s; sem rede (ou rede lenta), usa a guardada.
       try {
         const fresh = await Promise.race([fetch(req), timeout(3000)]);
-        if (fresh.ok) cache.put('./', fresh.clone());
+        // Só a página do app toma o lugar da guardada: resposta boa E em HTML. Abrir o manifesto, um ícone ou outro arquivo
+        // da pasta na barra de endereço também é "navegar"; guardado como página, o app abriria sem rede mostrando aquilo.
+        if (fresh.ok && ehPagina(fresh)) cache.put('./', fresh.clone());
         return fresh;
       } catch {
         return (await cache.match('./', { ignoreVary: true })) ?? Response.error();

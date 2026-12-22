@@ -120,7 +120,8 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   celular e no tablet, numa linha "Outros apps" no fim das telas da Rotina e dos Ajustes. A barra de baixo, de uso
   diário, continua só com as quatro abas.
 - **Cada app limpa só o que é dele.** O guardião de arquivos (`web/public/sw.js`) só apaga caches com o prefixo
-  `aranda-`. Ao abrir sem sessão, ou com outra conta, a réplica de outra conta no aparelho (IndexedDB `treinos`) é
+  `aranda-`. Só resposta em HTML é guardada como página: abrir `manifest.webmanifest` ou um ícone na barra de
+  endereço não troca a página guardada (antes trocava, e sem rede o app mostrava o texto do manifesto). Ao abrir sem sessão, ou com outra conta, a réplica de outra conta no aparelho (IndexedDB `treinos`) é
   apagada **se não tiver nada por enviar**; com alteração não enviada ela fica **enxuta**, esperando a mesma conta: só
   a fila de envio (as linhas que faltam enviar), sob o id da conta, e a data em que a espera começou. As tabelas
   (treinos, humor, sono, medicações, medidas, tarefas) saem do aparelho e voltam da conta quando ela entrar

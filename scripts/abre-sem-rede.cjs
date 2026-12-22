@@ -4,6 +4,8 @@
 //   npx vite preview web --outDir <pasta> --base /aranda/ --port 4934 &    node scripts/abre-sem-rede.cjs 4934 /aranda/
 // Prova: ativar o guardião do Aranda NÃO apaga cache de vizinho ('real-x', 'manga-x'); saem só as versões antigas do
 // próprio Aranda ('aranda-v0') e o cache de nome antigo ('treinos-v1'); e, depois de UMA visita, a página abre sem rede.
+// R5-07c: navegar até manifest.webmanifest (ou um ícone) também é "navegar"; o guardião entrega o arquivo, mas não o guarda
+// no lugar da página (antes guardava e, sem rede, o app abria mostrando o texto do manifesto).
 // Sem conta: a tela conferida é a de entrada. Nenhum pedido sai para a internet.
 const { chromium } = require('playwright');
 const assert = require('assert');
@@ -31,8 +33,19 @@ const PORT = process.argv[2] || 4933, BASE = process.argv[3] || '/', SITE = `htt
   assert.deepEqual(sw.caches.filter((k) => k.startsWith('aranda-')), ['aranda-arquivos', 'aranda-v4'], 'os dois caches do Aranda, ambos com o prefixo');
   const guardados = await page.evaluate(async () => { const out = []; for (const k of ['aranda-v4', 'aranda-arquivos']) for (const r of await (await caches.open(k)).keys()) out.push(new URL(r.url).pathname); return out.sort(); });
   assert.ok(guardados.every((g) => g.startsWith(BASE)), `tudo o que foi guardado está dentro da pasta: ${guardados.join(', ')}`);
-  // Uma visita só, e sem rede: a página, o JS e o CSS vêm do que foi guardado.
+  // R5-07c: abrir o manifesto ou um ícone na barra de endereço não troca a página guardada.
+  const paginaGuardada = () => page.evaluate(async () => { const r = await (await caches.open('aranda-v4')).match('./', { ignoreVary: true }); return r ? { tipo: r.headers.get('content-type'), inicio: (await r.text()).slice(0, 15).toLowerCase() } : null; });
+  const antes = await paginaGuardada(); assert.ok(/^text\/html/.test(antes.tipo) && antes.inicio.startsWith('<!doctype html'), `a página guardada é HTML: ${JSON.stringify(antes)}`);
+  for (const arq of ['manifest.webmanifest', 'icon.svg', 'icon-192.png']) {
+    const r = await page.goto(`${SITE}${arq}`); assert.equal(r.status(), 200, `${arq} foi entregue`); await page.waitForTimeout(300);
+    assert.deepEqual(await paginaGuardada(), antes, `navegar até ${arq} não trocou a página guardada`);
+  }
+  assert.match(await (await page.goto(`${SITE}manifest.webmanifest`)).text(), /"name"/, 'o manifesto foi entregue');
+  console.log('ok: navegar até manifest.webmanifest, icon.svg e icon-192.png entrega o arquivo e a página guardada continua a do app');
+  // Uma visita só, e sem rede, logo depois de abrir o manifesto: a página, o JS e o CSS vêm do que foi guardado.
   await ctx.setOffline(true);
+  await page.goto(SITE).catch(() => {}); await page.waitForSelector('input[type=email]', { timeout: 8000 });
+  assert.equal(await page.evaluate(() => document.contentType), 'text/html', 'sem rede o app mostra a tela, não texto');
   await page.reload(); await page.waitForSelector('input[type=email]', { timeout: 8000 });
   assert.deepEqual(errs, [], 'sem erro de página'); assert.deepEqual(csp, [], 'a política de conteúdo não barrou nada');
   console.log('ok: vizinhos intactos e o Aranda abre sem rede depois de uma visita', JSON.stringify({ pasta: BASE, caches: sw.caches, guardados }));

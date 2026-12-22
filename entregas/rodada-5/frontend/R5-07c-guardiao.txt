@@ -1,0 +1,18 @@
+R5-07c (Aranda): guardião de arquivos. Gerado em 2026-12-22T04:03:30Z sobre e85d14e + as alterações deste commit. Build com projeto fictício.
+
+== npm test
+ok 126 - R5-07c: o guardião de arquivos só guarda como página a resposta que é HTML
+# tests 132
+# pass 132
+# fail 0
+
+== ANTES (sw.js de e85d14e): node scripts/abre-sem-rede.cjs 4937
+FALHOU AssertionError [ERR_ASSERTION]: navegar até manifest.webmanifest não trocou a página guardada   (saída colada da execução feita antes de encerrar o servidor do build antigo)
+
+== DEPOIS, na raiz: node scripts/abre-sem-rede.cjs 4935
+ok: navegar até manifest.webmanifest, icon.svg e icon-192.png entrega o arquivo e a página guardada continua a do app
+ok: vizinhos intactos e o Aranda abre sem rede depois de uma visita {"pasta":"/","caches":["aranda-arquivos","aranda-v4","manga-x","real-v3","real-x"],"guardados":["/","/assets/index-BGZErQMk.js","/assets/index-LDuuHG8P.css","/icon-192.png","/icon.svg","/manifest.webmanifest","/splash-mark.svg"]}
+
+== DEPOIS, em subpasta: node scripts/abre-sem-rede.cjs 4936 /treinos/
+ok: navegar até manifest.webmanifest, icon.svg e icon-192.png entrega o arquivo e a página guardada continua a do app
+ok: vizinhos intactos e o Aranda abre sem rede depois de uma visita {"pasta":"/treinos/","caches":["aranda-arquivos","aranda-v4","manga-x","real-v3","real-x"],"guardados":["/treinos/","/treinos/assets/index-BGZErQMk.js","/treinos/assets/index-LDuuHG8P.css","/treinos/icon-192.png","/treinos/icon.svg","/treinos/manifest.webmanifest","/treinos/splash-mark.svg"]}
