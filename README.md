@@ -114,9 +114,11 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   `plan`, o item com `src: "aranda"` e `ref` igual ao id da tarefa). O Aranda **nunca grava** em `real_docs`, a tabela
   `todos` não muda e não há SQL novo. O valor fica só na memória. Se a tabela não existir, a rede cair ou a resposta
   vier fora do formato, a Rotina aparece como sempre foi, sem aviso.
-- **Atalhos para o Real e o Manga.** As pastas vêm de `web/.env` (`VITE_REAL_BASE`, `VITE_MANGA_BASE`), vazias por
-  padrão: enquanto estiverem vazias, nenhum atalho ou link é desenhado (`web/src/irmaos.js`). Só vale caminho absoluto no
-  mesmo site (`/pasta/`).
+- **Atalhos para o Real e o Manga.** As pastas vêm de `web/.env` (`VITE_REAL_BASE=/real/`, `VITE_MANGA_BASE=/manga/`; o
+  Aranda fica em `/treinos/`) e são lidas só em `web/src/irmaos.js`. Variável vazia: nenhum atalho ou link é desenhado.
+  Só vale caminho absoluto no mesmo site (`/pasta/`). Onde aparecem: no PC, na barra lateral, abaixo das abas; no
+  celular e no tablet, numa linha "Outros apps" no fim das telas da Rotina e dos Ajustes. A barra de baixo, de uso
+  diário, continua só com as quatro abas.
 - **Cada app limpa só o que é dele.** O guardião de arquivos (`web/public/sw.js`) só apaga caches com o prefixo
   `aranda-`. Ao abrir sem sessão, ou com outra conta, a réplica de outra conta no aparelho (IndexedDB `treinos`) é
   apagada **se não tiver nada por enviar**; com alteração não enviada ela fica, esperando a mesma conta

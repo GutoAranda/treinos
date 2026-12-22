@@ -223,6 +223,19 @@ export default function App() {
           </nav>
         )}
         {view}
+        {/* Atalhos para o Real e o Manga no celular e no tablet: uma linha discreta no fim das telas da Rotina e dos Ajustes.
+            A barra de baixo, de uso diário, fica só com as quatro abas. No PC os atalhos ficam na barra lateral. */}
+        {APPS.length > 0 && (tab === 'agenda' || page === 'ajustes') && (
+          <nav className="apps-foot only-mobile no-print" aria-label="Outros apps">
+            <span className="muted small">Outros apps</span>
+            {APPS.map((a) => (
+              <a key={a.id} href={a.href} className="btn sm sib">
+                <svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS[a.id]}</svg>
+                Abrir o {a.nome}
+              </a>
+            ))}
+          </nav>
+        )}
       </main>
       {/* Timer de descanso do treino: fica dentro da tela (não fixo na janela), para não se deslocar com o teclado do celular. */}
       <div id="rest-slot" />
@@ -231,14 +244,15 @@ export default function App() {
           <Mark size={32} />
           <span className="wordmark">Aranda</span>
         </div>
-        <div className={`nav-inner${APPS.length ? ` with-apps apps-${APPS.length}` : ''}`}>
+        <div className="nav-inner">
           {TABS.map(([path, label, icon]) => (
             <a key={path} href={`#/${path}`} className={tab === path ? 'on' : ''} aria-current={tab === path ? 'page' : undefined}>
               <span className="pill"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS[icon]}</svg></span>
               {label}
             </a>
           ))}
-          {/* Os outros dois apps do mesmo endereço: um toque. Só aparecem com a pasta configurada no build. */}
+          {/* Os outros dois apps do mesmo endereço, só na barra lateral do PC (no celular a barra de baixo não muda: ver
+              .apps-foot acima). Só existem com a pasta configurada no build. */}
           {APPS.map((a, i) => (
             <a key={a.id} href={a.href} className={`sib${i === 0 ? ' sib-first' : ''}`} aria-label={`Abrir o app ${a.nome}`}>
               <span className="pill"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true">{ICONS[a.id]}</svg></span>

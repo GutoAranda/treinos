@@ -4,8 +4,8 @@
 // Precisa do Playwright (não é dependência deste repositório) e de três builds servidos, todos com o projeto fictício
 // (VITE_SUPABASE_URL=https://projeto-ficticio.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=chave-ficticia):
 //   ANTES: o build do `main`                                   npx vite preview web --outDir <pasta> --port 4931
-//   SEM:   este branch, sem pasta de app irmão configurada     … --port 4932
-//   COM:   este branch, com VITE_REAL_BASE=/real/ e VITE_MANGA_BASE=/manga/ (pastas de EXEMPLO, só para a captura)  … --port 4933
+//   SEM:   este branch, sem pasta de app irmão (VITE_REAL_BASE= VITE_MANGA_BASE= na linha do build)     … --port 4932
+//   COM:   este branch, com as pastas de web/.env (VITE_REAL_BASE=/real/ e VITE_MANGA_BASE=/manga/)  … --port 4933
 // Uso: node scripts/conferir-integracao.cjs 4931 4932 4933 [pasta das capturas]
 //
 // Prova: (1) sem configuração e sem real_docs, a Rotina é igual à do `main`, elemento por elemento; (2) com custo no Real,
@@ -62,7 +62,7 @@ const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) =
     const s = await abrir(SEM, { w, h, tema, estado: { semReal: 'tabela' } });
     await foto(s.page, `depois-semcusto-${id}-tarefas`);
     assert.equal(await retrato(s.page), antes, `${id}: sem custo e sem configuração, a Rotina é igual à do main`);
-    assert.equal(await s.page.locator('.cost-tag, .nav a.sib').count(), 0);
+    assert.equal(await s.page.locator('.cost-tag, a.sib, .apps-foot').count(), 0);
     assert.deepEqual(s.erros, [], `${id}: sem erro no console`); assert.deepEqual(s.csp, [], `${id}: a política não barrou nada`);
     assert.ok(s.estado.pedidos.some((p) => p.startsWith('GET real_docs')), 'a leitura foi tentada');
     await s.ctx.close();
@@ -76,14 +76,22 @@ const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) =
     assert.equal(await c.page.textContent('.todo-list li.done .cost-tag'), '✓R$ 89,90', 'concluída e já lançada no Real');
     assert.equal(await c.page.getAttribute('.todo-row .cost-tag', 'aria-label'), 'Custo planejado no Real: R$ 70,00.');
     assert.ok(await semRolagemLateral(c.page), `${id}: nada passa da largura da tela`);
-    for (const sel of ['.todo-row .cost-tag', '.todo-list .cost-tag.ok', '.nav a.sib']) { const r = await contraste(c.page, sel); assert.ok(r >= 4.5, `${id}: contraste de ${sel} = ${r}`); }
-    const atalhos = await c.page.$$eval('.nav a.sib', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { texto: e.textContent.trim(), href: e.getAttribute('href'), w: Math.round(r.width), h: Math.round(r.height), visivel: r.width > 0 && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1 }; }));
-    assert.deepEqual(atalhos.map((x) => [x.texto, x.href]), [['Real', '/real/'], ['Manga', '/manga/']]);
+    // Atalhos: no PC, na barra lateral; no celular e no tablet, numa linha no fim da tela (a barra de baixo não muda).
+    const SIB = tn === 'pc' ? '.nav a.sib' : '.apps-foot a.sib', rotulo = (n) => (tn === 'pc' ? n : `Abrir o ${n}`);
+    for (const sel of ['.todo-row .cost-tag', '.todo-list .cost-tag.ok', SIB]) { const r = await contraste(c.page, sel); assert.ok(r >= 4.5, `${id}: contraste de ${sel} = ${r}`); }
+    if (tn !== 'pc') await c.page.locator(SIB).first().scrollIntoViewIfNeeded();
+    const atalhos = await c.page.$$eval(SIB, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return { texto: e.textContent.trim(), href: e.getAttribute('href'), w: Math.round(r.width), h: Math.round(r.height), visivel: r.width > 0 && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1 }; }));
+    assert.deepEqual(atalhos.map((x) => [x.texto, x.href]), [[rotulo('Real'), '/real/'], [rotulo('Manga'), '/manga/']]);
+    // Um jeito só por tamanho: no PC não há a linha do fim da tela; no celular e no tablet a barra de baixo tem as quatro abas de sempre.
+    const visiveis = (sel) => c.page.$$eval(sel, (els) => els.filter((e) => e.getClientRects().length).length);
+    assert.equal(await visiveis(tn === 'pc' ? '.apps-foot a.sib' : '.nav a.sib'), 0, `${id}: os atalhos aparecem num lugar só`);
+    if (tn !== 'pc') { assert.deepEqual(await c.page.$$eval('.nav-inner a', (els) => els.filter((e) => e.getClientRects().length).map((e) => e.textContent.trim())), ['Hoje', 'Treino', 'Saúde', 'Rotina'], `${id}: barra de baixo só com as quatro abas`);
+      const fundo = await c.page.evaluate(() => { const f = document.querySelector('.apps-foot').getBoundingClientRect(), n = document.querySelector('.nav').getBoundingClientRect(); return f.bottom <= n.top + 1; }); assert.ok(fundo, `${id}: a linha dos atalhos não fica embaixo da barra`); }
     for (const x of atalhos) assert.ok(x.visivel && x.w >= 44 && x.h >= 44, `${id}: atalho ${x.texto} visível e com área de toque (${x.w}x${x.h})`);
     const abas = await c.page.$$eval('.nav-inner a', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), e.scrollWidth <= e.clientWidth + 1, Math.round(r.width)]; }));
     assert.ok(abas.every(([, cabe]) => cabe), `${id}: nenhum rótulo da navegação cortado: ${JSON.stringify(abas)}`);
-    await foto(c.page, `depois-${id}-tarefas`);
     await foto(c.page, `depois-${id}-atalhos`, false);
+    await c.page.evaluate(() => scrollTo(0, 0)); await foto(c.page, `depois-${id}-tarefas`);
     // Folha da tarefa: custo por extenso e o atalho para o Real.
     await c.page.click('.todo-row .todo-open'); await c.page.waitForSelector('.modal');
     assert.match(await c.page.textContent('.modal'), /R\$ 70,00Custo planejado no Real: R\$ 70,00\./);
@@ -134,7 +142,7 @@ const retrato = (page) => page.evaluate(() => ['#app-main', 'nav.nav'].map((s) =
   // (5) Sem pasta configurada, mesmo com custo: o valor aparece, mas não há link nenhum para fora do Aranda.
   {
     const f = await abrir(SEM, { w: 390, h: 844, tema: 'light' });
-    assert.equal(await f.page.locator('.cost-tag').count(), 6); assert.equal(await f.page.locator('.nav a.sib').count(), 0);
+    assert.equal(await f.page.locator('.cost-tag').count(), 6); assert.equal(await f.page.locator('a.sib').count(), 0);
     await f.page.click('.todo-row .todo-open'); await f.page.waitForSelector('.modal');
     assert.equal(await f.page.locator('.modal a.btn').count(), 0); assert.match(await f.page.textContent('.modal'), /Para mudar, abra o Real\./);
     await foto(f.page, 'depois-cel-claro-folha-sem-pasta', false);

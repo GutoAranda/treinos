@@ -355,14 +355,14 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
 .nav a.on .pill { background: var(--accent-soft); color: var(--accent-strong); }
 .nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .brand, .nav-foot { display: none; }
-/* Atalhos para os apps irmãos (Real e Manga): só existem com a pasta configurada no build. No celular entram na mesma
-   fileira das abas, depois de um fio; a partir de 900px ficam abaixo das abas, na barra lateral. */
-.nav-inner.apps-1 { grid-template-columns: repeat(5, 1fr); }
-.nav-inner.apps-2 { grid-template-columns: repeat(6, 1fr); }
-.nav-inner.with-apps a { min-width: 0; }
-.nav-inner.with-apps a .pill { width: min(52px, 100%); }
-.nav a.sib-first { position: relative; }
-.nav a.sib-first::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--border); }
+/* Atalhos para os apps irmãos (Real e Manga): só existem com a pasta configurada no build. Até 899px a barra de baixo
+   fica só com as quatro abas, e os atalhos vão numa linha discreta no fim das telas da Rotina e dos Ajustes
+   (.apps-foot). A partir de 900px ficam abaixo das abas, na barra lateral, depois de um fio. */
+.nav a.sib { display: none; }
+.apps-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.apps-foot > span { flex-basis: 100%; }
+.apps-foot .btn.sm { min-height: 44px; }
+.apps-foot .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 @media (min-width: 900px) {
   .shell { padding-left: var(--side); }
@@ -376,8 +376,9 @@ tr.done .set-check, .setrow.done .set-check { background: var(--accent); border-
   .nav a.on { background: var(--accent-soft); color: var(--accent-strong); }
   .brand { display: flex; align-items: center; gap: 10px; font-size: 1.45rem; line-height: 1; padding: 0 12px 22px; }
   .brand img { width: 32px; height: 32px; }
-  .nav a.sib-first { margin-top: 12px; }
-  .nav a.sib-first::before { left: 14px; right: 14px; top: -7px; bottom: auto; width: auto; height: 1px; }
+  .nav a.sib { display: flex; }
+  .nav a.sib-first { position: relative; margin-top: 12px; }
+  .nav a.sib-first::before { content: ''; position: absolute; left: 14px; right: 14px; top: -7px; height: 1px; background: var(--border); }
   .nav-foot { display: flex; flex-direction: column; gap: 4px; margin-top: auto; }
   .nav-foot .sync { font-size: 0.78rem; color: var(--muted); padding: 8px 14px; font-weight: 500; }
   .only-mobile { display: none !important; }
