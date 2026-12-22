@@ -66,8 +66,8 @@ function servidor(contas, estado = {}) {
     if (estado.semEnvio) return route.abort('internetdisconnected');
     const corpo = req.postDataJSON();
     estado.gravados.push(`${req.method()} ${tabela}`);
-    if (req.method() === 'POST') { const linhas = Array.isArray(corpo) ? corpo : [corpo]; const t = (contas[uid][tabela] ||= []); for (const l of linhas) { const i = t.findIndex((x) => x.id != null && x.id === l.id); if (i >= 0) t[i] = { ...t[i], ...l }; else t.push({ user_id: uid, ...l }); } return json(201, []); }
-    if (req.method() === 'DELETE') return json(200, []);
+    if (req.method() === 'POST') { const linhas = Array.isArray(corpo) ? corpo : [corpo]; const t = (contas[uid][tabela] ||= []); const chave = (url.searchParams.get('on_conflict') || 'id').split(',').filter((k) => k !== 'user_id'); for (const l of linhas) { const i = t.findIndex((x) => chave.every((k) => x[k] != null && x[k] === l[k])); if (i >= 0) t[i] = { ...t[i], ...l }; else t.push({ user_id: uid, ...l }); } return json(201, []); }
+    if (req.method() === 'DELETE') { const fs = [...url.searchParams].filter(([, v]) => v.startsWith('eq.')); contas[uid][tabela] = (contas[uid][tabela] || []).filter((x) => !fs.length || !fs.every(([k, v]) => String(x[k]) === v.slice(3))); return json(200, []); }
     return json(200, []);
   };
 }
