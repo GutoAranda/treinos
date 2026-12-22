@@ -1,0 +1,20 @@
+Aranda, tela de entrada com o aviso da cópia à espera. Commit d624aca. Gerado por scripts/capturar-entrada.cjs.
+12 capturas, nenhuma com mensagem temporária; contraste mínimo exigido 4,5:1; alvo de toque mínimo 44 px; sem erro no console.
+aranda-entrada-cel-light-aviso.png: aviso 322x158 em 390 px; texto 14 px, contraste 13.88; botões Descartar 98x44 contraste 13.85; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: email
+aranda-entrada-cel-light-confirmacao.png: aviso 322x137 em 390 px; texto 14 px, contraste 13.62; botões Cancelar 92x44 contraste 12.51, Descartar 98x44 contraste 6.54; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: Cancelar
+  foco por teclado (cel/light): contorno solid
+aranda-entrada-cel-dark-aviso.png: aviso 322x158 em 390 px; texto 14 px, contraste 6.29; botões Descartar 98x44 contraste 6.29; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: email
+aranda-entrada-cel-dark-confirmacao.png: aviso 322x137 em 390 px; texto 14 px, contraste 6.58; botões Cancelar 92x44 contraste 5.29, Descartar 98x44 contraste 6.49; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: Cancelar
+  foco por teclado (cel/dark): contorno solid
+aranda-entrada-tab-light-aviso.png: aviso 324x158 em 820 px; texto 14 px, contraste 13.88; botões Descartar 98x44 contraste 13.85; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: email
+aranda-entrada-tab-light-confirmacao.png: aviso 324x137 em 820 px; texto 14 px, contraste 13.62; botões Cancelar 92x44 contraste 12.51, Descartar 98x44 contraste 6.54; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: Cancelar
+  foco por teclado (tab/light): contorno solid
+aranda-entrada-tab-dark-aviso.png: aviso 324x158 em 820 px; texto 14 px, contraste 6.29; botões Descartar 98x44 contraste 6.29; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: email
+aranda-entrada-tab-dark-confirmacao.png: aviso 324x137 em 820 px; texto 14 px, contraste 6.58; botões Cancelar 92x44 contraste 5.29, Descartar 98x44 contraste 6.49; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: Cancelar
+  foco por teclado (tab/dark): contorno solid
+aranda-entrada-pc-light-aviso.png: aviso 324x158 em 1280 px; texto 14 px, contraste 13.88; botões Descartar 98x44 contraste 13.85; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: email
+aranda-entrada-pc-light-confirmacao.png: aviso 324x137 em 1280 px; texto 14 px, contraste 13.62; botões Cancelar 92x44 contraste 12.51, Descartar 98x44 contraste 6.54; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: Cancelar
+  foco por teclado (pc/light): contorno solid
+aranda-entrada-pc-dark-aviso.png: aviso 324x158 em 1280 px; texto 14 px, contraste 6.29; botões Descartar 98x44 contraste 6.29; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: email
+aranda-entrada-pc-dark-confirmacao.png: aviso 324x137 em 1280 px; texto 14 px, contraste 6.58; botões Cancelar 92x44 contraste 5.29, Descartar 98x44 contraste 6.49; sobreposição: nenhuma; cabe na tela sem rolar: sim; foco: Cancelar
+  foco por teclado (pc/dark): contorno solid
