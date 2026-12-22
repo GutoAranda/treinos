@@ -390,7 +390,7 @@ export function TodoSheet({ todo, todos, onClose }) {
         )}
         {rule && <p className="muted small">Depois de concluída, ela volta sozinha {kind === 'daily' ? 'no dia seguinte' : kind === 'biweekly' ? 'daqui a duas semanas' : kind === 'monthly' ? `no próximo dia ${rule.day}` : 'no próximo dia marcado'}{block ? `, às ${hhmm(block.start)}` : ''}. Se você for deixando de um dia para o outro, ela não se acumula: a nova ocorrência é absorvida pela que já está aberta. Para acompanhar algo ao longo das semanas, com meta e sequência, use Hábitos (aba Saúde).</p>}
 
-        <div className="stack tight">
+        <div className="stack tight sheet-foot">
           <button className="btn primary block" onClick={() => { todos.toggle(todo); onClose(); }}>Concluir</button>
           <button className="btn block ghost danger" onClick={() => { if (rule) todos.setRule(todo, null); todos.remove(todo); onClose(); }}>{rule ? 'Descartar e parar de repetir' : 'Descartar'}</button>
         </div>

@@ -779,6 +779,8 @@ body.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 /* Pendências: linha com marcar à esquerda e detalhes ao tocar no texto */
 .todo-check { border: 0; background: none; width: 40px; height: 48px; display: grid; place-items: center; flex: none; padding: 0; }
 .todo-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 10px 2px; text-align: left; color: inherit; font: inherit; overflow-wrap: anywhere; }
+/* Concluir e Descartar presos no pé da folha da tarefa: só os campos rolam por baixo. O negativo cobre o espaço de baixo de .modal. */
+.sheet-foot { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); z-index: 1; margin: 0 -18px calc(-18px - env(safe-area-inset-bottom)); padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); }
 .sheet-row { display: flex; align-items: center; gap: 12px; }
 .sheet-row .grow { display: flex; flex-direction: column; min-width: 0; }
 .switch { width: 46px; height: 28px; border-radius: 14px; border: 0; background: var(--surface-3); position: relative; flex: none; transition: background 0.15s; padding: 0; }

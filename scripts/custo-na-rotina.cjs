@@ -87,6 +87,9 @@ const medir = (sel) => {
         await a.page.fill(campo, '45'); await a.page.locator(campo).blur();
         await ate(async () => /R\$ 45,00/.test(await a.page.textContent('.modal .cost-hint')), `${id}: a folha confirma o custo`);
         await a.page.waitForTimeout(300);
+        // Concluir e Descartar inteiros no pé da folha, com 16 px embaixo, com a rolagem no alto e no fim (F6, T-8)
+        for (const fim of [0, 1e5]) { const pe = await a.page.evaluate((y) => { const m = document.querySelector('.modal'); m.scrollTop = y; const r = m.getBoundingClientRect(), bs = [...m.querySelectorAll('.sheet-foot .btn')].map((x) => x.getBoundingClientRect()), c = [...m.querySelectorAll('.field, .sheet-row')].at(-1).getBoundingClientRect(); return { n: bs.length, folga: Math.round(Math.min(r.bottom, innerHeight) - bs.at(-1).bottom), alto: bs[0].top >= r.top, campo: Math.round(m.querySelector('.sheet-foot').getBoundingClientRect().top - c.bottom) }; }, fim); assert.ok(pe.n === 2 && pe.folga >= 16 && pe.alto && (!fim || pe.campo >= 0), `${id}: botões da folha ${JSON.stringify(pe)}`); }
+        await a.page.evaluate(() => { document.querySelector('.modal').scrollTop = 0; });
         await foto(a.page, `${id}-folha-custo`, false);
         medidas.at(-1).dicaSalva = await a.page.evaluate(medir, '.modal .cost-hint');
         await fechar(a.page);
