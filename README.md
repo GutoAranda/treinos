@@ -79,7 +79,7 @@ fechamento do dia (só se faltar algo), treino do dia e resumo semanal. O códig
 
 - A chave em `web/.env` é a chave **pública** (publishable) do Supabase: ela aparece no site de qualquer
   forma e pode ficar no repositório. **Nunca** coloque a chave secreta (`sb_secret_...` / `service_role`) no código.
-- Os dados também ficam guardados no navegador de cada aparelho em que você entra. Sair da conta apaga essa cópia local.
+- Os dados também ficam guardados no navegador de cada aparelho em que você entra. Sair da conta apaga essa cópia local; o que outra aba guardou depois do aviso de saída espera você entrar de novo.
 - Quem protege os dados é a segurança por linha (RLS) criada em `supabase/schema.sql`: sem login ninguém lê nada,
   e cada usuário só acessa os próprios registros.
 
