@@ -325,13 +325,17 @@ export async function dropIdleCopies(kv, keepUserId = null, now = Date.now()) {
   for (const user of copyUsers(keys)) {
     if (keepUserId != null && user === String(keepUserId)) continue;
     let outbox, meta, custos;
-    try { [outbox, meta, custos] = await kv.getMany([`${user}:outbox`, `${user}:meta`, `${user}:custos`]); } catch { out.kept.push(user); continue; }
+    const control = [`${user}:outbox`, `${user}:meta`, `${user}:custos`];
+    try { [outbox, meta, custos] = await kv.getMany(control); } catch { out.kept.push(user); continue; }
     // Custo de tarefa digitado e ainda não enviado ao Real também é alteração por enviar: segue a mesma regra da fila.
-    const idle = idleOutbox(outbox) && idleCosts(custos);
-    const at = waitStart(meta, now), expired = !idle && now - at > COPY_WAIT_DAYS * 864e5;
+    const isIdle = ([ob, , cs]) => idleOutbox(ob) && idleCosts(cs), isExpired = ([, mt]) => now - waitStart(mt, now) > COPY_WAIT_DAYS * 864e5;
+    const idle = isIdle([outbox, meta, custos]), at = waitStart(meta, now), expired = !idle && isExpired([outbox, meta, custos]);
     if (idle || expired) {
-      try { await kv.removePrefix(`${user}:`); out.dropped.push(user); if (expired) (out.expired ??= []).push(user); } catch { out.kept.push(user); }
-      continue;
+      // A decisão é conferida de novo na transação que apaga: outra aba pode ter gravado depois da leitura, e a alteração
+      // dela sumia junto (item 17, trava 3). Se gravou, a cópia não é apagada: é enxugada, logo abaixo.
+      let gone;
+      try { gone = await kv.removePrefix(`${user}:`, control, (v) => isIdle(v) || isExpired(v)); } catch { out.kept.push(user); continue; }
+      if (gone) { out.dropped.push(user); if (expired) (out.expired ??= []).push(user); continue; }
     }
     out.kept.push(user);
     const enxuta = meta?.wait === 1 && meta.at === at && !keys.some((k) => typeof k === 'string' && k.startsWith(`${user}:t:`));
@@ -377,7 +381,11 @@ export function memoryKv() {
     setMany: async (entries) => { entries.forEach(([k, v]) => map.set(k, structuredClone(v))); },
     /** Lê `keys`, entrega os valores a `fn` e grava as entradas que ela devolver (nulo = nada), sem ninguém no meio. */
     update: async (keys, fn) => { const out = fn(keys.map((k) => (map.has(k) ? structuredClone(map.get(k)) : undefined))); (out ?? []).forEach(([k, v]) => map.set(k, structuredClone(v))); },
-    removePrefix: async (p) => { [...map.keys()].filter((k) => k.startsWith(p)).forEach((k) => map.delete(k)); },
+    /** Com `keys` e `ok`: só apaga se `ok(valores de keys)` disser que sim, sem ninguém no meio. Devolve se apagou. */
+    removePrefix: async (p, keys = [], ok = () => true) => {
+      if (keys.length && !ok(keys.map((k) => (map.has(k) ? structuredClone(map.get(k)) : undefined)))) return false;
+      [...map.keys()].filter((k) => k.startsWith(p)).forEach((k) => map.delete(k)); return true;
+    },
     keys: async () => [...map.keys()],
   };
 }

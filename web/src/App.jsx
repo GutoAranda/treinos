@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { api, dropOtherCopies, relerAparelho, setUser, syncNow, syncStatus, wipeLocal } from './api.js';
+import { useEffect, useRef, useState } from 'react';
+import { api, dropOtherCopies, relerAparelho, setUser, syncNow, syncStatus, wipeAccount } from './api.js';
 import { carregarCustos, custosNaFila, enviarFilaDeCustos, relerCustos } from './real.js';
 import { irmaos } from './irmaos.js';
+import { avisoDosVizinhos, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
 import Login, { Setup } from './pages/Login.jsx';
@@ -19,7 +20,7 @@ import Agenda from './pages/Agenda.jsx';
 import Todos from './pages/Todos.jsx';
 import PlanReminders from './components/PlanReminders.jsx';
 import Settings from './pages/Settings.jsx';
-import { ConfirmHost, ask } from './components/Dialog.jsx';
+import { ConfirmHost, Leaving, ask } from './components/Dialog.jsx';
 
 // Ícones do estilo de linha arredondada (traço fino, pontas arredondadas).
 const ICONS = {
@@ -62,6 +63,9 @@ export default function App() {
   const [sync, setSync] = useState(syncStatus);
   const [online, setOnline] = useState(navigator.onLine);
   const [firstLoad, setFirstLoad] = useState(null); // null | 'loading' | 'failed'
+  const [leaving, setLeaving] = useState(false); // o botão Sair está encerrando a sessão
+  const leavingBusy = useRef(false); // um toque em Sair por vez
+  const leavingId = useRef(null); // a conta que saiu pelo botão (a pessoa já foi avisada do que se perde)
 
   useEffect(() => {
     if (!supabase) return undefined;
@@ -74,13 +78,20 @@ export default function App() {
       if (id === current) return;
       current = id;
       // Sem sessão (abriu deslogado, ou saíram pelo Real ou pelo Manga): réplica sem nada por enviar não fica no aparelho.
-      if (!id) { await setUser(null); await dropOtherCopies(null); setUserId(null); return; }
+      // A própria cópia primeiro, depois a do Real e a do Manga (vizinhos.js), que não seguram a tela de entrada.
+      if (!id) {
+        const byButton = leavingId.current;
+        await setUser(null); await wipeAccount(byButton); await dropOtherCopies(null); enxugarVizinhos('aranda');
+        if (current === null) { setActive(null); setFirstLoad(null); setUserId(null); }
+        return;
+      }
       let status = await setUser(id);
       dropOtherCopies(id); // outra conta entrou: a réplica da anterior sai, se não deve nada
       // Primeiro acesso neste aparelho: é preciso baixar os dados uma vez.
       if (!status.hydrated) {
         setFirstLoad('loading');
         status = await syncNow();
+        if (current !== id) return; // saiu da conta enquanto baixava
         if (!status.hydrated) { setFirstLoad('failed'); return; }
       }
       if (current !== id) return;
@@ -166,20 +177,38 @@ export default function App() {
   if (userId === undefined) return null;
   if (!userId) return <Login />;
   const logout = async () => {
+    if (leavingBusy.current) return;
+    leavingBusy.current = true; setLeaving(true);
+    let failed = false;
+    try { failed = await leave(); } finally { leavingBusy.current = false; setLeaving(false); }
+    if (failed && await ask('Não foi possível sair agora. Nada foi apagado deste aparelho.', { ok: 'Tentar de novo', cancel: 'Fechar', danger: false })) logout();
+  };
+  /** Envia o que der, avisa do que falta e encerra a sessão. Devolve true só se a sessão não saiu. */
+  const leave = async () => {
+    const askOver = async (...a) => { setLeaving(false); const yes = await ask(...a); setLeaving(yes); return yes; };
     // Custo de tarefa ainda na fila para o Real também é alteração só deste aparelho: tenta enviar e conta no aviso.
     // A fila é a mesma para todas as abas do Aranda: a conta inclui o que outra aba ainda não enviou.
     await syncNow(); await enviarFilaDeCustos();
     // Se, com o aviso aberto, outra aba fez mais alguma coisa, o aviso volta com a conta nova em vez de sair.
-    for (let visto = 0; ;) {
+    // Fila do Real ou do Manga não se perde ao sair por aqui, mas a pessoa fica sabendo antes (item 17).
+    const vizinhos = avisoDosVizinhos(await filaNosVizinhos('aranda', userId));
+    let visto = 0;
+    for (;;) {
       const { pending: naFila } = await relerAparelho(); await relerCustos();
       const pending = naFila + custosNaFila();
       if (pending <= visto) break;
-      if (!await ask(`${visto ? 'Apareceu mais alteração por enviar. ' : ''}Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. Sair mesmo assim?`)) return;
+      if (!await askOver(`${visto ? 'Apareceu mais alteração por enviar. ' : ''}Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. ${vizinhos ? `${vizinhos} ` : ''}Sair mesmo assim?`)) return false;
       visto = pending;
     }
-    setActive(null);
-    await wipeLocal();
-    supabase.auth.signOut({ scope: 'local' });
+    if (!visto && vizinhos && !await askOver(`Sair agora? ${vizinhos}`, { ok: 'Sair', danger: false })) return false;
+    // Encerra a sessão ANTES de apagar, e confere: se ela não saiu, nada é apagado em nenhum dos três apps. Quem apaga é o
+    // SIGNED_OUT (acima), que a biblioteca espera terminar antes de devolver.
+    leavingId.current = userId;
+    let failed = false;
+    try { failed = !!(await supabase.auth.signOut({ scope: 'local' })).error; } catch { failed = true; }
+    failed = sessaoGuardada() ?? failed; // o que vale é a sessão no aparelho: sem rede, ela sai mesmo com erro
+    leavingId.current = null;
+    return failed;
   };
 
   let view;
@@ -212,6 +241,7 @@ export default function App() {
   return (
     <div className={`shell${page === 'treino' ? ' focus' : ''}`}>
       <ConfirmHost />
+      {leaving && <Leaving />}
       <PlanReminders />
       <main className={`app stack${narrow ? '' : ' wide'} area-${tab || 'hoje'}`} id="app-main">
         {sync.blocked === 'schema' && (

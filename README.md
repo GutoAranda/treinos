@@ -136,12 +136,12 @@ O contrato completo está no `INTEGRACAO.md` do repositório do Real. Do lado do
   **suposição, aguardando decisão do dono**); depois disso a cópia é apagada com a fila. A tela de entrada avisa que há
   alterações à espera, diz até que dia ficam e tem o botão Descartar. É a mesma regra do Real. O que isso piora: depois
   de uma saída por fora com fila, a conta precisa de internet na primeira abertura (a réplica é baixada de novo), como
-  num primeiro acesso. Limite conhecido: o enxugamento acontece quando o Aranda roda; se a sessão for encerrada pelo
-  Real ou pelo Manga e o Aranda não for aberto depois, a réplica inteira continua no aparelho até a próxima abertura.
+  num primeiro acesso. Se a pessoa sair pelo Real ou pelo Manga, eles fazem esse enxugamento sem o Aranda ser aberto.
   O relógio é o do aparelho: se ele for atrasado para antes da data gravada, a espera recomeça de "agora" e o prazo de
   30 dias é renovado (limite aceito; tratar data no futuro como vencida apagaria alteração não enviada de quem só
   acertou o relógio; `waitStart`, em `web/src/data/local-db.js`).
-  O Aranda não toca em `real:v1` nem em `manga:v1`. As fotos de progresso só existem no aparelho e não são apagadas.
+  Ao sair pelo Aranda, a cópia do Real (`real:v1`) e a do Manga (`manga:v1`) perdem o que a conta já tem e guardam o que
+  falta enviar (`web/src/vizinhos.js`, igual nos três repositórios; regra no `INTEGRACAO.md` do Real). As fotos de progresso só existem no aparelho e não são apagadas.
 - **Duas abas abertas (C9).** A réplica e a fila de envio são uma só para todas as abas da conta. Cada aba grava só a
   diferença dela, numa transação que lê o que está no aparelho; `meta.rev` diz se outra aba gravou, e
   `web/src/abas.js` avisa as outras para relerem (o aviso leva só o id da conta). Um envio por vez entre as abas

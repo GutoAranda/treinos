@@ -40,6 +40,16 @@ export function ConfirmHost() {
   );
 }
 
+/**
+ * A conta está saindo. Sem internet e com o acesso vencido, isso leva até meio minuto: a tela fica coberta para nada ser
+ * digitado no meio (seria apagado junto, sem aviso). Só aparece se demorar.
+ */
+export function Leaving() {
+  const [show, setShow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setShow(true), 300); return () => clearTimeout(t); }, []);
+  return <div className="confirm-bg" style={show ? undefined : { opacity: 0 }}><div className="confirm" role="status">{show && <h2>Saindo…</h2>}</div></div>;
+}
+
 /** Esqueleto de carregamento. */
 export function Loading({ lines = 3 }) {
   return (

@@ -50,6 +50,20 @@ export function idbKv() {
     },
     /** Só os nomes das chaves (os valores não são lidos). */
     keys: async () => (await tx('readonly', (s) => [s.getAllKeys()]))[0] ?? [],
-    removePrefix: (prefix) => tx('readwrite', (s) => { s.delete(IDBKeyRange.bound(prefix, `${prefix}￿`)); return {}; }),
+    /**
+     * Apaga as chaves que começam com `prefix`. Com `keys` e `ok`, lê `keys` e só apaga se `ok(valores)` disser que sim,
+     * tudo na MESMA transação: o que outra aba gravou depois da última leitura não some. Devolve se apagou.
+     */
+    removePrefix: async (prefix, keys = [], ok = () => true) => {
+      let done = true;
+      await tx('readwrite', (s) => {
+        const del = () => s.delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+        if (!keys.length) { del(); return {}; }
+        const reads = keys.map((k) => s.get(k));
+        reads.at(-1).onsuccess = () => { done = !!ok(reads.map((r) => r.result)); if (done) del(); };
+        return {};
+      });
+      return done;
+    },
   };
 }

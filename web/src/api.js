@@ -4,6 +4,7 @@ import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
 import { createLocalDb, dropIdleCopies, waitingCopies, discardWaitingCopies } from './data/local-db.js';
 import { idbKv } from './data/idb-kv.js';
+import { sessaoGuardada } from './vizinhos.js';
 import { avisarAbas, ouvirAbas, umaPorVez } from './abas.js';
 
 // Local-first: o app lê e grava em uma réplica no aparelho (IndexedDB); a sincronização com o
@@ -78,26 +79,24 @@ async function adoptLegacy(id) {
 
 export const clearSyncErrors = async () => { await local?.clearErrors(); emit('treinos:sync'); };
 
-/** Ao sair: apaga do aparelho os dados deste usuário. */
-export async function wipeLocal() {
-  clearTimeout(syncTimer);
-  await local?.wipe();
-}
-
-/** A sessão ainda está guardada neste aparelho? (Pode estar só sem conseguir se renovar, por falta de rede.) */
-function sessaoGuardada() {
-  try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch { return true; }
+/**
+ * Saída pelo botão, com a sessão já encerrada: apaga do aparelho a réplica e as filas desta conta. Recebe o id porque,
+ * depois do SIGNED_OUT, a réplica já saiu da memória. Fotos de progresso (`fotos:…`) só existem no aparelho: ficam.
+ */
+export async function wipeAccount(id) {
+  if (!id) return;
+  try { await kv.removePrefix(`${id}:`); avisarAbas('replica', id); } catch { /* fica para dropOtherCopies, na próxima abertura sem sessão */ }
 }
 
 /**
  * Ao abrir sem sessão, ou com outra conta: apaga do aparelho as réplicas de outras contas que não têm nada por enviar.
  * Réplica com alteração não enviada fica enxuta (só a fila de envio, com dono e data), esperando a mesma conta por
- * prazo limitado; vencido o prazo, é apagada (data/local-db.js, dropIdleCopies). Não toca em nada do Real nem do Manga.
+ * prazo limitado; vencido o prazo, é apagada (data/local-db.js, dropIdleCopies). As do Real e do Manga ficam com vizinhos.js.
  * Sem conta entrando (`keepId` nulo), só limpa se a sessão foi de fato encerrada: sessão guardada que apenas não
  * conseguiu se renovar (sem rede) não é saída.
  */
 export async function dropOtherCopies(keepId = null) {
-  if (!keepId && sessaoGuardada()) return null;
+  if (!keepId && sessaoGuardada() !== false) return null;
   try { return await dropIdleCopies(kv, keepId); } catch { return null; }
 }
 
