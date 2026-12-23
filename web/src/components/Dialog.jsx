@@ -5,6 +5,17 @@ import { useEffect, useState } from 'react';
 let open = null;
 const DANGER = /^(Excluir|Descartar|Remover|Sair)/;
 
+/**
+ * Pergunta em que ficar é o melhor caminho: o botão principal fica na tela, e o outro segue. `textos`: um parágrafo cada.
+ * Devolve true só se a pessoa quis seguir.
+ */
+export function askFicar({ titulo, textos, ir }) {
+  return new Promise((resolve) => {
+    if (!open) { resolve(window.confirm([titulo, ...textos].join('\n\n'))); return; }
+    open({ titulo, textos, ficar: true, cancel: 'Ficar', ok: ir, resolve });
+  });
+}
+
 /** Pergunta e devolve true/false. O botão fica vermelho e com o verbo da ação quando ela é destrutiva. */
 export function ask(message, { ok, cancel = 'Cancelar', danger } = {}) {
   const verb = message.match(DANGER)?.[1];
@@ -25,6 +36,20 @@ export function ConfirmHost() {
   });
   if (!q) return null;
   const answer = (value) => { q.resolve(value); setQ(null); };
+  if (q.ficar) {
+    return (
+      <div className="confirm-bg" onClick={() => answer(false)}>
+        <div className="confirm" role="alertdialog" aria-modal="true" aria-labelledby="ficar-t" aria-describedby="ficar-d" onClick={(e) => e.stopPropagation()}>
+          <h2 id="ficar-t">{q.titulo}</h2>
+          <div className="stack" id="ficar-d">{q.textos.map((t) => <p key={t}>{t}</p>)}</div>
+          <div className="stack" style={{ marginTop: 8 }}>
+            <button className="btn primary block" onClick={() => answer(false)} autoFocus>{q.cancel}</button>
+            <button className="btn block" onClick={() => answer(true)}>{q.ok}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const [title, ...rest] = q.message.split(/(?<=[?.!])\s+/);
   return (
     <div className="confirm-bg" onClick={() => answer(false)}>
@@ -44,10 +69,10 @@ export function ConfirmHost() {
  * A conta está saindo. Sem internet e com o acesso vencido, isso leva até meio minuto: a tela fica coberta para nada ser
  * digitado no meio (seria apagado junto, sem aviso). Só aparece se demorar.
  */
-export function Leaving() {
+export function Leaving({ texto = 'Saindo…' }) {
   const [show, setShow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setShow(true), 300); return () => clearTimeout(t); }, []);
-  return <div className="confirm-bg" style={show ? undefined : { opacity: 0 }}><div className="confirm" role="status">{show && <h2>Saindo…</h2>}</div></div>;
+  return <div className="confirm-bg" style={show ? undefined : { opacity: 0 }}><div className="confirm" role="status">{show && <h2>{texto}</h2>}</div></div>;
 }
 
 /** Esqueleto de carregamento. */

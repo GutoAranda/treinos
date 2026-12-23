@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, dropOtherCopies, relerAparelho, retratoSaida, setUser, syncNow, syncStatus, wipeAccount } from './api.js';
 import { carregarCustos, custosNaFila, enviarFilaDeCustos, relerCustos } from './real.js';
 import { irmaos } from './irmaos.js';
-import { avisoDosVizinhos, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
+import { ligarAtalhos } from './atalho.js';
+import { ficaGuardado, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
 import Login, { Setup } from './pages/Login.jsx';
@@ -20,7 +21,7 @@ import Agenda from './pages/Agenda.jsx';
 import Todos from './pages/Todos.jsx';
 import PlanReminders from './components/PlanReminders.jsx';
 import Settings from './pages/Settings.jsx';
-import { ConfirmHost, Leaving, ask } from './components/Dialog.jsx';
+import { ConfirmHost, Leaving, ask, askFicar } from './components/Dialog.jsx';
 
 // Ícones do estilo de linha arredondada (traço fino, pontas arredondadas).
 const ICONS = {
@@ -64,6 +65,7 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [firstLoad, setFirstLoad] = useState(null); // null | 'loading' | 'failed'
   const [leaving, setLeaving] = useState(false); // o botão Sair está encerrando a sessão
+  const [indo, setIndo] = useState(false); // o atalho para o Real está enviando o que falta
   const leavingBusy = useRef(false); // um toque em Sair por vez
   const aceitos = useRef(null); // o retrato da fila no aviso que a pessoa leu: a saída só apaga isso (LEO-17)
   const leavingId = useRef(null); // a conta que saiu pelo botão (a pessoa já foi avisada do que se perde)
@@ -108,6 +110,26 @@ export default function App() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+
+  // Atalho para o Real: o custo e a tarefa seguem antes de a página mudar (SB-3, atalho.js). Sem isso o Real abria com o número velho.
+  useEffect(() => {
+    if (!userId) return undefined;
+    return ligarAtalhos({
+      pastas: () => APPS.filter((a) => a.id === 'real').map((a) => a.href),
+      falta: () => syncStatus().pending + custosNaFila() > 0,
+      enviar: async () => {
+        // Mais de uma volta: o primeiro syncNow pode pegar carona numa sincronização que já passou do envio e só está buscando.
+        for (let vez = 0; vez < 3 && syncStatus().pending + custosNaFila() > 0; vez++) {
+          let fim = false; const sinc = syncNow().finally(() => { fim = true; });
+          while (!fim && syncStatus().pending) await new Promise((r) => setTimeout(r, 40)); // as tarefas já seguiram: o custo não espera a busca do resto
+          await enviarFilaDeCustos();
+          if (syncStatus().pending + custosNaFila() > 0) await sinc;
+        }
+      },
+      espera: setIndo,
+      perguntar: () => !custosNaFila() || askFicar({ titulo: 'Abrir o Real agora?', textos: ['O custo que você pôs ainda não foi para a conta. O Real pode abrir sem ele.', 'Ele fica guardado aqui e segue quando a internet voltar.'], ir: 'Abrir o Real' }),
+    });
+  }, [userId]);
 
   // Sincroniza ao entrar, ao voltar a conexão, ao reabrir o app e de tempos em tempos.
   useEffect(() => {
@@ -186,23 +208,24 @@ export default function App() {
   };
   /** Envia o que der, avisa do que falta e encerra a sessão. Devolve true só se a sessão não saiu. */
   const leave = async () => {
-    const askOver = async (...a) => { setLeaving(false); const yes = await ask(...a); setLeaving(yes); return yes; };
+    const askOver = async (q) => { setLeaving(false); const yes = await askFicar(q); setLeaving(yes); return yes; };
     // Custo de tarefa ainda na fila para o Real também é alteração só deste aparelho: tenta enviar e conta no aviso.
     // A fila é a mesma para todas as abas do Aranda: a conta inclui o que outra aba ainda não enviou.
     await syncNow(); await enviarFilaDeCustos();
     // Se, com o aviso aberto, outra aba fez mais alguma coisa, o aviso volta com a conta nova em vez de sair.
     // Fila do Real ou do Manga não se perde ao sair por aqui, mas a pessoa fica sabendo antes (item 17).
-    const vizinhos = avisoDosVizinhos(await filaNosVizinhos('aranda', userId));
+    const vizinhos = ficaGuardado(await filaNosVizinhos('aranda', userId));
     let visto = 0;
     for (;;) {
       const retrato = await retratoSaida(userId); // antes de contar: o que chegar depois daqui não foi visto e não se apaga
       const { pending: naFila } = await relerAparelho(); await relerCustos();
       const pending = naFila + custosNaFila();
       if (pending <= visto) { if (!visto) aceitos.current = retrato; break; }
-      if (!await askOver(`${visto ? 'Apareceu mais alteração por enviar. ' : ''}Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. ${vizinhos ? `${vizinhos} ` : ''}Sair mesmo assim?`)) return false;
+      const perde = pending === 1 ? 'O Aranda tem 1 alteração que ainda não foi para a conta. Se sair agora, ela se perde.' : `O Aranda tem ${pending} alterações que ainda não foram para a conta. Se sair agora, elas se perdem.`;
+      if (!await askOver({ titulo: 'Sair sem enviar?', textos: [`${visto ? 'Apareceu mais uma alteração. ' : ''}${perde}`, vizinhos].filter(Boolean), ir: 'Sair mesmo assim' })) return false;
       visto = pending; aceitos.current = retrato;
     }
-    if (!visto && vizinhos && !await askOver(`Sair agora? ${vizinhos}`, { ok: 'Sair', danger: false })) return false;
+    if (!visto && vizinhos && !await askOver({ titulo: 'Sair agora?', textos: [vizinhos], ir: 'Sair' })) return false;
     // Encerra a sessão ANTES de apagar, e confere: se ela não saiu, nada é apagado em nenhum dos três apps. Quem apaga é o
     // SIGNED_OUT (acima), que a biblioteca espera terminar antes de devolver.
     leavingId.current = userId;
@@ -244,6 +267,7 @@ export default function App() {
     <div className={`shell${page === 'treino' ? ' focus' : ''}`}>
       <ConfirmHost />
       {leaving && <Leaving />}
+      {indo && <Leaving texto="Enviando para o Real…" />}
       <PlanReminders />
       <main className={`app stack${narrow ? '' : ' wide'} area-${tab || 'hoje'}`} id="app-main">
         {sync.blocked === 'schema' && (

@@ -4,10 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { avisoDosVizinhos, decidirAranda, decidirCopia, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
+import { avisoDosVizinhos, decidirAranda, decidirCopia, enxugarVizinhos, ficaGuardado, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 
 // Assinatura de vizinhos.js. Mudou o arquivo: copie para os outros dois repositórios e troque esta linha nos três.
-const ASSINATURA = '9a25f3f2570d394f';
+const ASSINATURA = 'e7d872706203854a';
 const DIA = 864e5, AGORA = Date.UTC(2026, 11, 23, 12), SESSAO = 'sb-projeto-ficticio-auth-token';
 /** localStorage de mentira. */
 function aparelho(inicio = {}) {
@@ -88,6 +88,7 @@ test('o aviso antes de sair: só fila desta conta, dentro do prazo, e nunca a de
   assert.deepEqual(await quem('manga', { 'real:pend:x': { uid: 'u-a', at: AGORA - 31 * DIA, pend: ['cfg'], docs: { cfg: {} } } }), []);
   assert.deepEqual(await filaNosVizinhos('real', 'u-a', { ls: null, idb: undefined }), []);
   assert.equal(avisoDosVizinhos([]), '');
+  assert.deepEqual([[], ['Real'], ['Real', 'Manga']].map(ficaGuardado), ['', 'O que falta enviar do Real fica guardado neste aparelho.', 'O que falta enviar do Real e do Manga fica guardado neste aparelho.']);
   assert.equal(avisoDosVizinhos(['Manga']), 'O Manga ainda tem alterações para enviar. Elas ficam neste aparelho até você entrar de novo.');
   assert.equal(avisoDosVizinhos(['Real', 'Manga']), 'O Real e o Manga ainda têm alterações para enviar. Elas ficam neste aparelho até você entrar de novo.');
 });

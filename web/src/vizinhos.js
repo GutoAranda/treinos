@@ -163,3 +163,5 @@ export async function filaNosVizinhos(eu, conta, { ls = armazem(), idb = globalT
 export const avisoDosVizinhos = (nomes) => (!nomes.length ? '' : nomes.length === 1
   ? `O ${nomes[0]} ainda tem alterações para enviar. Elas ficam neste aparelho até você entrar de novo.`
   : `O ${nomes[0]} e o ${nomes[1]} ainda têm alterações para enviar. Elas ficam neste aparelho até você entrar de novo.`);
+/** O mesmo aviso, na forma curta do diálogo de saída do Aranda e do Manga (texto do Theus). */
+export const ficaGuardado = (nomes) => (nomes.length ? `O que falta enviar do ${nomes.join(' e do ')} fica guardado neste aparelho.` : '');

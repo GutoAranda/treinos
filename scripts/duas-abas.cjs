@@ -60,10 +60,10 @@ const FALHAS = [];
       const A = await k.abrir(), B = await k.abrir(); k.estado.semEnvio = true;
       await k.tarefa(A, 'Feita na aba A'); await k.ate(async () => tem(await k.naTela(B), 'Feita na aba A'), () => 'a aba B não mostra a tarefa feita na A');
     });
-    await cenario('3. a outra aba tem alteração por enviar: Sair avisa; com Cancelar, ela chega à conta', async (k) => {
+    await cenario('3. a outra aba tem alteração por enviar: Sair avisa; com Ficar, ela chega à conta', async (k) => {
       const A = await k.abrir(), B = await k.abrir(); k.estado.semEnvio = true; await k.tarefa(B, 'Por enviar na aba B'); await sleep(400);
-      const aviso = await k.sair(A); assert.ok(aviso && /não enviada/.test(aviso), `aviso de saída na aba A: ${aviso}`);
-      await A.click('.confirm button:has-text("Cancelar")'); k.estado.semEnvio = false; await k.foco(B);
+      const aviso = await k.sair(A); assert.ok(aviso && /ainda não foi para a conta/.test(aviso), `aviso de saída na aba A: ${aviso}`);
+      await A.click('.confirm button:has-text("Ficar")'); k.estado.semEnvio = false; await k.foco(B);
       await k.ate(() => tem(k.naConta(), 'Por enviar na aba B'), () => `na conta: ${k.naConta().join(' | ')}`);
     });
     await cenario('4. "Sair" confirmado com duas abas: as duas vão para a entrada e nada da conta fica no aparelho', async (k) => {
