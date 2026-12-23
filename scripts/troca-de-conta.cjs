@@ -3,14 +3,16 @@
 // Uso: build com projeto fictício, npx vite preview web --outDir <pasta> --port 4933 &  node scripts/troca-de-conta.cjs 4933
 // Prova: (1) sessão encerrada por fora, sem nada por enviar: a réplica some; (2) com alteração por enviar: fica, e é
 // enviada quando a mesma conta volta; (3) outra conta entra: a réplica parada da anterior some, a de quem entrou fica;
-// (4) sessão guardada que só não consegue se renovar (sem rede) não apaga nada; (5) real:v1 e manga:v1 nunca são tocados.
+// (4) sessão guardada que só não consegue se renovar (sem rede) não apaga nada; (5) o que falta enviar no Real e no Manga fica.
 // R5-07b: a réplica que fica esperando é ENXUTA (só a fila de envio, com dono e data; treino, humor, sono e o resto saem
 // do aparelho), vale por 30 dias, a tela de entrada avisa e deixa descartar (casos 2, 6 e 7).
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { servidor, dadosFicticios, sessao, CHAVE_SESSAO } = require('./servidor-de-mentira.cjs');
 const SITE = `http://localhost:${process.argv[2] || 4933}/`;
-const VIZINHOS = { 'real:v1': '{"uid":"u-a","pend":["plan"],"marca":"cópia fictícia do Real"}', 'manga:v1': '{"marca":"cópia fictícia do Manga"}' };
+// Item 17: na saída, o Aranda enxuga a cópia do Real e a do Manga (web/src/vizinhos.js). A do Real sai daqui já enxuta, com
+// o que falta enviar, e não pode mudar; a do Manga não tem dono: na dúvida, fica como está.
+const VIZINHOS = { 'real:v1': JSON.stringify({ uid: 'u-a', pend: ['plan'], wait: 1, at: Date.now() - 864e5, months: {}, plan: { items: [], marca: 'cópia fictícia do Real' } }), 'manga:v1': '{"marca":"cópia fictícia do Manga"}' };
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
