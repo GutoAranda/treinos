@@ -225,6 +225,10 @@ input, select, textarea {
   background: var(--surface-2); border: 1.5px solid transparent; border-radius: var(--radius-sm);
   padding: 10px 12px; width: 100%; min-height: 44px;
 }
+/* O texto cinza dentro do campo: sem cor própria, o navegador usa um cinza que quase some no escuro (V-1). Na série, o peso leve separa a sugestão do que foi digitado. */
+::placeholder { color: var(--muted); opacity: 1; }
+.setrow input::placeholder, .sets input::placeholder { font-weight: 400; }
+:is(.setrow.done, .setrow.swiping, .sets tr.done) input::placeholder { color: color-mix(in srgb, var(--text) 35%, var(--muted)); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 textarea { resize: vertical; min-height: 72px; }
 /* Data, hora e listas com a mesma altura dos outros campos; no iPhone o Safari centraliza e encolhe esses campos. */
