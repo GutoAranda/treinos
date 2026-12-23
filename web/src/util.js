@@ -140,3 +140,6 @@ export const viewportBox = ({ offsetTop = 0, viewHeight, scale = 1 }) => {
  * Qualquer outra coisa ("javascript:", "data:", texto solto) devolve nulo e o link não é desenhado.
  */
 export const safeUrl = (url) => (typeof url === 'string' && /^https?:\/\/[^\s]+$/i.test(url.trim()) ? url.trim() : null);
+
+/** Busca de vídeos da execução de um exercício (TikTok), usada quando ele não tem ficha própria nem link salvo. */
+export const videoSearch = (name) => `https://www.tiktok.com/search?q=${encodeURIComponent(`${name} execução correta`)}`;

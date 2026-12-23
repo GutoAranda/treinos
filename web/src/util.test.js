@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard, safeUrl } from './util.js';
+import { keyboardOpen, viewportBox, viewportShift, scrollAfterKeyboard, safeUrl, videoSearch } from './util.js';
 
 test('teclado: foco num campo com o teclado já fechado não conta como teclado aberto', () => {
   // Tela de 844 px; com teclado a área visível cai para uns 500.
@@ -46,4 +46,10 @@ test('link vindo do banco só vira href se for http(s)', () => {
   assert.equal(safeUrl('https://exemplo.test/video?a=1'), 'https://exemplo.test/video?a=1');
   assert.equal(safeUrl('  HTTP://exemplo.test/x '), 'HTTP://exemplo.test/x');
   for (const ruim of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,<script>1</script>', 'vbscript:x', '//exemplo.test', 'exemplo.test', 'https://', 'https://a b', '', null, undefined, 3, {}]) assert.equal(safeUrl(ruim), null, String(ruim));
+});
+
+test('ver execução: busca no TikTok com o nome do exercício codificado', () => {
+  const u = new URL(videoSearch('Tríceps corda & barra'));
+  assert.equal(u.origin + u.pathname, 'https://www.tiktok.com/search');
+  assert.equal(u.searchParams.get('q'), 'Tríceps corda & barra execução correta');
 });
