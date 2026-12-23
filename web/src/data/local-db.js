@@ -347,6 +347,24 @@ export async function dropIdleCopies(kv, keepUserId = null, now = Date.now()) {
 }
 
 /**
+ * LEO-17: sair pelo botão apaga do aparelho só o que a pessoa viu no aviso e aceitou perder. Sem internet a saída pode
+ * levar meio minuto; o que outra aba guardar nesse tempo não estava no aviso. O retrato diz o que esperava envio na hora
+ * do aviso: cada item da fila e cada custo de tarefa (com a hora do pedido). Se não der para ler, nada foi visto.
+ */
+const itensDaFila = (outbox, custos) => [...(Array.isArray(outbox) ? outbox : []).map((o) => `item ${opId(o)}`), ...(custos && typeof custos === 'object' ? Object.entries(custos) : []).map(([k, p]) => `custo ${k} ${p?.at} ${p?.v}`)];
+export async function retratoDaFila(kv, userId) {
+  try { return new Set(itensDaFila(...await kv.getMany([`${userId}:outbox`, `${userId}:custos`]))); } catch { return new Set(); }
+}
+/**
+ * Fim da saída pelo botão. Se tudo o que espera envio estava no retrato, apaga a conta inteira do aparelho. Se apareceu
+ * algo depois, a fila fica inteira, na ordem (um item novo pode depender de um anterior), e quem chama enxuga o resto com
+ * dropIdleCopies. A leitura e a decisão são uma transação só: outra aba não grava no meio. Devolve se apagou.
+ */
+export async function apagarAceitos(kv, userId, aceitos) {
+  return kv.removePrefix(`${userId}:`, [`${userId}:outbox`, `${userId}:custos`], ([outbox, custos]) => (idleOutbox(outbox) || Array.isArray(outbox)) && itensDaFila(outbox, custos).every((x) => aceitos?.has(x)));
+}
+
+/**
  * Há cópia enxuta esperando alguma conta voltar? Devolve { until } (ms: até quando a mais antiga fica guardada) ou null.
  * Só lê. Não diz de quem é nem o que guarda: serve ao aviso da tela de entrada.
  */

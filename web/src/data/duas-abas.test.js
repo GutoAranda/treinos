@@ -2,7 +2,7 @@
 // No navegador, com duas abas de verdade: scripts/duas-abas.cjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLocalDb, dropIdleCopies, memoryKv } from './local-db.js';
+import { apagarAceitos, createLocalDb, dropIdleCopies, memoryKv, retratoDaFila } from './local-db.js';
 import { createFakeDb } from './fake-db.js';
 
 const semRede = { from: () => { const q = new Proxy(() => q, { get: (_t, k) => (k === 'then' ? (ok) => ok({ data: null, error: { message: 'Failed to fetch' } }) : () => q) }); return q; } };
@@ -81,4 +81,22 @@ test('C9: sessão encerrada por fora com a fila das duas abas: a cópia enxuta g
   const kv = memoryKv(), a = await nova(kv), b = await nova(kv); await poe(a, 'A'); await poe(b, 'B'); await a.flush(); await b.flush();
   await dropIdleCopies(kv, null, Date.now()); assert.deepEqual((await kv.keys()).sort(), ['u1:meta', 'u1:outbox']);
   assert.deepEqual(await textos(await nova(kv)), ['A', 'B']);
+});
+
+test('LEO-17: saída pelo botão: some só o que estava no aviso; o que outra aba guardou depois fica e volta na próxima entrada', async () => {
+  const kv = memoryKv(), a = await nova(kv), b = await nova(kv); await poe(a, 'no aviso', 1); await a.flush();
+  const visto = await retratoDaFila(kv, 'u1'); assert.equal(visto.size, 1);
+  assert.equal(await apagarAceitos(memoryKv(), 'u1', visto), true, 'aparelho já limpo');
+  await b.refresh(); await poe(b, 'depois do aviso', 2); await b.flush();
+  assert.equal(await apagarAceitos(kv, 'u1', visto), false); await dropIdleCopies(kv, null, Date.now());
+  assert.deepEqual((await kv.keys()).sort(), ['u1:meta', 'u1:outbox'], 'as tabelas saem; a fila fica');
+  const volta = await nova(kv); assert.ok((await textos(volta)).includes('depois do aviso'));
+  assert.equal(await apagarAceitos(kv, 'u1', await retratoDaFila(kv, 'u1')), true); assert.deepEqual(await kv.keys(), [], 'visto e aceito: some tudo');
+});
+test('LEO-17: custo de tarefa digitado (ou trocado) depois do aviso também fica; sem conseguir ler o retrato, nada se perde', async () => {
+  const kv = memoryKv(), custo = (v, at) => ({ v, name: 'Tarefa fictícia', d: '2026-12-23', at });
+  await kv.setMany([['u1:custos', { 7: custo(45, 1) }]]); const visto = await retratoDaFila(kv, 'u1');
+  await kv.setMany([['u1:custos', { 7: custo(50, 2) }]]); assert.equal(await apagarAceitos(kv, 'u1', visto), false); assert.deepEqual(await kv.keys(), ['u1:custos']);
+  assert.equal((await retratoDaFila({ getMany: async () => { throw new Error('não leu'); } }, 'u1')).size, 0); assert.equal(await apagarAceitos(kv, 'u1', null), false);
+  await kv.setMany([['u1:custos', { 7: custo(45, 1) }]]); assert.equal(await apagarAceitos(kv, 'u1', visto), true); assert.deepEqual(await kv.keys(), []);
 });

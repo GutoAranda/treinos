@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, dropOtherCopies, relerAparelho, setUser, syncNow, syncStatus, wipeAccount } from './api.js';
+import { api, dropOtherCopies, relerAparelho, retratoSaida, setUser, syncNow, syncStatus, wipeAccount } from './api.js';
 import { carregarCustos, custosNaFila, enviarFilaDeCustos, relerCustos } from './real.js';
 import { irmaos } from './irmaos.js';
 import { avisoDosVizinhos, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
@@ -65,6 +65,7 @@ export default function App() {
   const [firstLoad, setFirstLoad] = useState(null); // null | 'loading' | 'failed'
   const [leaving, setLeaving] = useState(false); // o botão Sair está encerrando a sessão
   const leavingBusy = useRef(false); // um toque em Sair por vez
+  const aceitos = useRef(null); // o retrato da fila no aviso que a pessoa leu: a saída só apaga isso (LEO-17)
   const leavingId = useRef(null); // a conta que saiu pelo botão (a pessoa já foi avisada do que se perde)
 
   useEffect(() => {
@@ -81,7 +82,7 @@ export default function App() {
       // A própria cópia primeiro, depois a do Real e a do Manga (vizinhos.js), que não seguram a tela de entrada.
       if (!id) {
         const byButton = leavingId.current;
-        await setUser(null); await wipeAccount(byButton); await dropOtherCopies(null); enxugarVizinhos('aranda');
+        await setUser(null); await wipeAccount(byButton, aceitos.current); await dropOtherCopies(null); enxugarVizinhos('aranda');
         if (current === null) { setActive(null); setFirstLoad(null); setUserId(null); }
         return;
       }
@@ -194,11 +195,12 @@ export default function App() {
     const vizinhos = avisoDosVizinhos(await filaNosVizinhos('aranda', userId));
     let visto = 0;
     for (;;) {
+      const retrato = await retratoSaida(userId); // antes de contar: o que chegar depois daqui não foi visto e não se apaga
       const { pending: naFila } = await relerAparelho(); await relerCustos();
       const pending = naFila + custosNaFila();
-      if (pending <= visto) break;
+      if (pending <= visto) { if (!visto) aceitos.current = retrato; break; }
       if (!await askOver(`${visto ? 'Apareceu mais alteração por enviar. ' : ''}Há ${pending} alteração(ões) guardada(s) só neste aparelho, ainda não enviada(s). Se sair agora, elas serão PERDIDAS. ${vizinhos ? `${vizinhos} ` : ''}Sair mesmo assim?`)) return false;
-      visto = pending;
+      visto = pending; aceitos.current = retrato;
     }
     if (!visto && vizinhos && !await askOver(`Sair agora? ${vizinhos}`, { ok: 'Sair', danger: false })) return false;
     // Encerra a sessão ANTES de apagar, e confere: se ela não saiu, nada é apagado em nenhum dos três apps. Quem apaga é o

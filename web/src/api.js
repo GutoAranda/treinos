@@ -2,7 +2,7 @@ import { setPhotoUser } from './photos.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { createStore } from './data/store.js';
-import { createLocalDb, dropIdleCopies, waitingCopies, discardWaitingCopies } from './data/local-db.js';
+import { apagarAceitos, createLocalDb, dropIdleCopies, retratoDaFila, waitingCopies, discardWaitingCopies } from './data/local-db.js';
 import { idbKv } from './data/idb-kv.js';
 import { sessaoGuardada } from './vizinhos.js';
 import { avisarAbas, ouvirAbas, umaPorVez } from './abas.js';
@@ -82,10 +82,12 @@ export const clearSyncErrors = async () => { await local?.clearErrors(); emit('t
 /**
  * Saída pelo botão, com a sessão já encerrada: apaga do aparelho a réplica e as filas desta conta. Recebe o id porque,
  * depois do SIGNED_OUT, a réplica já saiu da memória. Fotos de progresso (`fotos:…`) só existem no aparelho: ficam.
+ * `aceitos` é o retrato da fila na hora do aviso (retratoSaida): se outra aba guardou algo depois, a fila fica (LEO-17).
  */
-export async function wipeAccount(id) {
+export const retratoSaida = (id) => retratoDaFila(kv, id);
+export async function wipeAccount(id, aceitos) {
   if (!id) return;
-  try { await kv.removePrefix(`${id}:`); avisarAbas('replica', id); } catch { /* fica para dropOtherCopies, na próxima abertura sem sessão */ }
+  try { await apagarAceitos(kv, id, aceitos); avisarAbas('replica', id); } catch { /* fica para dropOtherCopies, na próxima abertura sem sessão */ }
 }
 
 /**
