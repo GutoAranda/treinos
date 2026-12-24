@@ -3,6 +3,8 @@ import { api, dropOtherCopies, relerAparelho, retratoSaida, setUser, syncNow, sy
 import { carregarCustos, custosNaFila, enviarFilaDeCustos, relerCustos } from './real.js';
 import { irmaos } from './irmaos.js';
 import { ligarAtalhos } from './atalho.js';
+import { aoSair, aoVivo } from './aovivo.js';
+import { enviarTudo, sondaDoReal } from './real.js';
 import { ficaGuardado, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 import { supabase } from './supabase.js';
 import { Mark } from './components/Brand.jsx';
@@ -117,15 +119,7 @@ export default function App() {
     return ligarAtalhos({
       pastas: () => APPS.filter((a) => a.id === 'real').map((a) => a.href),
       falta: () => syncStatus().pending + custosNaFila() > 0,
-      enviar: async () => {
-        // Mais de uma volta: o primeiro syncNow pode pegar carona numa sincronização que já passou do envio e só está buscando.
-        for (let vez = 0; vez < 3 && syncStatus().pending + custosNaFila() > 0; vez++) {
-          let fim = false; const sinc = syncNow().finally(() => { fim = true; });
-          while (!fim && syncStatus().pending) await new Promise((r) => setTimeout(r, 40)); // as tarefas já seguiram: o custo não espera a busca do resto
-          await enviarFilaDeCustos();
-          if (syncStatus().pending + custosNaFila() > 0) await sinc;
-        }
-      },
+      enviar: enviarTudo,
       espera: setIndo,
       perguntar: () => !custosNaFila() || askFicar({ titulo: 'Abrir o Real agora?', textos: ['O custo que você pôs ainda não foi para a conta. O Real pode abrir sem ele.', 'Ele fica guardado aqui e segue quando a internet voltar.'], ir: 'Abrir o Real' }),
     });
@@ -149,6 +143,14 @@ export default function App() {
     window.addEventListener('online', costs);
     document.addEventListener('visibilitychange', costs);
     costs();
+    // Sem tocar em nada (aovivo.js): o que muda no Real ou em outro aparelho aparece aqui em segundos; o que mudou aqui segue já ao sair.
+    let tarefas; // só busca tudo quando foram as tarefas que mudaram; custo mudado no Real pede só os custos
+    const vivo = aoVivo({
+      sonda: async () => { const s = await sondaDoReal(userId); return s && JSON.stringify(s); },
+      buscar: async () => { const s = await sondaDoReal(userId); if (!s) throw new Error('sem resposta'); if (s.tarefas !== tarefas) { await syncNow(); tarefas = s.tarefas; } await carregarCustos(userId); },
+    });
+    const naoSai = aoSair(() => { if (syncStatus().pending + custosNaFila() > 0) enviarTudo(); });
+    window.addEventListener('treinos:enviado', vivo.avisar);
     let ticks = 0;
     const id = setInterval(() => {
       ticks += 1;
@@ -160,7 +162,8 @@ export default function App() {
       window.removeEventListener('online', net);
       window.removeEventListener('offline', net);
       document.removeEventListener('visibilitychange', visible);
-      clearInterval(id);
+      clearInterval(id); vivo.parar(); naoSai();
+      window.removeEventListener('treinos:enviado', vivo.avisar);
       window.removeEventListener('treinos:sync', enviarFilaDeCustos);
       window.removeEventListener('online', costs);
       document.removeEventListener('visibilitychange', costs);

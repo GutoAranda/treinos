@@ -24,7 +24,9 @@ export const syncStatus = () => local?.status() ?? EMPTY;
 /** Envia o que está na fila e busca novidades. Nunca lança: sem rede, tenta de novo depois. */
 export async function syncNow() {
   if (!local) return EMPTY;
+  const faltava = syncStatus().pending;
   try { await local.sync(); } catch (err) { console.warn('Falha ao sincronizar:', err.message); }
+  if (syncStatus().pending < faltava) emit('treinos:enviado'); // o Real, se estiver aberto ao lado, olha a conta já (aovivo.js)
   emit('treinos:sync');
   return syncStatus();
 }
